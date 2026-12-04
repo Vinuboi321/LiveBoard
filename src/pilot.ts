@@ -8,6 +8,7 @@
    (src/feedback.ts); LIVEBOARD_FEEDBACK_URL is only a fallback link for a copy that isn't connected to a server. */
 declare const __PILOT__: boolean;
 declare const __FEEDBACK_URL__: string;
+declare const __ACCOUNTS__: boolean;
 
 const KEY = "lb-full";
 function fullHere(): boolean {
@@ -20,6 +21,8 @@ function fullHere(): boolean {
 }
 const built = typeof __PILOT__ !== "undefined" && __PILOT__;
 export const PILOT: boolean = built && !fullHere();
+/** False when the build hides sign-in (LIVEBOARD_ACCOUNTS=0): notes stay on the device, feedback still sends. */
+export const ACCOUNTS: boolean = typeof __ACCOUNTS__ === "undefined" || __ACCOUNTS__;
 export const FEEDBACK_URL: string = typeof __FEEDBACK_URL__ !== "undefined" && /^(https:\/\/|mailto:)/.test(__FEEDBACK_URL__) ? __FEEDBACK_URL__ : "";
 
 /** Marks the page for the pilot's CSS and adds the Feedback button (`open` shows the form). Call before anything renders. */
@@ -29,8 +32,10 @@ export function applyPilot(open: () => void) {
   if (!document.getElementById("feedbackBtn")) {
     const b = document.createElement("button");
     b.id = "feedbackBtn"; b.className = "btn feedbackbtn"; b.type = "button";
-    b.textContent = "Feedback"; b.title = "Tell us what worked and what didn't";
-    b.onclick = open;
+    b.innerHTML = `<span>Feedback</span>`; b.title = "Tell us what worked and what didn't";
+    // it pulses until it's been opened once, so nobody misses it
+    try { if (!localStorage.getItem("lb-feedback-seen")) b.classList.add("fresh"); } catch { /* no pulse */ }
+    b.onclick = () => { b.classList.remove("fresh"); try { localStorage.setItem("lb-feedback-seen", "1"); } catch { /* fine */ } open(); };
     document.querySelector(".top .searchbtn")?.before(b);
   }
 }

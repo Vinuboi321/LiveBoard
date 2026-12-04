@@ -17,9 +17,11 @@ your own device, add `?full=1` to the address to see everything; `?full=0` hides
 
 1. **Feedback is built in.** The Feedback button (and Settings → Help → Send feedback) opens a short form: what they
    used it for, the most useful moment, what annoyed them, whether they did the morning recall and why, how they'd
-   feel without LiveBoard (very / somewhat / not disappointed), what they use now, and anything else. Testers must be
-   signed in to send it. Answers land in Supabase **Table editor → `feedback`**, each with the tester's `user_id`, so
-   you can line them up with how much that person actually used the app. Nothing to set up beyond step 3.
+   feel without LiveBoard (very / somewhat / not disappointed), what they use now, and anything else. Answers land in
+   Supabase **Table editor → `feedback`**: under the tester's `user_id` if they signed in, otherwise under a random
+   `device` id, and always with a `usage` line (notes, markers, days used) so you can see how much they used it.
+   **No sign-in email yet?** Set `LIVEBOARD_ACCOUNTS=0` in Vercel: sign-in is hidden, notes stay on each device, and
+   feedback still sends. AI needs sign-in, so turn accounts back on (with the Gmail SMTP from step 3) when you add AI. Nothing to set up beyond step 3.
    (`LIVEBOARD_FEEDBACK_URL` is optional: a fallback link shown only by a copy with no server.)
 
 2. **Accounts and money.** The only cost you can't avoid is AI usage. Everything else has a free option:

@@ -26,7 +26,7 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     await p.waitForSelector("#dial");
     ok(await p.evaluate(() => localStorage.getItem("liveboard-role")) === "student", `picking Student makes a student account ${tag}`);
     await p.waitForSelector("#tourGo");
-    ok(true, `the marker tour starts after the welcome ${tag}`);
+    ok((await p.$$(".tourdots i")).length === 9, `the marker tour starts after the welcome, ending on the Feedback button (${(await p.$$(".tourdots i")).length} steps) ${tag}`);
     await p.click("#tourSkip"); await p.waitForSelector("#tour", { state: "detached" }); await p.waitForTimeout(600);
 
     // the core is there
@@ -36,10 +36,11 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     for (const [sel, what] of [["#focusBtn", "Focus"], ["#discussionJoin", "Classes"], [".lbchip", "the class leaderboard"], ["#calBtn, .calchip", "the calendar"], ["#rotunda", "the folder wheel"], ["#devSwitch", "the dev switch"], ["#presentationsLink", "Presentations"]])
       ok(!(await p.$(sel)) || !(await shown(p, sel)), `${what} is hidden ${tag}`);
     // feedback
-    ok(await shown(p, "#feedbackBtn"), `a Feedback button is in the header ${tag}`);
+    ok(await shown(p, "#feedbackBtn") && await p.$eval("#feedbackBtn", e => e.classList.contains("fresh")), `a Feedback button is in the header, pulsing until it's opened ${tag}`);
     await p.click("#feedbackBtn"); await p.waitForSelector("#fbForm");
     ok(/isn't connected to a server/.test(await p.textContent("#fbForm")) && (await p.getAttribute("#fbForm a", "href")) === "https://forms.gle/liveboard-test", `it opens the form, which falls back to the online form link when there's no server ${tag}`);
     await p.click("#fbClose");
+    ok(!(await p.$eval("#feedbackBtn", e => e.classList.contains("fresh"))), `once opened it stops pulsing ${tag}`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `nothing runs off the side ${tag}`);
 
     // write a note, mark it, and the marker opens

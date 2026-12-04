@@ -9,7 +9,9 @@ export default defineConfig({
     "import.meta.env.VITE_ARTIFACT": JSON.stringify(artifact ? "1" : ""),
     // pilot mode (src/pilot.ts): not secrets, but kept off the VITE_ prefix, which is only for the Supabase URL and anon key
     __PILOT__: JSON.stringify(process.env.LIVEBOARD_PILOT === "1"),
-    __FEEDBACK_URL__: JSON.stringify(process.env.LIVEBOARD_FEEDBACK_URL || "")
+    __FEEDBACK_URL__: JSON.stringify(process.env.LIVEBOARD_FEEDBACK_URL || ""),
+    // LIVEBOARD_ACCOUNTS=0 hides sign-in (for a pilot without a sign-in email set up): notes stay on each device
+    __ACCOUNTS__: JSON.stringify(process.env.LIVEBOARD_ACCOUNTS !== "0")
   },
   worker: { format: "es" },
   esbuild: { jsx: "automatic" },
