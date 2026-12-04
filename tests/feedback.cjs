@@ -1,6 +1,6 @@
-/* The Feedback form against the faked Supabase (sync-test build on 4174): signed out it explains and keeps what you
-   type, signed in it sends only what was answered through send_feedback, errors from the server are shown, and the
-   draft is cleared once sent. Part of `npm test`. */
+/* The Feedback form against the faked Supabase (sync-test build on 4174): signed out it still sends, under a random
+   device id; signed in it sends under the account; only what was answered goes, plus a usage line; errors from the
+   server are shown; what you type is kept until it's sent. Part of `npm test`. */
 const { chromium } = require("playwright");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const BASE = process.env.SYNC_URL || "http://localhost:4174";
@@ -12,9 +12,10 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const b = await chromium.launch();
   const fake = new FakeSupabase(), sent = [];
   let refuse = null;
+  fake.anonRpc = new Set(["send_feedback"]); // granted to anon in supabase/schema.sql
   fake.more = (name, body, uid) => {
     if (name !== "send_feedback") return undefined;
-    if (!uid) throw new Error("sign in required");
+    if (!uid && !/^[A-Za-z0-9_-]{12,64}$/.test(body.p_device || "")) throw new Error("sign in required");
     if (refuse) throw new Error(refuse);
     sent.push({ uid, ...body }); return null;
   };
@@ -31,13 +32,20 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   };
   const form = async p => { await p.click("#settingsBtn"); await p.click("#sFeedback"); await p.waitForSelector("#fbForm"); };
 
-  // signed out: it says so, Send is off, and typing is kept
+  // signed out: typing is kept, and it sends under a device id, never an account
   { const { ctx, p } = await open(null);
     await form(p);
-    ok(/Sign in to send feedback/.test(await p.textContent("#fbForm")) && await p.isDisabled("#fbSend"), "signed out, the form says to sign in and can't send");
+    ok(!/Sign in/.test(await p.textContent("#fbForm")) && await p.isEnabled("#fbSend"), "signed out, the form doesn't ask you to sign in");
     await p.fill('textarea[data-k="best"]', "The morning recall");
     await p.keyboard.press("Escape"); await form(p);
     ok((await p.inputValue('textarea[data-k="best"]')) === "The morning recall", "what you typed is still there when you come back");
+    await p.click("#fbSend"); await p.waitForSelector("#feedbackSheet", { state: "detached" });
+    const a = sent[0] || {};
+    ok(sent.length === 1 && !a.uid && /^d_[0-9a-f]{24}$/.test(a.p_device) && a.p_answers.best === "The morning recall" && /^notes \d+, markers \d+, days used \d+$/.test(a.p_answers.usage),
+      `signed out, it sends under a random device id with a usage line (${JSON.stringify(a)})`);
+    const again = await p.evaluate(() => localStorage.getItem("lb-device"));
+    ok(again === a.p_device, "the device id stays the same on this device");
+    sent.length = 0;
     await ctx.close(); }
 
   // signed in: sends what was answered
@@ -55,7 +63,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
     refuse = null;
     await p.click("#fbSend"); await p.waitForSelector("#feedbackSheet", { state: "detached" });
     const s = sent[0] || {};
-    ok(sent.length === 1 && s.uid === ME && JSON.stringify(s.p_answers) === JSON.stringify({ used: "Chem lectures", recall: "most", without: "somewhat" }) && s.p_app === "full",
+    const { usage, ...given } = s.p_answers || {};
+    ok(sent.length === 1 && s.uid === ME && s.p_device === null && JSON.stringify(given) === JSON.stringify({ used: "Chem lectures", recall: "most", without: "somewhat" }) && /^notes /.test(usage) && s.p_app === "full",
       `it sends only the answers given, with the last choice for each (${JSON.stringify(s.p_answers)})`);
     ok(await p.evaluate(() => localStorage.getItem("lb-feedback-draft")) === null, "the draft is cleared once sent");
     await ctx.close(); }

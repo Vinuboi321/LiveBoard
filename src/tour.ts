@@ -1,5 +1,6 @@
 import { ensureStarterCourse, liveCourses, liveMarkers, newNote, putNote } from "./store";
 import { getRole } from "./role";
+import { PILOT } from "./pilot";
 import { $, esc, reducedMotion, toast } from "./util";
 
 /* The marker tour: a one-minute walk through the thing LiveBoard is built on. It makes a short practice note, then
@@ -81,7 +82,10 @@ function build(h: H): Step[] {
       actions: [{ id: "tourHome", label: "Take me there", run: () => h.goHome() }],
       done: () => !!document.querySelector("#dial") },
     { target: () => document.querySelector("#recallSlip"), title: "Every morning: Recall", body: "Recall, on the left edge, quizzes you on what you marked. Your practice marker comes back tomorrow morning. Answering keeps your streak going.",
-      actions: [{ id: "tourFinish", label: "Got it", primary: true, run: () => finish(true) }] }
+      actions: PILOT ? [{ id: "tourNext", label: "Next", primary: true, run: () => go(8) }] : [{ id: "tourFinish", label: "Got it", primary: true, run: () => finish(true) }] },
+    // the test build ends on the Feedback button
+    ...(PILOT ? [{ target: () => document.querySelector("#feedbackBtn"), title: "Tell us what you think", body: "Use LiveBoard for a few days, then tap <b>Feedback</b> up here. It takes about two minutes, and honest beats nice.",
+      actions: [{ id: "tourFinish", label: "Got it", primary: true, run: () => finish(true) }] }] : [])
   ];
 }
 

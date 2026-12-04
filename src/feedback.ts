@@ -1,12 +1,19 @@
-import { currentUser, sendFeedback, syncConfigured } from "./sync";
-import { openSettings } from "./settings";
+import { sendFeedback, syncConfigured } from "./sync";
+import { liveMarkers, liveNotes } from "./store";
 import { getRole } from "./role";
 import { FEEDBACK_URL, PILOT } from "./pilot";
-import { $, esc, reducedMotion, toast } from "./util";
+import { $, dayKey, esc, reducedMotion, toast } from "./util";
 
 /* The Feedback form. A sheet from the right, like Settings, with the questions that matter for the pilot. Every
    question is optional, what you type is kept on this device until it's sent, and it goes to the feedback table in
-   Supabase (send_feedback), next to your account, so answers can be read alongside how LiveBoard was actually used. */
+   Supabase (send_feedback): under your account if you're signed in, otherwise under a random id this device keeps.
+   A short usage line (how many notes and markers, on how many days) goes with it, so answers can be read alongside
+   how much LiveBoard was actually used, even without an account. */
+
+function usage() {
+  const ns = liveNotes(), ms = liveMarkers(), days = new Set([...ns.map(n => n.createdAt), ...ms.map(m => m.createdAt)].filter(Boolean).map(t => dayKey(t)));
+  return `notes ${ns.length}, markers ${ms.length}, days used ${days.size}`;
+}
 
 const DRAFT = "lb-feedback-draft";
 type Answers = Record<string, string>;
@@ -16,7 +23,7 @@ const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch { /* no
 
 export function openFeedback() {
   document.querySelector("#feedbackSheet")?.remove();
-  const a = readDraft(), signedIn = !!currentUser(), online = syncConfigured();
+  const a = readDraft(), online = syncConfigured();
   const student = getRole() === "student";
   const wrap = document.createElement("div");
   wrap.className = "sheetwrap"; wrap.id = "feedbackSheet";
@@ -29,7 +36,7 @@ export function openFeedback() {
     <form class="fbbody" id="fbForm">
       <p class="muted">Answer as many as you like. Honest beats nice.</p>
       ${!online ? `<p class="fbwarn">This copy of LiveBoard isn't connected to a server, so feedback can't be sent from here.${FEEDBACK_URL ? ` <a href="${esc(FEEDBACK_URL)}" target="_blank" rel="noopener">Use the online form</a>.` : ""}</p>`
-        : !signedIn ? `<p class="fbwarn">Sign in to send feedback. What you type here is kept until you do. <button type="button" class="linkbtn" id="fbSignIn">Sign in</button></p>` : ""}
+        : ""}
       ${text("used", "What did you use LiveBoard for?", student ? "e.g. Bio lectures, problem sets" : "e.g. reading notes, a project")}
       ${text("best", "What was the most useful moment?", "When did it actually help?")}
       ${text("annoyed", "What annoyed you or got in the way?", "Anything confusing, slow or broken")}
@@ -38,7 +45,7 @@ export function openFeedback() {
       ${pick("without", "How would you feel if you could no longer use LiveBoard?", [["very", "Very disappointed"], ["somewhat", "Somewhat"], ["not", "Not disappointed"]])}
       ${text("switch", "What do you use for notes now? Would you switch?", "e.g. GoodNotes, Notion, paper")}
       ${text("other", "Anything else?", "", 3)}
-      <div class="fbfoot"><button class="btn primary" id="fbSend" ${online && signedIn ? "" : "disabled"}>Send feedback</button><span class="muted small" id="fbStatus" role="status"></span></div>
+      <div class="fbfoot"><button class="btn primary" id="fbSend" ${online ? "" : "disabled"}>Send feedback</button><span class="muted small" id="fbStatus" role="status"></span></div>
     </form></div>`;
   document.body.appendChild(wrap);
   const sheet = $(".fbsheet", wrap)!;
@@ -48,7 +55,6 @@ export function openFeedback() {
   addEventListener("keydown", onKey, true);
   $("#fbClose", wrap)!.onclick = close;
   wrap.addEventListener("pointerdown", e => { if (e.target === wrap) close(); });
-  const si = $("#fbSignIn", wrap); if (si) si.onclick = () => { close(); openSettings("account", () => {}); };
   const collect = (): Answers => {
     const out: Answers = {};
     wrap.querySelectorAll<HTMLTextAreaElement>("textarea[data-k]").forEach(t => { if (t.value.trim()) out[t.dataset.k!] = t.value; });
@@ -68,7 +74,7 @@ export function openFeedback() {
     if (!Object.keys(answers).length) { status.textContent = "Answer at least one question first."; return; }
     send.disabled = true; status.textContent = "Sending…";
     try {
-      await sendFeedback(answers, PILOT ? "pilot" : "full");
+      await sendFeedback({ ...answers, usage: usage() }, PILOT ? "pilot" : "full");
       clearDraft(); close(); toast("Thanks. Feedback sent.");
     } catch (err) {
       send.disabled = false; status.textContent = (err as Error).message;

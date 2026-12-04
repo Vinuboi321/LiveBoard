@@ -113,6 +113,31 @@ select public.send_feedback('{"other":"eleventh"}', null);
 reset role;
 select count(*) = 10 as fb_capped from public.feedback where user_id = '00000000-0000-0000-0000-00000000000b' \gset
 \if :fb_capped \else \echo 'FAIL feedback is capped per day' \quit \endif
+-- feedback with no account: a device id instead of a user, capped per device; no id, no feedback
+set role anon;
+set request.jwt.claim.sub = '';
+select public.send_feedback('{"best":"the dial","usage":"notes 3, markers 9, days 4"}', 'pilot', 'dev_abcdefghijkl');
+\set ON_ERROR_STOP 0
+\echo '(expected) no device id, a malformed one, or only a usage line, is refused:'
+select public.send_feedback('{"best":"x"}', 'pilot', null);
+select public.send_feedback('{"best":"x"}', 'pilot', 'short');
+select public.send_feedback('{"best":"x"}', 'pilot', 'has spaces in it!!');
+select public.send_feedback('{"usage":"notes 1"}', 'pilot', 'dev_abcdefghijkl');
+\set ON_ERROR_STOP 1
+reset role;
+select count(*) = 1 and bool_and(user_id is null and device = 'dev_abcdefghijkl' and answers = '{"best":"the dial","usage":"notes 3, markers 9, days 4"}'::jsonb) as fb_anon
+  from public.feedback where device is not null \gset
+\if :fb_anon \else \echo 'FAIL feedback without an account is kept under the device id only' \quit \endif
+insert into public.feedback (device, answers) select 'dev_abcdefghijkl', '{"other":"x"}' from generate_series(1, 9);
+set role anon;
+\set ON_ERROR_STOP 0
+\echo '(expected) ten a day per device:'
+select public.send_feedback('{"other":"eleventh"}', null, 'dev_abcdefghijkl');
+\set ON_ERROR_STOP 1
+select public.send_feedback('{"other":"another phone"}', null, 'dev_zyxwvutsrqpo');
+reset role;
+select (select count(*) from public.feedback where device = 'dev_abcdefghijkl') = 10 and (select count(*) from public.feedback where device = 'dev_zyxwvutsrqpo') = 1 as fb_anon_cap \gset
+\if :fb_anon_cap \else \echo 'FAIL feedback without an account is capped per device' \quit \endif
 -- account deletion removes only the caller's data
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';

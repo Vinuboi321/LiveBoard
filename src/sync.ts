@@ -518,10 +518,20 @@ export async function submitQuiz(quizId: string, answers: { got: boolean; said: 
   if (error) throw new Error(error.message || "Couldn't send your quiz.");
   return data as { score: number; total: number };
 }
+/** A random id for this device, made once, used only to cap feedback sent without an account. */
+function deviceId(): string {
+  try {
+    let id = localStorage.getItem("lb-device");
+    if (!id || !/^[A-Za-z0-9_-]{12,64}$/.test(id)) { id = "d_" + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("lb-device", id); }
+    return id;
+  } catch { return "d_" + Math.random().toString(36).slice(2).padEnd(14, "0"); }
+}
+
 /** Sends the Feedback form (send_feedback in supabase/schema.sql). Throws with a message to show when it can't. */
 export async function sendFeedback(answers: Record<string, string>, app: string): Promise<void> {
-  if (!sb || !session) throw new Error("Sign in to send feedback.");
-  const { error } = await sb.rpc("send_feedback", { p_answers: answers, p_app: app });
+  if (!sb) throw new Error("This copy of LiveBoard can't send feedback.");
+  // signed in, it's filed under the account; otherwise under a random id this device keeps (no name, no email)
+  const { error } = await sb.rpc("send_feedback", { p_answers: answers, p_app: app, p_device: session ? null : deviceId() });
   if (error) throw new Error(/sign in/i.test(error.message) ? "Sign in to send feedback." : error.message || "Couldn't send. Try again in a moment.");
 }
 /** The classes this account is in, with any live lesson running for each. Null when signed out or unreachable. */

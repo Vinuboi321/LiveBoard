@@ -2301,3 +2301,10 @@ body:has(.fcback) .focuscue { display: none; }
 @media (max-width: 640px) { .tourcard { width: calc(100vw - 20px); } }
 @media (prefers-reduced-motion: reduce) { .tourhole, .tourcard { transition: none; animation: none; } }
 @media print { .tour { display: none !important; } }
+/* the pilot's Feedback button: filled and easy to find, pulsing until it's been opened once */
+.feedbackbtn { position: relative; gap: 6px; border: 0; color: #fff; background: linear-gradient(90deg, var(--g6), var(--g7)); box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--g7) 70%, transparent); font-weight: 700; cursor: pointer; }
+.feedbackbtn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #fff; opacity: .9; }
+@media (hover: hover) { .feedbackbtn:hover { filter: brightness(1.08); transform: translateY(-1px); } }
+.feedbackbtn.fresh { animation: fbpulse 2.2s ease-in-out infinite; }
+@keyframes fbpulse { 0%, 100% { box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--g7) 70%, transparent), 0 0 0 0 color-mix(in srgb, var(--g7) 45%, transparent); } 50% { box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--g7) 70%, transparent), 0 0 0 8px transparent; } }
+@media (prefers-reduced-motion: reduce) { .feedbackbtn.fresh { animation: none; } }

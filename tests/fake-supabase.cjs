@@ -64,8 +64,13 @@ class FakeSupabase {
         return route.fulfill({ json: FakeSupabase.session(this.codeUser) });
       }
       if (url.pathname.startsWith("/auth/v1/")) return route.fulfill({ json: {} });
-      if (!uid) return route.fulfill({ status: 401, json: { message: "JWT required" } });
       const json = (b, status = 200) => route.fulfill({ status, json: b, headers: { "content-type": "application/json" } });
+      // functions granted to anon in the real schema (send_feedback) can be called without signing in, if a test opts in
+      if (!uid && this.anonRpc?.has(url.pathname.replace("/rest/v1/rpc/", "")) && this.more) {
+        try { const r = await this.more(url.pathname.replace("/rest/v1/rpc/", ""), JSON.parse(req.postData() || "{}"), null); if (r !== undefined) return json(r); }
+        catch (e) { return json({ code: "P0001", message: e.message }, 400); }
+      }
+      if (!uid) return route.fulfill({ status: 401, json: { message: "JWT required" } });
       if (url.pathname === "/rest/v1/rpc/delete_my_data") {
         for (const k of Object.keys(this.rows)) for (const [id, r] of this.rows[k]) if (r.user_id === uid) this.rows[k].delete(id);
         this.profiles.delete(uid);
