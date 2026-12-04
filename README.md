@@ -138,7 +138,7 @@ While it runs, the header chip counts down (teal on a break), and the sheet show
 
 ## Set up and deploy
 
-You need three free accounts: **Supabase** (accounts and sync), an **Anthropic API key** (AI markers), and **Vercel** (hosting). The app also runs without any of them. It then saves on the device only, and math, formatting, links and reminders still work.
+You need three free accounts: **Supabase** (accounts and sync), an **AI provider key** (AI markers: Anthropic by default, or DeepSeek), and **Vercel** (hosting). The app also runs without any of them. It then saves on the device only, and math, formatting, links and reminders still work.
 
 ### 1. Supabase
 
@@ -148,9 +148,15 @@ You need three free accounts: **Supabase** (accounts and sync), an **Anthropic A
 4. Go to **Authentication → URL Configuration**. Set **Site URL** to your Vercel URL once you have it (for example `https://liveboard-yourname.vercel.app`), and add it under **Redirect URLs**.
 5. From **Project Settings → API**, copy the **Project URL** and the **anon public** key.
 
-### 2. Anthropic
+### 2. An AI provider
 
-Create an API key at [console.anthropic.com](https://console.anthropic.com), add billing, and set a monthly spend limit there.
+`AI_PROVIDER` picks who answers markers; the endpoint's sign-in, quota and fail-closed checks are the same for all of them (`tests/api.cjs` runs them against each).
+
+- **Anthropic** (default): create a key at [console.anthropic.com](https://console.anthropic.com), add prepaid credits, and set `ANTHROPIC_API_KEY` (optionally `ANTHROPIC_MODEL`).
+- **DeepSeek**: `AI_PROVIDER=deepseek` and `DEEPSEEK_API_KEY` from [platform.deepseek.com](https://platform.deepseek.com). `AI_MODEL` defaults to `deepseek-flash`; `deepseek-v4-pro` is stronger and still cheaper than Claude. DeepSeek's API is far cheaper, but it processes and stores data in China: say so in the privacy notice, and expect some schools to rule it out.
+- **Any OpenAI-compatible host** (for example a US host serving DeepSeek's open model, or OpenRouter): `AI_PROVIDER=openai-compatible` with `AI_BASE_URL` (https, up to `/v1`), `AI_API_KEY` and `AI_MODEL`. The host must support tool calls.
+
+Switching provider is only an environment change and a redeploy.
 
 ### 3. Vercel
 
@@ -158,7 +164,7 @@ Create an API key at [console.anthropic.com](https://console.anthropic.com), add
 2. Add these environment variables (see `.env.example`):
    - `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`
    - `SUPABASE_URL` and `SUPABASE_ANON_KEY` (the same values, used by the server to check sign-in)
-   - `ANTHROPIC_API_KEY`
+   - the AI provider's settings from step 2 (by default `ANTHROPIC_API_KEY`)
    - optionally `ANTHROPIC_MODEL`, and the limits `AI_DAILY_LIMIT` (per student per day, default 60), `AI_PER_MINUTE_LIMIT` (default 8) and `AI_GLOBAL_DAILY_LIMIT` (whole app per day, default 5000)
    - `AI_DISABLED=true` turns AI off at once if costs spike; writing, math and recall keep working
 

@@ -18,9 +18,11 @@ const QUIZ_OK = { content: [{ type: "tool_use", name: "quiz_result", input: { qu
   { kind: "choice", q: "Where does it happen?", a: "Nucleus", choices: ["Cytoplasm", "Mitochondria", "Membrane"] },
   { kind: "short", q: "", a: "no question" }, { q: 7 }, null
 ] } }] };
+let sentTo = [];
 async function call({ env = {}, method = "POST", body = GOOD_BODY, headers = { authorization: "Bearer good" }, auth = "ok", quota = { allowed: true, used: 1 }, model = "ok" } = {}) {
   const saved = { ...process.env };
-  for (const k of ["ANTHROPIC_API_KEY", "SUPABASE_URL", "SUPABASE_ANON_KEY", "VERCEL_ENV", "AI_DISABLED", "ALLOW_ANONYMOUS_AI"]) delete process.env[k];
+  for (const k of ["ANTHROPIC_API_KEY", "SUPABASE_URL", "SUPABASE_ANON_KEY", "VERCEL_ENV", "AI_DISABLED", "ALLOW_ANONYMOUS_AI", "AI_PROVIDER", "DEEPSEEK_API_KEY", "AI_API_KEY", "AI_BASE_URL", "AI_MODEL", "ANTHROPIC_MODEL"]) delete process.env[k];
+  sentTo = [];
   Object.assign(process.env, BASE_ENV, env);
   for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k];
   let modelCalls = 0;
@@ -37,6 +39,19 @@ async function call({ env = {}, method = "POST", body = GOOD_BODY, headers = { a
       if (quota === "down") throw new TypeError("fetch failed");
       if (quota === "500") return new Response(JSON.stringify({ message: "function missing" }), { status: 404 });
       return new Response(typeof quota === "string" ? quota : JSON.stringify(quota), { status: 200 });
+    }
+    // OpenAI-style hosts (DeepSeek, or any openai-compatible one): the same answers, in that shape
+    if (url === "https://api.deepseek.com/chat/completions" || url === "https://us-host.test/v1/chat/completions") {
+      modelCalls++;
+      const req = JSON.parse(init.body); sentTo.push({ url, auth: init.headers.authorization, model: req.model, tool: req.tools?.[0]?.function?.name, forced: req.tool_choice?.function?.name, system: req.messages?.[0]?.role });
+      if (model === "timeout") { const e = new Error("timeout"); e.name = "TimeoutError"; throw e; }
+      if (model === "500") return new Response("{}", { status: 500 });
+      if (model === "busy") return new Response("{}", { status: 429 });
+      if (model === "notool") return new Response(JSON.stringify({ choices: [{ message: { content: "hi" } }] }), { status: 200 });
+      if (model === "badjson") return new Response(JSON.stringify({ choices: [{ message: { tool_calls: [{ function: { name: req.tools[0].function.name, arguments: "{not json" } }] } }] }), { status: 200 });
+      const input = req.tools[0].function.name === "quiz_result" ? QUIZ_OK.content[0].input : MODEL_OK.content[0].input;
+      if (model === "plainjson") return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(input) } }] }), { status: 200 });
+      return new Response(JSON.stringify({ choices: [{ message: { tool_calls: [{ type: "function", function: { name: req.tools[0].function.name, arguments: JSON.stringify(input) } }] } }] }), { status: 200 });
     }
     if (url.startsWith("https://api.anthropic.com/")) {
       modelCalls++;
@@ -113,6 +128,38 @@ async function call({ env = {}, method = "POST", body = GOOD_BODY, headers = { a
   if(good.json.sources?.length===1 && good.json.sources[0].quote===GOOD_BODY.passage)console.log('ok   only exact quotes from supplied source fields are returned');else errs.push('invalid source quotes were accepted');
   const shape = good.json && typeof good.json.markdown === "string" && ["insert", "answer"].includes(good.json.kind) && good.json.recall?.q;
   if (shape) console.log("ok   successful replies are validated and shaped"); else errs.push("reply shape: " + JSON.stringify(good.json));
+  // ---- other providers: DeepSeek and any OpenAI-compatible host, behind exactly the same gates ----
+  const DS = { AI_PROVIDER: "deepseek", DEEPSEEK_API_KEY: "ds-test", ANTHROPIC_API_KEY: undefined };
+  const US = { AI_PROVIDER: "openai-compatible", AI_API_KEY: "us-test", AI_BASE_URL: "https://us-host.test/v1/", AI_MODEL: "deepseek-ai/DeepSeek-V4-Flash", ANTHROPIC_API_KEY: undefined };
+  await expect("deepseek: a signed-in request reaches DeepSeek once", { env: DS }, 200, 1);
+  await expect("deepseek: no token refuses before any call", { env: DS, headers: {} }, 401, 0);
+  await expect("deepseek: quota check down refuses", { env: DS, quota: "down" }, 503, 0);
+  await expect("deepseek: over the daily limit refuses", { env: DS, quota: { allowed: false, reason: "daily" } }, 429, 0);
+  await expect("deepseek: kill switch refuses", { env: { ...DS, AI_DISABLED: "true" } }, 503, 0);
+  await expect("deepseek: no DeepSeek key refuses (an Anthropic key doesn't count)", { env: { ...DS, DEEPSEEK_API_KEY: undefined, ANTHROPIC_API_KEY: "sk-test" } }, 501, 0);
+  await expect("deepseek: timeout is a 504", { env: DS, model: "timeout" }, 504, 1);
+  await expect("deepseek: busy is a 502", { env: DS, model: "busy" }, 502, 1);
+  await expect("deepseek: no tool call is a 502", { env: DS, model: "notool" }, 502, 1);
+  await expect("deepseek: unreadable tool arguments are a 502", { env: DS, model: "badjson" }, 502, 1);
+  await expect("deepseek: a reply in plain JSON is accepted", { env: DS, model: "plainjson" }, 200, 1);
+  await expect("deepseek: practice questions work", { env: DS, body: QUIZ_BODY }, 200, 1);
+  await expect("an unknown provider refuses", { env: { AI_PROVIDER: "mystery" } }, 501, 0);
+  await expect("openai-compatible: a US host is called once", { env: US }, 200, 1);
+  await expect("openai-compatible: without a model refuses", { env: { ...US, AI_MODEL: undefined } }, 501, 0);
+  await expect("openai-compatible: an http:// address refuses", { env: { ...US, AI_BASE_URL: "http://us-host.test/v1" } }, 501, 0);
+  const ds = await call({ env: DS }), dsSent = sentTo[0] || {};
+  if (dsSent.url === "https://api.deepseek.com/chat/completions" && dsSent.auth === "Bearer ds-test" && dsSent.model === "deepseek-flash" && dsSent.tool === "marker_result" && dsSent.forced === "marker_result" && dsSent.system === "system") console.log("ok   deepseek gets the key as a bearer token, the default model, and the marker tool, forced");
+  else errs.push("deepseek request: " + JSON.stringify(dsSent));
+  const same = JSON.stringify(ds.json) === JSON.stringify((await call({})).json);
+  if (same) console.log("ok   deepseek's reply is shaped exactly like Claude's"); else errs.push("deepseek reply differs: " + JSON.stringify(ds.json));
+  const dsQuiz = (await call({ env: DS, body: QUIZ_BODY })).json.questions || [];
+  if (dsQuiz.length === 3) console.log("ok   deepseek practice questions are cleaned the same way"); else errs.push("deepseek quiz: " + JSON.stringify(dsQuiz));
+  await call({ env: { ...DS, AI_MODEL: "deepseek-v4-pro" } });
+  if (sentTo[0]?.model === "deepseek-v4-pro") console.log("ok   AI_MODEL picks the DeepSeek model"); else errs.push("AI_MODEL ignored: " + JSON.stringify(sentTo[0]));
+  const dsHealth = await call({ method: "GET", env: DS });
+  if (dsHealth.json.ai === true && dsHealth.json.model === "deepseek-flash") console.log("ok   health check reports DeepSeek as connected"); else errs.push("deepseek health: " + JSON.stringify(dsHealth.json));
+  const offHealth = await call({ method: "GET", env: { ...DS, DEEPSEEK_API_KEY: undefined } });
+  if (offHealth.json.ai === false) console.log("ok   health check reports AI off when the chosen provider has no key"); else errs.push("health without key: " + JSON.stringify(offHealth.json));
   console.log(errs.length ? "\nFAILURES:\n" + errs.join("\n") : "\nALL API CHECKS PASS");
   process.exit(errs.length ? 1 : 0);
 })();

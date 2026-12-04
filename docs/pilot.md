@@ -23,7 +23,7 @@ your own device, add `?full=1` to the address to see everything; `?full=0` hides
    (`LIVEBOARD_FEEDBACK_URL` is optional: a fallback link shown only by a copy with no server.)
 
 2. **Accounts and money.** The only cost you can't avoid is AI usage. Everything else has a free option:
-   - **Anthropic console** (required for AI): buy prepaid credits ($25 is plenty to start; leave auto-reload off so it can't run past that), and create a key for the pilot.
+   - **An AI provider** (required for AI). Anthropic: buy prepaid credits ($25 is plenty to start; leave auto-reload off) and create a key. DeepSeek instead: top up a few dollars at platform.deepseek.com; it costs a small fraction of Claude, but data goes to servers in China, which you must tell testers (see README step 2).
    - **Supabase**: free works for a two-week pilot that people use daily (it only pauses after a week of no activity), but has no daily backups. Pro ($25/month, cancel after) adds backups and never pauses. Worth it if testers' notes matter to them.
    - **Vercel**: Hobby (free) is fine for an unpaid pilot.
    - **Sign-in email**: Supabase's built-in email won't reach testers. Free options: Gmail's SMTP with an app password (sends from your Gmail, about 500 a day), or Resend's free tier (3,000 a month) with a domain you own (about $10–15 a year). A domain looks more trustworthy but isn't required for friends.
@@ -40,7 +40,7 @@ your own device, add `?full=1` to the address to see everything; `?full=0` hides
    2. **Settings → Environment Variables** (Production):
       - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
       - `SUPABASE_URL`, `SUPABASE_ANON_KEY` (same two values, for the server)
-      - `ANTHROPIC_API_KEY`
+      - the AI provider: `ANTHROPIC_API_KEY`, or `AI_PROVIDER=deepseek` with `DEEPSEEK_API_KEY`
       - `AI_DAILY_LIMIT=20`, `AI_PER_MINUTE_LIMIT=6`, `AI_GLOBAL_DAILY_LIMIT` = number of testers × 20 (a marker request costs roughly 1–2 cents, so 15 testers can't spend more than about $6 a day)
       - `LIVEBOARD_PILOT=1`, `VITE_DEV_SWITCH=0`
    3. **Deploy**. If you bought a domain: **Settings → Domains** → add it and set the DNS records Vercel shows at your registrar. Otherwise the free `your-project.vercel.app` address works.
@@ -54,7 +54,7 @@ your own device, add `?full=1` to the address to see everything; `?full=0` hides
    - Install it: Safari → Share → **Add to Home Screen** (iPhone/iPad); the install icon in the address bar (Chrome/Edge on a laptop).
 
 6. **Write a short note for testers** that says: what it is, how to install it, that notes are stored in LiveBoard's
-   database and marked passages go to Anthropic when they ask the AI, that they can delete their data in Settings,
+   database and marked passages go to the AI provider when they ask the AI (if that's DeepSeek, say its servers are in China), that they can delete their data in Settings,
    and that the Feedback button is how to reach you. Ask them not to import a professor's slides without asking the professor.
 
 7. **Invite 8–15 people**: a mix of close friends and people you don't know well who are actually in a course right

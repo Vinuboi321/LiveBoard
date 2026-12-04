@@ -7,8 +7,12 @@
   or a malformed request means no model call.
 
   Env (server only):
-    ANTHROPIC_API_KEY            required for AI
+    AI_PROVIDER                  anthropic (default), deepseek, or openai-compatible (any host with an OpenAI-style
+                                 /chat/completions and tool calls, e.g. a US host serving DeepSeek's open model)
+    ANTHROPIC_API_KEY            for anthropic
     ANTHROPIC_MODEL              optional, defaults to claude-sonnet-5-5
+    DEEPSEEK_API_KEY             for deepseek (api.deepseek.com); AI_MODEL optional, defaults to deepseek-flash
+    AI_BASE_URL, AI_API_KEY, AI_MODEL   for openai-compatible (all three required; the URL must be https)
     SUPABASE_URL, SUPABASE_ANON_KEY   required: used to verify the caller and enforce quotas
     AI_DAILY_LIMIT               per-user requests per day (default 60)
     AI_PER_MINUTE_LIMIT          per-user requests per minute (default 8)
@@ -20,7 +24,63 @@
 interface Req { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown }
 interface Res { status(code: number): Res; json(body: unknown): unknown; setHeader?(name: string, value: string): unknown }
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+/* Which model answers. Read per request so the switch is just an environment change. A provider with a missing key,
+   URL or model counts as not connected: GET says ai:false and POST refuses before any model call. */
+type Provider = { kind: "anthropic" | "openai"; key: string; model: string; url: string };
+function provider(): Provider | null {
+  const p = (process.env.AI_PROVIDER || "anthropic").trim().toLowerCase();
+  if (p === "anthropic") {
+    const key = process.env.ANTHROPIC_API_KEY || "";
+    return key ? { kind: "anthropic", key, model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5", url: "https://api.anthropic.com/v1/messages" } : null;
+  }
+  if (p === "deepseek") {
+    const key = process.env.DEEPSEEK_API_KEY || "";
+    return key ? { kind: "openai", key, model: process.env.AI_MODEL || "deepseek-flash", url: "https://api.deepseek.com/chat/completions" } : null;
+  }
+  if (p === "openai-compatible") {
+    const key = process.env.AI_API_KEY || "", model = process.env.AI_MODEL || "", base = (process.env.AI_BASE_URL || "").replace(/\/+$/, "");
+    return key && model && /^https:\/\/[^\s/]+/.test(base) ? { kind: "openai", key, model, url: `${base}/chat/completions` } : null;
+  }
+  return null;
+}
+
+type Tool = { name: string; description: string; input_schema: unknown };
+type Call = { ok: true; input: unknown } | { ok: false; timeout: boolean; busy: boolean; status: number };
+/** One forced tool call to whichever provider is set. The answer is the tool's input, or null when the model didn't
+    use the tool; the caller checks its shape either way. */
+async function callModel(p: Provider, system: string, tool: Tool, content: string, maxTokens: number): Promise<Call> {
+  const anthropic = p.kind === "anthropic";
+  let r: Response;
+  try {
+    r = await fetch(p.url, {
+      method: "POST",
+      headers: anthropic
+        ? { "x-api-key": p.key, "anthropic-version": "2023-06-01", "content-type": "application/json" }
+        : { authorization: `Bearer ${p.key}`, "content-type": "application/json" },
+      body: JSON.stringify(anthropic
+        ? { model: p.model, max_tokens: maxTokens, system, tools: [tool], tool_choice: { type: "tool", name: tool.name }, messages: [{ role: "user", content }] }
+        : { model: p.model, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content }],
+            tools: [{ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.input_schema } }],
+            tool_choice: { type: "function", function: { name: tool.name } } }),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+    });
+  } catch (e) {
+    const timeout = (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError";
+    return { ok: false, timeout, busy: false, status: 0 };
+  }
+  if (!r.ok) return { ok: false, timeout: false, busy: r.status === 429 || r.status === 529 || r.status === 503, status: r.status };
+  const data = await r.json().catch(() => null) as Record<string, unknown> | null;
+  if (anthropic) {
+    const blocks = (data?.content as { type: string; input?: unknown }[] | undefined) || [];
+    return { ok: true, input: blocks.find(c => c && c.type === "tool_use")?.input ?? null };
+  }
+  const msg = ((data?.choices as { message?: { tool_calls?: { function?: { name?: string; arguments?: string } }[]; content?: string } }[] | undefined) || [])[0]?.message;
+  const call = msg?.tool_calls?.find(t => t?.function?.name === tool.name)?.function;
+  // the arguments arrive as a JSON string; a model that answered in plain JSON instead is accepted too
+  const raw = call?.arguments ?? (typeof msg?.content === "string" && msg.content.trim().startsWith("{") ? msg.content : null);
+  if (!raw) return { ok: true, input: null };
+  try { return { ok: true, input: JSON.parse(raw) }; } catch { return { ok: true, input: null }; }
+}
 const TYPES = ["note", "question", "explain", "math", "visual", "link", "reminder"];
 const MAX_BODY = 64 * 1024;
 const UPSTREAM_TIMEOUT_MS = 25_000;
@@ -198,32 +258,20 @@ export default async function handler(req: Req, res: Res) {
     return res.status(status).json(body);
   };
   try {
-    const keyed = !!process.env.ANTHROPIC_API_KEY, disabled = process.env.AI_DISABLED === "true";
-    if (req.method === "GET") return done(200, { ai: keyed && !disabled && (authConfigured() || devAnonymous()), model: MODEL });
+    const prov = provider(), disabled = process.env.AI_DISABLED === "true";
+    if (req.method === "GET") return done(200, { ai: !!prov && !disabled && (authConfigured() || devAnonymous()), model: prov?.model || null });
     if (req.method !== "POST") return done(405, { error: "Use POST." });
     if (disabled) return done(503, { error: "AI is turned off for now. Writing, math and recall still work." });
-    if (!keyed) return done(501, { error: "AI isn't connected yet. Add ANTHROPIC_API_KEY to the server (see the setup guide)." });
+    if (!prov) return done(501, { error: "AI isn't connected yet. Add the AI provider's key to the server (see the setup guide)." });
 
     const b = parseBody(req);
     await authorize(req);
 
     if (b.action === "quiz") {
       const material = [`Course: ${clip(b.course, 60)}`, b.title ? `Topics: ${clip(b.title, 140)}` : "", `The student's notes (may be truncated): """${b.note}"""`, b.intent.trim() ? `What the student asked for: """${b.intent}"""` : ""].filter(Boolean).join("\n\n");
-      let qr: Response;
-      try {
-        qr = await fetch("https://api.anthropic.com/v1/messages", {
-          method: "POST",
-          headers: { "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-          body: JSON.stringify({ model: MODEL, max_tokens: 2000, system: QUIZ_SYSTEM, tools: [QUIZ_TOOL], tool_choice: { type: "tool", name: "quiz_result" }, messages: [{ role: "user", content: material }] }),
-          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
-        });
-      } catch (e) {
-        const timeout = (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError";
-        return done(timeout ? 504 : 502, { error: timeout ? "The AI took too long writing questions. Try again." : "Couldn't reach the AI. Try again." });
-      }
-      if (!qr.ok) return done(502, { error: qr.status === 429 || qr.status === 529 ? "The AI is busy right now. Try again in a moment." : "The AI request failed. Try again." });
-      const qd = await qr.json().catch(() => null) as { content?: { type: string; input?: unknown }[] } | null;
-      const questions = shapeQuiz(qd?.content?.find(c => c && c.type === "tool_use")?.input);
+      const qc = await callModel(prov, QUIZ_SYSTEM, QUIZ_TOOL, material, 2000);
+      if (!qc.ok) return done(qc.timeout ? 504 : 502, { error: qc.timeout ? "The AI took too long writing questions. Try again." : qc.status === 0 ? "Couldn't reach the AI. Try again." : qc.busy ? "The AI is busy right now. Try again in a moment." : "The AI request failed. Try again." });
+      const questions = shapeQuiz(qc.input);
       if (!questions.length) return done(502, { error: "The AI didn't return usable questions. Try again, or say what you want them to cover." });
       return done(200, { questions });
     }
@@ -240,25 +288,9 @@ export default async function handler(req: Req, res: Res) {
       ? "Write only the recall question and answer for this passage. Set kind to answer, markdown to an empty string."
       : `The student typed into the marker: """${b.intent}"""`;
 
-    let r: Response;
-    try {
-      r = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: { "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: MODEL, max_tokens: 1400, system: SYSTEM, tools: [TOOL], tool_choice: { type: "tool", name: "marker_result" }, messages: [{ role: "user", content: `${context}\n\n${ask}` }] }),
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
-      });
-    } catch (e) {
-      const timeout = (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError";
-      return done(timeout ? 504 : 502, { error: timeout ? "The AI took too long. Your question is saved in the marker; try again." : "Couldn't reach the AI. Try again." });
-    }
-    if (!r.ok) {
-      const msg = r.status === 429 || r.status === 529 ? "The AI is busy right now. Try again in a moment." : "The AI request failed. Try again.";
-      return done(502, { error: msg });
-    }
-    const data = await r.json().catch(() => null) as { content?: { type: string; input?: Record<string, unknown> }[] } | null;
-    const block = data?.content?.find(c => c && c.type === "tool_use");
-    const out = block?.input && typeof block.input === "object" ? block.input : null;
+    const mc = await callModel(prov, SYSTEM, TOOL, `${context}\n\n${ask}`, 1400);
+    if (!mc.ok) return done(mc.timeout ? 504 : 502, { error: mc.timeout ? "The AI took too long. Your question is saved in the marker; try again." : mc.status === 0 ? "Couldn't reach the AI. Try again." : mc.busy ? "The AI is busy right now. Try again in a moment." : "The AI request failed. Try again." });
+    const out = mc.input && typeof mc.input === "object" ? mc.input as Record<string, unknown> : null;
     if (!out || typeof out.markdown !== "string") return done(502, { error: "The AI didn't return a usable result. Try rephrasing." });
     const recall = out.recall && typeof out.recall === "object" ? out.recall as { q?: unknown; a?: unknown } : null;
     const sources = (Array.isArray(out.sources) ? out.sources : []).slice(0,3).flatMap(value => {
