@@ -24,7 +24,7 @@
     "@tiptap/pm": "3.32.2",
     "@tiptap/starter-kit": "3.32.2",
     "dexie": "^4.0.10",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "html-to-image": "^1.11.13",
     "marked": "^14.1.4",
     "mathjs": "15.2.0",

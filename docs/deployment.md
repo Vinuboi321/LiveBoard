@@ -8,7 +8,7 @@ A checklist for a private staging deploy, then a pilot with 10–20 students. Fo
 | --- | --- | --- |
 | Vercel | a Preview deployment or a separate project | the main project |
 | Supabase | its own project (never share a database with production) | its own project |
-| Anthropic | its own key with a low monthly limit | its own key with a monthly limit you can afford |
+| AI provider (`AI_PROVIDER`: Anthropic, DeepSeek or an OpenAI-compatible host) | its own key with low prepaid credit | its own key with credit you can afford |
 
 Secrets go only in Vercel's environment variables. Anything starting with `VITE_` is sent to the browser, so only the Supabase URL and anon key may use that prefix. The bundled classroom shares the app origin and uses the same Supabase project for live classes, so it needs no extra hosting or variables; `docs/classroom-local.md` covers local development.
 
@@ -32,7 +32,7 @@ Supabase's built-in email only delivers to members of your Supabase team, and on
 
 ## Before real students use it
 
-- **Privacy notice.** Students' notes are stored in Supabase, and the parts of a note near a marker are sent to Anthropic when they use AI. Say so in plain words, and say who to contact to delete data. Settings has "Delete my data from LiveBoard's servers"; you still need to delete the sign-in record yourself in **Authentication → Users**. If the pilot runs through a course, check with the instructor or the university about storing course material and student data.
+- **Privacy notice.** Students' notes are stored in Supabase, and the parts of a note near a marker are sent to the AI provider (Anthropic, or DeepSeek, whose servers are in China) when they use AI. Say so in plain words, and say who to contact to delete data. Settings has "Delete my data from LiveBoard's servers"; you still need to delete the sign-in record yourself in **Authentication → Users**. If the pilot runs through a course, check with the instructor or the university about storing course material and student data.
 - **Lecture files.** Imported PDFs aren't uploaded, but their text is saved in notes. Ask the instructor before students import their slides.
 - **Custom domain.** If you put LiveBoard on your own domain, nothing changes in the app. If you point it at a self-hosted Supabase instead of `*.supabase.co`, add that address to `connect-src` in `vercel.json`.
 
@@ -63,11 +63,11 @@ Not yet checked, and worth doing before students rely on it: a real hosted Supab
 ## Limits to start with
 
 - `AI_DAILY_LIMIT=40`, `AI_PER_MINUTE_LIMIT=6`, `AI_GLOBAL_DAILY_LIMIT` = students × 40.
-- An Anthropic monthly spend limit at roughly twice what the global cap allows, so the database cap trips first.
+- Prepaid credit with the AI provider at roughly twice what the global cap allows, so the database cap trips first.
 
 ## What to watch during the pilot
 
-- **Vercel → Logs** for `/api/marker`: each request logs one line with a request id, status and duration (never note text or tokens). Watch for runs of 503 (sign-in or usage check failing) or 502/504 (Anthropic errors or slowness).
+- **Vercel → Logs** for `/api/marker`: each request logs one line with a request id, status and duration (never note text or tokens). Watch for runs of 503 (sign-in or usage check failing) or 502/504 (the AI provider, Anthropic errors or slowness).
 - **Supabase → Table editor → `ai_global`**: today's AI request count against the cap.
 - **Supabase → Logs**: errors from `push_rows` (a failing upload shows to students as “Sync paused · N changes saved on this device”).
 - Ask pilot students to report any “(from another device)” copies; they mean real conflicts happened, which is fine, but frequent ones suggest people are editing the same note on two devices at once.
