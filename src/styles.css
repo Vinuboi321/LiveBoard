@@ -2430,3 +2430,20 @@ body:has(.fcback) .focuscue { display: none; }
 .pin.haspages { position: relative; }
 .pin.haspages::after { content: ""; position: absolute; right: -9px; top: -7px; width: 7px; height: 9px; border-radius: 1.5px; background: var(--paper); border: 1.5px solid var(--tc, var(--mark)); box-shadow: 2px 2px 0 -0.5px color-mix(in srgb, var(--tc, var(--mark)) 50%, transparent); pointer-events: none; }
 .wsmeta .trail { border: 0; background: none; padding: 0; font: inherit; color: var(--tc, var(--mark)); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- handwriting (src/editor/ink.ts) ---------- */
+.inkcanvas { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; }
+.pdfpage > canvas.pdfink { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: 0; }
+.paper.inking .editorwrap, .paper.inking .pdfpage { cursor: crosshair; -webkit-user-select: none; user-select: none; touch-action: none; }
+.paper.inking[data-inktool="erase"] .editorwrap, .paper.inking[data-inktool="erase"] .pdfpage { cursor: cell; }
+.inkbar { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line, rgb(127 127 127 / .3)); box-shadow: 0 14px 40px -12px rgb(0 0 0 / .45); }
+.inkbar[hidden] { display: none; }
+.inkbar .ib { width: 40px; height: 40px; border-radius: 50%; border: 0; background: none; color: var(--ink); display: grid; place-items: center; cursor: pointer; font: 600 18px var(--sans, system-ui); padding: 0; }
+.inkbar .ib svg { width: 22px; height: 22px; }
+.inkbar .ib.ink i { width: 18px; height: 18px; border-radius: 50%; background: var(--ic); box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px color-mix(in srgb, var(--ic) 40%, transparent); }
+.inkbar .ib[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.inkbar .ib.ink[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ic); }
+.inkbar .ib:disabled { opacity: .35; cursor: default; }
+.inkbar .ib.done { width: auto; padding: 0 14px; border-radius: 999px; font-size: 13px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.inkbar .ibsep { width: 1px; height: 24px; background: var(--line, rgb(127 127 127 / .3)); margin: 0 4px; }
+@media (max-width: 600px) { .inkbar { gap: 0; padding: 4px; } .inkbar .ib { width: 36px; height: 36px; } }

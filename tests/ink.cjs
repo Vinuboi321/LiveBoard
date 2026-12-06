@@ -1,0 +1,121 @@
+/* Handwriting in a real browser, with simulated Apple Pencil input (pointer events with pointerType "pen" and pressure):
+   the pencil writes without any mode, a mouse only writes with Ink on, strokes are saved with the note (through the
+   upload queue) and drawn again after a reload, the highlighter, eraser and undo work, a loop around handwriting puts a
+   marker on it, and on a PDF page ink is kept per page. A real iPad and Pencil (pressure feel, Scribble staying off)
+   can't be checked here. Part of `npm test`. */
+const { chromium } = require("playwright");
+const fs = require("fs"), path = require("path"), os = require("os");
+const BASE = process.env.BASE_URL || "http://localhost:4173/";
+const errs = [];
+const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
+
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+  await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(15000);
+  p.on("pageerror", e => errs.push("pageerror: " + e.message));
+  await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
+
+  /** A pencil (or mouse) stroke through screen points, sent as real pointer events to whatever is under them. */
+  const stroke = (pts, type = "pen") => p.evaluate(([pts, type]) => {
+    const fire = (kind, [x, y], target) => { const t = target || document.elementFromPoint(x, y); t.dispatchEvent(new PointerEvent(kind, { bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: type, isPrimary: true, clientX: x, clientY: y, pressure: 0.6, button: 0, buttons: 1 })); return t; };
+    const first = fire("pointerdown", pts[0]);
+    for (const q of pts.slice(1)) fire("pointermove", q, first);
+    fire("pointerup", pts[pts.length - 1], first);
+  }, [pts, type]);
+  const line = (x0, y0, x1, y1, n = 12) => Array.from({ length: n }, (_, i) => [x0 + (x1 - x0) * i / (n - 1), y0 + (y1 - y0) * i / (n - 1)]);
+  const loop = (cx, cy, rx, ry) => Array.from({ length: 28 }, (_, i) => [cx + rx * Math.cos(i / 27 * 6.3), cy + ry * Math.sin(i / 27 * 6.3)]);
+  const ink = () => p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const id = location.hash.replace("#note-", ""); const q = r.result.transaction("notes").objectStore("notes").get(id); q.onsuccess = () => { res(q.result?.ink || []); r.result.close(); }; }; }));
+  const inked = sel => p.$eval(sel, c => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; });
+
+  await p.goto(BASE);
+  await p.waitForSelector("#dial");
+  await p.click("#info .openlink");
+  await p.waitForSelector("#editor .ProseMirror");
+  const box = await (await p.$("#ewrap")).boundingBox();
+  const X = box.x + 80, Y = box.y + box.height - 60;
+
+  /* ----- the pencil writes, no mode needed ----- */
+  ok(await p.isHidden(".inkbar"), "no pen bar until the pencil is used");
+  await stroke(line(X, Y, X + 220, Y + 10));
+  await p.waitForTimeout(300);
+  let s = await ink();
+  ok(s.length === 1 && s[0].tool === "pen" && s[0].page === undefined && s[0].pts.length >= 9 && s[0].pts.every((v, i) => i % 3 === 2 ? v > 0 && v <= 1 : v >= 0 && v < 5), "a pencil stroke is saved with the note as points (as fractions of the writing area, with pressure)");
+  ok(await inked("#ewrap .inkcanvas"), "and drawn on the page");
+  ok(await p.isVisible(".inkbar"), "using the pencil brings up the pen bar");
+  ok(await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("outbox").objectStore("outbox").getAll(); q.onsuccess = () => { res(q.result.some(o => o.key === "notes:" + location.hash.replace("#note-", ""))); r.result.close(); }; }; })), "the handwriting goes into the upload queue with the note, so it syncs");
+
+  /* ----- a mouse only writes with Ink on ----- */
+  await stroke(line(X, Y + 30, X + 200, Y + 30), "mouse");
+  await p.waitForTimeout(200);
+  ok((await ink()).length === 1, "a mouse drag doesn't write while Ink is off (it still selects text)");
+  await p.click("#moreBtn"); await p.click("#penBtn");
+  await stroke(line(X, Y + 30, X + 200, Y + 34), "mouse");
+  await p.waitForTimeout(300);
+  ok((await ink()).length === 2, "with Ink on, the mouse writes");
+
+  /* ----- highlighter, eraser, undo ----- */
+  await p.click('.inkbar [data-t="hl"]');
+  await stroke(line(X, Y + 60, X + 180, Y + 60));
+  await p.waitForTimeout(300);
+  s = await ink();
+  ok(s.length === 3 && s[2].tool === "hl", "the highlighter draws a highlighter stroke");
+  await p.click('.inkbar [data-t="erase"]');
+  await stroke(line(X + 90, Y - 14, X + 90, Y + 10, 8));
+  await p.waitForTimeout(300);
+  s = await ink();
+  ok(s.length === 2 && s.filter(x => x.tool === "pen").length === 1, "the eraser removes the stroke it touches, and only that one");
+  await p.click('.inkbar [data-a="undo"]');
+  await p.waitForTimeout(300);
+  ok((await ink()).length === 3, "undo brings it back");
+
+  /* ----- a loop around handwriting puts a marker on it ----- */
+  await p.click('.inkbar [data-t="lasso"]');
+  await stroke(loop(X + 110, Y + 5, 150, 30));
+  await p.waitForSelector(".mws");
+  ok(/Your handwriting here/.test(await p.textContent(".mws")), "looping handwriting places a marker on it and opens it");
+  const mk = await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("markers").objectStore("markers").getAll(); q.onsuccess = () => { res(q.result.filter(m => m.ink?.length && !m.deleted)); r.result.close(); }; }; }));
+  ok(mk.length === 1 && mk[0].ink.length >= 1, "the marker remembers which strokes it's on");
+  await p.keyboard.press("Escape");
+
+  /* ----- reload ----- */
+  await p.reload();
+  await p.waitForSelector("#editor .ProseMirror");
+  await p.waitForTimeout(500);
+  ok((await ink()).length === 3 && await inked("#ewrap .inkcanvas"), "after a reload the handwriting is drawn again");
+  // a narrower screen draws it smaller, in the same place relative to the page
+  await p.setViewportSize({ width: 820, height: 900 });
+  await p.waitForTimeout(500);
+  ok(await inked("#ewrap .inkcanvas"), "it's redrawn to fit a narrower screen");
+  await p.setViewportSize({ width: 1280, height: 900 });
+
+  /* ----- PDF pages keep their own ink ----- */
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lb-ink-")), pdf = path.join(dir, "Notes.pdf");
+  const maker = await (await b.newContext()).newPage();
+  await maker.setContent("<h1>Cell membranes</h1><p>Phospholipids form a bilayer.</p>");
+  await maker.pdf({ path: pdf });
+  await p.click("#backBtn").catch(() => p.evaluate(() => { location.hash = ""; }));
+  await p.waitForSelector("#dial");
+  await p.setInputFiles("#fileIn", pdf);
+  await p.waitForFunction(() => document.querySelector(".pdfpage canvas")?.width > 100, null, { timeout: 20000 });
+  await p.$eval(".pdfpage", e => e.scrollIntoView({ block: "center" }));
+  await p.waitForTimeout(300);
+  const pg = await (await p.$(".pdfpage")).boundingBox();
+  await stroke(line(pg.x + pg.width * 0.2, pg.y + pg.height * 0.5, pg.x + pg.width * 0.6, pg.y + pg.height * 0.52));
+  await p.waitForTimeout(300);
+  s = await ink();
+  ok(s.length === 1 && s[0].page === 0 && s[0].pts[0] > 0.15 && s[0].pts[0] < 0.25 && s[0].pts[1] > 0.45 && s[0].pts[1] < 0.55, "on a PDF page, ink is kept as fractions of that page");
+  ok(await inked(".pdfpage canvas.pdfink"), "and drawn on the page");
+  await p.click('.inkbar [data-t="lasso"]');
+  await stroke(loop(pg.x + pg.width * 0.4, pg.y + pg.height * 0.51, pg.width * 0.3, 40));
+  await p.waitForSelector(".mws");
+  ok((await p.$$(".pdfpin")).length === 1, "looping handwriting on a PDF page puts a marker on the page");
+
+  await b.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+  if (errs.length) { console.log("\nFAILURES:\n" + errs.join("\n")); process.exit(1); }
+  console.log("\nink: all passed");
+})().catch(e => { console.error(e); process.exit(1); });

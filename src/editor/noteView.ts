@@ -17,6 +17,7 @@ import { $, armButton, debounce, esc, toast, uid } from "../util";
 import { stripMarkers } from "../sync";
 import { bindNoteMenu } from "./noteMenu";
 import { destroyPdf, mountPdf } from "./pdfPages";
+import { destroyInk, inkControls, mountInk } from "./ink";
 import { pdfPlain } from "../store";
 
 let ed: Editor | null = null;
@@ -30,6 +31,7 @@ export function destroyNote() {
   addPicturesFn = null;
   closeBox();
   destroyPdf();
+  destroyInk();
   document.querySelector(".sheetback")?.remove();
   document.querySelector("#stage")?.classList.remove("sheeting");
   cleanup.forEach(f => f());
@@ -124,6 +126,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
                 <button class="nmtile lost" id="captureLost" data-close title="Capture confusion at your selection or cursor"><i aria-hidden="true">◌</i><b>Lost me here</b><small>Flag the spot that confused you</small></button>
                 <button class="nmtile test" id="testStart" data-close hidden><i aria-hidden="true">◐</i><b>Test me</b><small>Hide what you marked and recall it</small></button>
                 <button class="nmtile pic" data-act="picture" data-close><i aria-hidden="true">▣</i><b>Picture</b><small>Or paste a screenshot</small></button>
+                <button class="nmtile pen" id="penBtn" data-close aria-pressed="false" title="An Apple Pencil always writes; this lets a mouse or trackpad write too"><i aria-hidden="true">✎</i><b>Write by hand</b><small>Mouse or trackpad ink</small></button>
               </div>
               <div id="noteMenuDyn"></div>
               <div class="nmdanger"><button id="delNote">Delete note</button></div>
@@ -287,6 +290,18 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   });
   setEditor(ed);
   if (n.pdf) mountPdf($("#ewrap", stage)!, n, { openBox: (mid, el) => openBox(mid, el), isTesting: () => testing });
+  /* handwriting: the Pencil always writes; a loop drawn with the "mark handwriting" tool puts a marker on what it caught */
+  mountInk($("#paper", stage)!, $("#ewrap", stage)!, id, {
+    onLasso: (box, page, ink) => {
+      if (page !== undefined) { const mid = pdfLayer()?.markBox(page, box, ink); if (mid) setTimeout(() => openBox(mid, document.querySelector(`.pdfpin[data-pin="${CSS.escape(mid)}"]`)), 30); return; }
+      const m = { ...newMarker(id, "", "question"), ink };
+      state.markers.set(m.id, m);
+      putMarker(m);
+      if (!dropFreeMarker(m.id, box.right + 8, box.top + Math.min(box.height / 2, 24))) { toast("Couldn't place a marker there."); return; }
+      repaintAll();
+      setTimeout(() => openBox(m.id), 30);
+    }
+  });
   /** Shrink each image and put it in the note, at `at` or at the cursor. Says so when the note has no room left. */
   async function addPictures(files: File[], at?: number) {
     if (!ed) return;
@@ -559,6 +574,16 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   let dropMode = false;
   const setDrop = (on: boolean) => { dropMode = on; dropBtn.setAttribute("aria-pressed", String(on)); dropBtn.classList.toggle("on", on); paperEl.classList.toggle("dropping", on); };
   dropBtn.onclick = e => { e.stopPropagation(); setDrop(!dropMode); if (dropMode) toast("Tap anywhere on the page to drop a marker."); };
+  const penBtn = $("#penBtn", stage)!;
+  penBtn.onclick = e => {
+    e.stopPropagation();
+    const ink = inkControls();
+    if (!ink) return;
+    ink.setMouseInk(!ink.mouseInk());
+    penBtn.setAttribute("aria-pressed", String(ink.mouseInk()));
+    penBtn.classList.toggle("on", ink.mouseInk());
+    if (ink.mouseInk()) toast("Writing by hand: drag to write. Done on the pen bar switches it off. An Apple Pencil writes any time.");
+  };
   const dropAt = (x: number, y: number) => {
     if (!ed || testing) return;
     if (pdfLayer()?.dropAt(x, y)) { setDrop(false); return; }

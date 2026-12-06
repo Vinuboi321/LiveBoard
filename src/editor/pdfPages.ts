@@ -353,6 +353,16 @@ export function mountPdf(host: HTMLElement, n: Note, opts: Opts) {
     },
     scrollTo: scrollCard,
     pinEl: id => root.querySelector<HTMLElement>(`.pdfpin[data-pin="${CSS.escape(id)}"]`),
+    markBox(page, box, ink) {
+      const pg = pages[page];
+      if (!pg) return null;
+      const r = pg.getBoundingClientRect();
+      const m: Marker = { ...newMarker(noteId, "", "question"), ink, pdf: { page, rects: [roundRect([(box.left - r.left) / r.width, (box.top - r.top) / r.height, box.width / r.width, box.height / r.height])] } };
+      state.markers.set(m.id, m);
+      void putMarker(m);
+      paintPage(page);
+      return m.id;
+    },
     dropAt
   });
   function scrollCard(oid: string) {

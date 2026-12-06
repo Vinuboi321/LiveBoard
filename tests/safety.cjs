@@ -51,6 +51,7 @@ const BASE = process.env.BASE || "http://localhost:4173";
   ok((await noteCount()) === n0, "refused backups change nothing");
   const good = { app: "liveboard", version: 2, courses: [{ id: courseId, name: "Chem", color: "javascript:alert(1)", updatedAt: 1 }], notes: [{ id: "n2", courseId, title: "Restored acids", kind: "blank", doc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Acids donate protons." }] }] }, plain: "Acids donate protons.", createdAt: 1, updatedAt: 1, openedAt: Date.now() }], markers: [] };
   good.markers.push({id:'journey-backup',noteId:'n2',type:'question',text:'Acids donate protons.',thread:[{role:'self',text:'A breakthrough',at:1,journey:{before:'Old idea',after:'New idea'}}],understanding:'working',journeyDraft:{before:'Unfinished idea',after:'',at:2},mastery:0,due:1,ivl:1,createdAt:1,updatedAt:2});
+  good.notes[0].ink = [{ id: "s1", tool: "pen", color: "#2f6bff", w: 2.4, pts: [0.1, 0.2, 0.5, 0.2, 0.21, 0.6] }, { id: "s2", tool: "pen", color: "red;x", w: 2, pts: [0.1, "x", 0.5] }, { id: "bad id!", tool: "pen", color: "#000000", w: 1, pts: [1, 2, 3] }];
   good.notes[0].paper = "graph"; good.notes[0].from = { marker: "journey-backup", note: "n2" };
   good.notes[0].pdf = { fileId: "pdf_0123456789abcdef", name: "Acids.pdf", pages: 1, text: ["Acids donate protons."], size: [[612, 792]] };
   good.markers.push({ id: "pdf-backup", noteId: "n2", type: "question", text: "Acids donate protons.", thread: [], mastery: 0, due: 1, ivl: 1, createdAt: 1, updatedAt: 2,
@@ -66,6 +67,7 @@ const BASE = process.env.BASE || "http://localhost:4173";
   const restoredPdf = await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const t = r.result.transaction(["notes", "markers"]); const a = t.objectStore("notes").get("n2"), b = t.objectStore("markers").get("pdf-backup"); t.oncomplete = () => { res({ n: a.result, m: b.result }); r.result.close(); }; }; }));
   ok(restoredPdf.n?.pdf?.fileId === "pdf_0123456789abcdef" && restoredPdf.m?.pdf?.rects.length === 1 && restoredPdf.m?.cards?.[0]?.text === "Kept" && !/onerror/.test(restoredPdf.m?.cards?.[0]?.html || "x onerror"),
     "a backup keeps PDF notes' page text, where markers sit on the page and their cards, with card content made safe and bad boxes dropped");
+  ok(restoredPdf.n?.ink?.length === 2 && restoredPdf.n.ink[0].color === "#2f6bff" && restoredPdf.n.ink[1].color === "#1f2430" && restoredPdf.n.ink[1].pts[1] === 0, "a backup keeps handwriting, with bad colours and points made safe and damaged strokes dropped");
   ok(restoredPdf.n?.paper === "graph" && restoredPdf.n?.from?.marker === "journey-backup" && JSON.stringify(restoredPdf.m?.pages) === '["n2"]', "a backup keeps a page's paper, the marker it came from, and a marker's pages (bad ids dropped)");
   ok(restoredJourney?.understanding==='working' && restoredJourney?.journeyDraft.before==='Unfinished idea' && restoredJourney?.thread[0].journey.after==='New idea','backup restore preserves structured Journey progress, drafts and breakthroughs');
   ok(color === "#8892A0", `unsafe course colors are replaced (${color})`);
