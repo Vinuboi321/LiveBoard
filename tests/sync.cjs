@@ -176,6 +176,12 @@ const U1 = "11111111-1111-4111-8111-111111111111", U2 = "22222222-2222-4222-8222
   const C = await device();
   await newNote(C, "Before sign in", "Written while signed out.");
   await home(C);
+  // a PDF note made while signed out: the note syncs once added to the account, the PDF itself moves with it on this device
+  await C.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const t = r.result.transaction(["notes", "files", "outbox"], "readwrite"); const now = Date.now();
+    t.objectStore("files").put({ id: "pdf_00112233445566778899aabbccddeeff", name: "Slides.pdf", bytes: new Blob(["%PDF-1.4 fake"], { type: "application/pdf" }), size: 13, at: now });
+    t.objectStore("notes").put({ id: "pdfnote1", courseId: "x", title: "PDF before sign in", kind: "lecture", doc: null, html: null, plain: "[Page 1]\nEnzymes", createdAt: now, updatedAt: now, openedAt: now, pdf: { fileId: "pdf_00112233445566778899aabbccddeeff", name: "Slides.pdf", pages: 1, text: ["Enzymes"], size: [[612, 792]] } });
+    t.objectStore("outbox").put({ key: "notes:pdfnote1", kind: "notes", id: "pdfnote1", ver: now, at: now });
+    t.oncomplete = () => { r.result.close(); res(); }; }; }));
   await signInAs(C, U3);
   await C.waitForSelector(".claimbar", { timeout: 5000 }).catch(() => null);
   ok(!!(await C.$(".claimbar")), "signing in asks before adding signed-out notes to the account");
@@ -184,6 +190,10 @@ const U1 = "11111111-1111-4111-8111-111111111111", U2 = "22222222-2222-4222-8222
   await C.waitForTimeout(2500);
   ok(fake.all("notes", U3).some(r => r.data.title === "Before sign in"), "choosing Add uploads them to the account");
   ok((await C.textContent("#stage")).includes("Before sign in"), "and they show on the dial");
+  const moved = await C.evaluate(id => Promise.all(["liveboard", `liveboard-u-${id}`].map(n => new Promise(res => { const r = indexedDB.open(n); r.onsuccess = () => { const q = r.result.transaction("files").objectStore("files").getAllKeys(); q.onsuccess = () => { res(q.result.length); r.result.close(); }; }; }))), U3);
+  const pdfRow = fake.all("notes", U3).find(r => r.data.title === "PDF before sign in");
+  ok(moved[0] === 0 && moved[1] === 1, `the PDF moves into the account's own database on this device (signed-out ${moved[0]}, account ${moved[1]})`);
+  ok(pdfRow && pdfRow.data.pdf?.text?.[0] === "Enzymes" && !JSON.stringify(pdfRow.data).includes("%PDF") && !fake.rows.files, "the PDF note syncs with its page text, but the PDF file is never uploaded");
 
   /* 5. Signing in with the emailed code (what iPad home-screen apps need), then deleting server data */
   const D = await device();

@@ -33,7 +33,7 @@ Supabase's built-in email only delivers to members of your Supabase team, and on
 ## Before real students use it
 
 - **Privacy notice.** Students' notes are stored in Supabase, and the parts of a note near a marker are sent to the AI provider (Anthropic, or DeepSeek, whose servers are in China) when they use AI. Say so in plain words, and say who to contact to delete data. Settings has "Delete my data from LiveBoard's servers"; you still need to delete the sign-in record yourself in **Authentication → Users**. If the pilot runs through a course, check with the instructor or the university about storing course material and student data.
-- **Lecture files.** Imported PDFs aren't uploaded, but their text is saved in notes. Ask the instructor before students import their slides.
+- **Lecture files.** Imported PDFs are kept only on the student's device and are never uploaded, but their page text is saved in the note and syncs. Ask the instructor before students import their slides.
 - **Custom domain.** If you put LiveBoard on your own domain, nothing changes in the app. If you point it at a self-hosted Supabase instead of `*.supabase.co`, add that address to `connect-src` in `vercel.json`.
 
 ## Release gates
@@ -80,6 +80,6 @@ Not yet checked, and worth doing before students rely on it: a real hosted Supab
 
 ## Known limits for the pilot
 
-- PDF import keeps the text only (no page images, layout or handwriting). The original file is not uploaded.
+- PDF notes show the real pages, but the PDF file stays on the device it was imported on; another device shows the page text, markers and cards and asks for the file once. Scanned PDFs have no selectable words (no OCR).
 - Signing out while offline forgets the sign-in on that device but can't revoke the session on the server until the next online sign-out.
 - The leaderboard rewards answering recall, not getting it right; points are capped to one per marker per day.

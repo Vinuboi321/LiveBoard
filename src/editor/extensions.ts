@@ -262,7 +262,7 @@ export const Diagram = Node.create({
 
 let mermaidReady: Promise<typeof import("mermaid").default> | null = null;
 let n = 0;
-async function renderMermaid(code: string) {
+export async function renderMermaid(code: string) {
   if (!mermaidReady) {
     mermaidReady = import("mermaid").then(m => {
       const dark = isDark();

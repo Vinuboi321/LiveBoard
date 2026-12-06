@@ -2,7 +2,7 @@ import DOMPurify from "dompurify";
 import { PIC_SRC } from "./editor/picture";
 import { course, note, state } from "./store";
 import { cleanFolder } from "./home/folderLook";
-import type { Course, Marker, Note, ThreadMsg } from "./types";
+import type { Course, Marker, Note, NotePdf, PdfCard, ThreadMsg } from "./types";
 
 /*
   Backup files are untrusted input: they may be old, hand-edited, truncated or crafted.
@@ -106,6 +106,7 @@ export function validateBackup(text: string): ValidBackup {
       id: nid, courseId, title: str(n.title, 140, `${where}'s title`, true) || "Untitled note", kind: n.kind === "lecture" ? "lecture" : "blank",
       doc, html, plain: str(n.plain, 200000, `${where}'s text`, true) || "",
       createdAt: num(n.createdAt, `${where}'s date`, Date.now()), updatedAt: num(n.updatedAt, `${where}'s date`, Date.now()), openedAt: num(n.openedAt, `${where}'s date`, Date.now()),
+      ...(n.pdf !== undefined && n.pdf !== null ? { pdf: checkPdf(n.pdf, where) } : {}),
       deleted: !!n.deleted
     };
   });
@@ -145,6 +146,8 @@ export function validateBackup(text: string): ValidBackup {
       draft: str(m.draft, 50000, `${where}'s draft`, true) || undefined, recallOff: !!m.recallOff,
       passageEditedAt: typeof m.passageEditedAt === "number" ? m.passageEditedAt : null, remindAt: typeof m.remindAt === "number" ? m.remindAt : null,
       detachedAt: typeof m.detachedAt === "number" ? m.detachedAt : null, closedAt: typeof m.closedAt === "number" ? m.closedAt : null, outputs,
+      ...(m.pdf !== undefined && m.pdf !== null ? { pdf: checkPdfAnchor(m.pdf, where) } : {}),
+      ...(m.cards !== undefined ? { cards: checkCards(m.cards, where) } : {}),
       createdAt: num(m.createdAt, `${where}'s date`, Date.now()), updatedAt: num(m.updatedAt, `${where}'s date`, Date.now()), deleted: !!m.deleted
     };
   });
@@ -156,4 +159,30 @@ export function validateBackup(text: string): ValidBackup {
   }
   const replaces = [...notes, ...markers, ...courses].filter(r => state.notes.has(r.id) || state.markers.has(r.id) || state.courses.has(r.id)).length;
   return { courses, notes, markers, meta, summary: { notes: notes.filter(n => !n.deleted).length, markers: markers.filter(m => !m.deleted).length, courses: courses.filter(c => !c.deleted).length, replaces, exportedAt: typeof b.exportedAt === "string" ? b.exportedAt.slice(0, 40) : null } };
+}
+
+/* ---------- PDF notes: the page text and where markers and cards sit (the PDF file itself isn't in a backup) ---------- */
+const frac = (v: unknown, lo = -0.5, hi = 2) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
+function checkPdf(p: unknown, where: string): NotePdf {
+  if (!isObj(p) || typeof p.fileId !== "string" || !/^pdf_[0-9a-f]{8,64}$/.test(p.fileId)) throw new Error(`${where}'s PDF details are damaged.`);
+  const pages = Number(p.pages);
+  if (!Number.isInteger(pages) || pages < 1 || pages > 300 || !Array.isArray(p.text) || !Array.isArray(p.size) || p.text.length !== pages || p.size.length !== pages) throw new Error(`${where}'s PDF details are damaged.`);
+  return {
+    fileId: p.fileId, name: typeof p.name === "string" ? p.name.slice(0, 200) : "lecture.pdf", pages,
+    text: p.text.map(t => (typeof t === "string" ? t.slice(0, 6000) : "")),
+    size: p.size.map(s => (Array.isArray(s) && frac(s[0], 1, 20000) && frac(s[1], 1, 20000) ? [s[0], s[1]] as [number, number] : [612, 792] as [number, number]))
+  };
+}
+function checkPdfAnchor(a: unknown, where: string): NonNullable<Marker["pdf"]> {
+  if (!isObj(a) || !Number.isInteger(a.page) || (a.page as number) < 0 || (a.page as number) >= 300 || !Array.isArray(a.rects)) throw new Error(`${where}'s place on the PDF page is damaged.`);
+  const rects = a.rects.slice(0, 60).filter((r): r is [number, number, number, number] => Array.isArray(r) && r.length === 4 && r.every(v => frac(v)));
+  return { page: a.page as number, rects };
+}
+function checkCards(c: unknown, where: string): PdfCard[] {
+  if (!Array.isArray(c)) throw new Error(`${where}'s cards are damaged.`);
+  return c.slice(0, 50).filter(isObj).filter(x => typeof x.oid === "string" && ID.test(x.oid)).map(x => ({
+    oid: x.oid as string, html: DOMPurify.sanitize(typeof x.html === "string" ? x.html.slice(0, 200000) : ""), text: typeof x.text === "string" ? x.text.slice(0, 20000) : "",
+    x: frac(x.x) ? x.x as number : 0.5, y: frac(x.y) ? x.y as number : 0.1, w: frac(x.w, 0.1, 1) ? x.w as number : 0.44,
+    folded: !!x.folded, status: x.status === "pending" ? "pending" : "accepted", at: typeof x.at === "number" ? x.at : 0
+  }));
 }

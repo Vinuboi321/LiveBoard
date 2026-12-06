@@ -7,7 +7,7 @@ import { TaskList, TaskItem } from "@tiptap/extension-list";
 import { Diagram, MarkerMark, MarkerOutput, Picture, Pin, repaintAll } from "./extensions";
 import { isPicture, NOTE_PICTURE_BUDGET, shrink } from "./picture";
 import { aiAvailable, closeBox, contextActions, openBox, runIntent, setOpenNote, setPendingOpen, takePendingOpen, TYPE_INFO } from "./markerBox";
-import { dropFreeMarker, giveOutputIds, markRange, moveFreeMarker, outputsInDoc, pinIds, setEditor } from "./ops";
+import { dropFreeMarker, giveOutputIds, markRange, moveFreeMarker, outputsInDoc, pdfLayer, pinIds, setEditor } from "./ops";
 import { courseColor, deleteNote, liveCourses, liveMarkers, markersOf, newCourse, newMarker, note, onChange, onRemote, patchNote, putMarker, putMeta, putNote, recordOpened, reconcilePins, state } from "../store";
 import type { Marker, Note } from "../types";
 import { fingerprint, gradeMarker } from "../study";
@@ -15,6 +15,8 @@ import { findCandidates, type Candidate } from "./suggest";
 import { $, armButton, debounce, esc, toast, uid } from "../util";
 import { stripMarkers } from "../sync";
 import { bindNoteMenu } from "./noteMenu";
+import { destroyPdf, mountPdf } from "./pdfPages";
+import { pdfPlain } from "../store";
 
 let ed: Editor | null = null;
 let unsub: (() => void) | null = null;
@@ -26,6 +28,7 @@ export function flushNote() { flushSave?.(); }
 export function destroyNote() {
   addPicturesFn = null;
   closeBox();
+  destroyPdf();
   cleanup.forEach(f => f());
   cleanup = [];
   flushSave = null;
@@ -119,7 +122,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       <input class="ptitle" id="ptitle" value="${esc(n.title)}" aria-label="Title" maxlength="140" placeholder="Untitled note">
       <div class="pulse"><span class="pfp" id="pfp"></span><span class="mcount" id="mcount"></span></div>
       ${backlinks.length ? `<div class="backlinks">Linked from ${backlinks.map(m => { const src = note(m.noteId); return src ? `<button data-open="${src.id}">${esc(src.title)}</button>` : ""; }).join("")}</div>` : ""}
-      <div class="hint" id="hint">Select text to add a marker, or tap <b>+ Marker</b> to drop one anywhere.</div>
+      <div class="hint" id="hint">${n.pdf ? "Select words on a page to add a marker, or tap <b>+ Marker</b> to drop one on a picture or diagram." : "Select text to add a marker, or tap <b>+ Marker</b> to drop one anywhere."}</div>
       <div class="sughint" id="sugHint" hidden></div>
       <div class="editorwrap" id="ewrap"><svg class="strings" id="strings" aria-hidden="true"></svg><div id="editor"></div><div class="stringtags" id="stringTags"></div><div class="rail" id="rail" aria-label="Markers on this page"></div></div>
       <button class="tapzone" id="tapzone" aria-label="Add a line at the end">Tap here to keep writing</button>
@@ -161,7 +164,9 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     baseRev = cur?.rev ?? baseRev;
     const doc = ed.getJSON();
     n = { ...n, doc };
-    patch({ doc, html: null, plain: ed.getText({ blockSeparator: "\n" }).slice(0, 200000) });
+    const written = ed.getText({ blockSeparator: "\n" });
+    const pdf = (state.notes.get(id) || n).pdf;
+    patch({ doc, html: null, plain: (pdf ? pdfPlain(pdf) + "\n\n" + written : written).slice(0, 200000) });
     syncPassages();
     recordRevisions();
   }, 600);
@@ -259,6 +264,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     onFocus: () => updateFloat()
   });
   setEditor(ed);
+  if (n.pdf) mountPdf($("#ewrap", stage)!, n, { openBox: (mid, el) => openBox(mid, el), isTesting: () => testing });
   /** Shrink each image and put it in the note, at `at` or at the cursor. Says so when the note has no room left. */
   async function addPictures(files: File[], at?: number) {
     if (!ed) return;
@@ -458,6 +464,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   dropBtn.onclick = e => { e.stopPropagation(); setDrop(!dropMode); if (dropMode) toast("Tap anywhere on the page to drop a marker."); };
   const dropAt = (x: number, y: number) => {
     if (!ed || testing) return;
+    if (pdfLayer()?.dropAt(x, y)) { setDrop(false); return; }
     const m = newMarker(id, "", "note");
     state.markers.set(m.id, m);
     putMarker(m);
@@ -468,14 +475,14 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   };
   const inPaper = (x: number, y: number) => { const r = paperEl.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
   paperEl.addEventListener("click", e => {
-    if (!dropMode || (e.target as Element).closest("#dropBtn,.pin,.ptop,.toolbar,input,select,.backlinks")) return;
+    if (!dropMode || (e.target as Element).closest("#dropBtn,.pin,.ptop,.toolbar,input,select,.backlinks,.pdfcard,.pdfmissing")) return;
     e.preventDefault(); e.stopPropagation();
     dropAt(e.clientX, e.clientY);
   }, true);
   // double-click in the page margins (not on text) drops a marker there
   paperEl.addEventListener("dblclick", e => {
     const t = e.target as Element;
-    if (t.closest(".ProseMirror p, .ProseMirror li, .ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror blockquote, .ptop, .toolbar, input, button, .mout")) return;
+    if (t.closest(".ProseMirror p, .ProseMirror li, .ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror blockquote, .ptop, .toolbar, input, button, .mout, .pdfdoc")) return;
     if (!t.closest(".editorwrap, .paper")) return;
     e.preventDefault();
     dropAt(e.clientX, e.clientY);

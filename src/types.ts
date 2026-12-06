@@ -32,8 +32,22 @@ export interface Note {
   openedAt: number;
   rev?: number; // server revision this copy is based on
   conflictOf?: string | null; // set on a copy made when two devices edited this note at once
+  /** An imported PDF shown as its real pages. The file itself stays on the device that imported it (store.ts `files`);
+      the page text syncs so search, recall and markers work everywhere. */
+  pdf?: NotePdf | null;
   deleted?: boolean;
 }
+export interface NotePdf {
+  fileId: string; // key in the device's `files` table (a hash of the bytes, so re-adding the same PDF finds it)
+  name: string;
+  pages: number;
+  text: string[]; // each page's text, in reading order
+  size: [number, number][]; // each page's width and height in PDF points
+}
+/** The bytes of an imported PDF. Kept only on this device, never uploaded or synced. */
+export interface PdfFile { id: string; name: string; bytes: Blob; size: number; at: number }
+/** Something a marker on a PDF page wrote: a card that sits on the page itself, placed in page fractions (0..1). */
+export interface PdfCard { oid: string; html: string; text: string; x: number; y: number; w: number; folded?: boolean; status: "pending" | "accepted"; at: number }
 
 export interface SourceQuote { field: "passage" | "before" | "after"; quote: string }
 
@@ -71,6 +85,9 @@ export interface Marker {
   remindAt?: number | null;
   detachedAt?: number | null; // its passage or point was removed from the note; the marker's thinking is kept
   closedAt?: number | null; // closed out: finished with, out of recall and off the home page, kept in the learning map as a milestone
+  /** Set for a marker placed on a PDF page: the page (0-based) and the highlighted boxes, as fractions of the page. */
+  pdf?: { page: number; rects: [number, number, number, number][] } | null;
+  cards?: PdfCard[]; // what it wrote onto the PDF page
   createdAt: number;
   updatedAt: number;
   rev?: number; // server revision this copy is based on
