@@ -19,6 +19,8 @@ export interface PdfOps {
   scrollTo(oid: string): boolean;
   pinEl(id: string): HTMLElement | null;
   dropAt(x: number, y: number): boolean;
+  /** A marker on a box of a page (from a lasso around handwriting). */
+  markBox(page: number, box: DOMRect, ink: string[]): string | null;
 }
 let pdfOps: PdfOps | null = null;
 export const setPdfOps = (o: PdfOps | null) => { pdfOps = o; };

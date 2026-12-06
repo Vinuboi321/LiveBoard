@@ -260,7 +260,7 @@ function render() {
     </div>
     <div class="wsanchor">
       ${m.detachedAt ? `<div class="detached" role="status"><b>Source removed.</b> The ${m.text ? "passage" : "point"} this marker sat on was deleted from the note. Everything in the marker is kept.<div class="wsrow"><button class="btn2" id="mReattach">Put back at the end of the note</button><button class="textlink danger" id="mForget">Delete marker</button></div></div>` : ""}
-      ${m.text ? `<blockquote>${esc(m.text)}</blockquote>` : `<blockquote class="blank">${isFree(m.id) ? "A free point on your page." : "A blank point in your note."} Write, draft or generate here.</blockquote>`}
+      ${m.text ? `<blockquote>${esc(m.text)}</blockquote>` : `<blockquote class="blank">${m.ink?.length ? "Your handwriting here." : isFree(m.id) ? "A free point on your page." : "A blank point in your note."} Write, draft or generate here.</blockquote>`}
       <div class="wsmeta"><span>Anchored in ${esc(n?.title || "this note")}${n?.from && note(n.from.note) && !note(n.from.note)!.deleted ? `, a page from <button class="trail" data-trail="${n.from.marker}" data-note="${n.from.note}">${esc(note(n.from.note)!.title)}</button>` : ""}</span><span>${esc(courseName(n?.courseId))}</span><span>Placed ${agoLong(m.createdAt)}</span></div>
       ${m.closedAt ? `<div class="closedout" role="status"><i aria-hidden="true">✓</i><span><b>Closed out ${new Date(m.closedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}.</b> Out of recall and off your home page, kept in your learning map.</span><button class="btn2" id="mReopen">Reopen</button></div>` : ""}
       <div class="wschips">${mastOpen

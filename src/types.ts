@@ -35,6 +35,8 @@ export interface Note {
   /** An imported PDF shown as its real pages. The file itself stays on the device that imported it (store.ts `files`);
       the page text syncs so search, recall and markers work everywhere. */
   pdf?: NotePdf | null;
+  /** Handwriting: Apple Pencil (or mouse, in ink mode) strokes, stored as points so they stay sharp and sync. */
+  ink?: Stroke[] | null;
   /** The paper the page is drawn on. Unset means the usual plain page. */
   paper?: Paper | null;
   /** Set on a page expanded from a marker: which marker, in which note. The marker lists it back in `pages`. */
@@ -42,6 +44,10 @@ export interface Note {
   deleted?: boolean;
 }
 export type Paper = "ruled" | "blank" | "graph";
+/** One stroke of ink. On the written part of a note (`page` unset) points are fractions of the writing area's width
+    (x and y both), so ink scales with the screen; on a PDF page (`page` set) they're fractions of that page. `pts` is
+    flat: x, y, pressure (0..1), x, y, pressure, ... */
+export interface Stroke { id: string; tool: "pen" | "hl"; color: string; w: number; page?: number; pts: number[] }
 export interface NotePdf {
   fileId: string; // key in the device's `files` table (a hash of the bytes, so re-adding the same PDF finds it)
   name: string;
@@ -94,6 +100,7 @@ export interface Marker {
   pdf?: { page: number; rects: [number, number, number, number][] } | null;
   cards?: PdfCard[]; // what it wrote onto the PDF page
   pages?: string[]; // notes expanded from this marker (Expand → new page)
+  ink?: string[]; // handwriting strokes this marker was placed on (lasso), by stroke id
   createdAt: number;
   updatedAt: number;
   rev?: number; // server revision this copy is based on

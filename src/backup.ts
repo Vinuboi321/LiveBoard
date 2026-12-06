@@ -2,7 +2,7 @@ import DOMPurify from "dompurify";
 import { PIC_SRC } from "./editor/picture";
 import { course, note, state } from "./store";
 import { cleanFolder } from "./home/folderLook";
-import type { Course, Marker, Note, NotePdf, PdfCard, ThreadMsg } from "./types";
+import type { Course, Marker, Note, NotePdf, PdfCard, Stroke, ThreadMsg } from "./types";
 
 /*
   Backup files are untrusted input: they may be old, hand-edited, truncated or crafted.
@@ -108,6 +108,7 @@ export function validateBackup(text: string): ValidBackup {
       createdAt: num(n.createdAt, `${where}'s date`, Date.now()), updatedAt: num(n.updatedAt, `${where}'s date`, Date.now()), openedAt: num(n.openedAt, `${where}'s date`, Date.now()),
       ...(n.pdf !== undefined && n.pdf !== null ? { pdf: checkPdf(n.pdf, where) } : {}),
       ...(["ruled", "blank", "graph"].includes(String(n.paper)) ? { paper: n.paper as Note["paper"] } : {}),
+      ...(Array.isArray(n.ink) ? { ink: checkInk(n.ink) } : {}),
       ...(isObj(n.from) && typeof n.from.marker === "string" && ID.test(n.from.marker) && typeof n.from.note === "string" && ID.test(n.from.note) ? { from: { marker: n.from.marker, note: n.from.note } } : {}),
       deleted: !!n.deleted
     };
@@ -150,6 +151,7 @@ export function validateBackup(text: string): ValidBackup {
       detachedAt: typeof m.detachedAt === "number" ? m.detachedAt : null, closedAt: typeof m.closedAt === "number" ? m.closedAt : null, outputs,
       ...(m.pdf !== undefined && m.pdf !== null ? { pdf: checkPdfAnchor(m.pdf, where) } : {}),
       ...(m.cards !== undefined ? { cards: checkCards(m.cards, where) } : {}),
+      ...(Array.isArray(m.ink) ? { ink: m.ink.filter((x): x is string => typeof x === "string" && ID.test(x)).slice(0, 500) } : {}),
       ...(Array.isArray(m.pages) ? { pages: m.pages.filter((x): x is string => typeof x === "string" && ID.test(x)).slice(0, 100) } : {}),
       createdAt: num(m.createdAt, `${where}'s date`, Date.now()), updatedAt: num(m.updatedAt, `${where}'s date`, Date.now()), deleted: !!m.deleted
     };
@@ -188,4 +190,14 @@ function checkCards(c: unknown, where: string): PdfCard[] {
     x: frac(x.x) ? x.x as number : 0.5, y: frac(x.y) ? x.y as number : 0.1, w: frac(x.w, 0.1, 1) ? x.w as number : 0.44,
     folded: !!x.folded, status: x.status === "pending" ? "pending" : "accepted", at: typeof x.at === "number" ? x.at : 0
   }));
+}
+
+/** Handwriting: known tools, a plain colour, and points that are finite numbers in range (a damaged stroke is dropped). */
+function checkInk(list: unknown[]): Stroke[] {
+  let total = 0;
+  return list.slice(0, 5000).filter(isObj).filter(s => typeof s.id === "string" && ID.test(s.id) && Array.isArray(s.pts) && s.pts.length % 3 === 0 && s.pts.length >= 3).map(s => {
+    const pts = (s.pts as unknown[]).slice(0, 30000).map(v => (typeof v === "number" && Number.isFinite(v) ? Math.max(-1, Math.min(60, v)) : 0));
+    return { id: s.id as string, tool: s.tool === "hl" ? "hl" as const : "pen" as const, color: typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color) ? s.color : "#1f2430",
+      w: typeof s.w === "number" && s.w > 0 && s.w < 60 ? s.w : 2.4, ...(Number.isInteger(s.page) && (s.page as number) >= 0 && (s.page as number) < 300 ? { page: s.page as number } : {}), pts: pts.slice(0, pts.length - (pts.length % 3)) };
+  }).filter(s => (total += s.pts.length / 3) <= 60000);
 }
