@@ -68,6 +68,18 @@ const TOOLS: [string, string, (e: Editor) => void, (e: Editor) => boolean][] = [
   ["↷", "Redo", e => e.chain().focus().redo().run(), () => false]
 ];
 
+/** The strip at the top of a page expanded from a marker: where it came from, and which paper it's on. */
+function originBar(n: Note) {
+  if (!n.from && !n.paper) return "";
+  const src = n.from ? note(n.from.note) : null, m = n.from ? state.markers.get(n.from.marker) : null;
+  const passage = (m?.text || "").replace(/\s+/g, " ").trim();
+  const papers: [string, string][] = [["ruled", "Ruled"], ["blank", "Blank"], ["graph", "Graph"]];
+  return `<div class="originbar">
+    ${n.from ? `<button class="originback" id="originBack" title="Open the marker this page came from"><i class="pindot" aria-hidden="true"></i><span>Expanded from ${src && !src.deleted ? `<b>${esc(src.title)}</b>` : "a deleted note"}${passage ? `: “${esc(passage.length > 90 ? passage.slice(0, 90) + "…" : passage)}”` : ""}</span><span class="go">Back to the marker ↗</span></button>` : ""}
+    <span class="paperpick2" id="paperPick" role="group" aria-label="Paper">${papers.map(([k, l]) => `<button data-p="${k}" aria-pressed="${(n.paper || "blank") === k}" title="${l} paper"><span class="sw ${k}" aria-hidden="true"></span>${l}</button>`).join("")}</span>
+  </div>`;
+}
+
 export function renderNote(stage: HTMLElement, id: string, goHome: () => void, openNote: (id: string) => void) {
   destroyNote();
   const n0 = note(id);
@@ -88,7 +100,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   const courses = liveCourses();
   const backlinks = liveMarkers().filter(m => m.type === "link" && m.linkNoteId === id && m.noteId !== id);
   stage.innerHTML = `
-    <article class="paper" id="paper">
+    <article class="paper" id="paper" data-paper="${n.paper || ""}">
       <div class="ptop">
         <div class="pleft">
           <button class="stream" id="backBtn" aria-label="Return to dial">
@@ -121,6 +133,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       <div class="toolbar" id="toolbar" ${state.meta.showTools ? "" : "hidden"}>${TOOLS.map((t, i) => `<button data-i="${i}" title="${t[1]}" aria-label="${t[1]}">${esc(t[0])}</button>`).join("")}</div>
       <input class="ptitle" id="ptitle" value="${esc(n.title)}" aria-label="Title" maxlength="140" placeholder="Untitled note">
       <div class="pulse"><span class="pfp" id="pfp"></span><span class="mcount" id="mcount"></span></div>
+      ${originBar(n)}
       ${backlinks.length ? `<div class="backlinks">Linked from ${backlinks.map(m => { const src = note(m.noteId); return src ? `<button data-open="${src.id}">${esc(src.title)}</button>` : ""; }).join("")}</div>` : ""}
       <div class="hint" id="hint">${n.pdf ? "Select words on a page to add a marker, or tap <b>+ Marker</b> to drop one on a picture or diagram." : "Select text to add a marker, or tap <b>+ Marker</b> to drop one anywhere."}</div>
       <div class="sughint" id="sugHint" hidden></div>
@@ -317,6 +330,19 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   bindNoteMenu($("#moreBtn", stage)!, $("#noteMenu", stage)!, () => note(id), () => void pickPictures());
   armButton($("#delNote", stage)!, "Delete note", "Tap again to delete this note", async () => { save.flush(); await deleteNote(id); toast("Note deleted."); goHome(); });
   stage.querySelectorAll<HTMLButtonElement>(".backlinks [data-open]").forEach(b => b.onclick = () => openNote(b.dataset.open!));
+  /* a page expanded from a marker: back to that marker, and the paper it's drawn on */
+  $("#originBack", stage)?.addEventListener("click", () => {
+    const f = n.from;
+    if (!f || !note(f.note) || note(f.note)!.deleted) { toast("The note this page came from was deleted."); return; }
+    if (state.markers.get(f.marker) && !state.markers.get(f.marker)!.deleted) setPendingOpen(f.marker);
+    openNote(f.note);
+  });
+  stage.querySelectorAll<HTMLButtonElement>("#paperPick [data-p]").forEach(b => b.onclick = () => {
+    const p = b.dataset.p as NonNullable<Note["paper"]>;
+    patch({ paper: p });
+    paper0.dataset.paper = p;
+    stage.querySelectorAll<HTMLButtonElement>("#paperPick [data-p]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  });
 
   const toolsBtn = $("#toolsBtn", stage)!, toolbar = $("#toolbar", stage)!;
   toolsBtn.onclick = () => {

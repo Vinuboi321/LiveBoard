@@ -35,8 +35,13 @@ export interface Note {
   /** An imported PDF shown as its real pages. The file itself stays on the device that imported it (store.ts `files`);
       the page text syncs so search, recall and markers work everywhere. */
   pdf?: NotePdf | null;
+  /** The paper the page is drawn on. Unset means the usual plain page. */
+  paper?: Paper | null;
+  /** Set on a page expanded from a marker: which marker, in which note. The marker lists it back in `pages`. */
+  from?: { marker: string; note: string } | null;
   deleted?: boolean;
 }
+export type Paper = "ruled" | "blank" | "graph";
 export interface NotePdf {
   fileId: string; // key in the device's `files` table (a hash of the bytes, so re-adding the same PDF finds it)
   name: string;
@@ -88,6 +93,7 @@ export interface Marker {
   /** Set for a marker placed on a PDF page: the page (0-based) and the highlighted boxes, as fractions of the page. */
   pdf?: { page: number; rects: [number, number, number, number][] } | null;
   cards?: PdfCard[]; // what it wrote onto the PDF page
+  pages?: string[]; // notes expanded from this marker (Expand → new page)
   createdAt: number;
   updatedAt: number;
   rev?: number; // server revision this copy is based on

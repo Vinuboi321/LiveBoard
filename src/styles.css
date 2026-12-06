@@ -2361,3 +2361,37 @@ body:has(.fcback) .focuscue { display: none; }
 .pdfcard.flash { animation: pdfflash 1.2s ease-out; }
 @keyframes pdfflash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--tc, var(--mark)) 70%, transparent); } 100% { box-shadow: 0 0 0 16px transparent; } }
 @media (max-width: 700px) { .pdfcard { font-size: 13px; } .pdfdoc { gap: 16px; } }
+
+/* ---------- pages expanded from a marker, and the paper they're on ---------- */
+.paper { --rule: color-mix(in srgb, var(--cobalt, #3b6cff) 22%, transparent); --grid: color-mix(in srgb, var(--ink) 9%, transparent); }
+.paper[data-paper="ruled"] .body, .paper[data-paper="graph"] .body { min-height: 58vh; }
+/* ruled: every block sits on whole lines, so writing rests on the rules like a real notebook page */
+.paper[data-paper="ruled"] .body { --lh: 30px; line-height: var(--lh); background-image: linear-gradient(to bottom, transparent calc(var(--lh) - 1px), var(--rule) calc(var(--lh) - 1px)); background-size: 100% var(--lh); background-position: 0 -6px; }
+.paper[data-paper="ruled"] .body > *, .paper[data-paper="ruled"] .body > * + * { margin-top: 0; margin-bottom: var(--lh); }
+.paper[data-paper="ruled"] .body :is(p, h1, h2, h3, li, blockquote, pre) { line-height: var(--lh); }
+.paper[data-paper="ruled"] .body :is(ul, ol, li, li p, blockquote p) { margin-top: 0; margin-bottom: 0; }
+.paper[data-paper="ruled"] .body h1 { font-size: 1.45em; }
+.paper[data-paper="ruled"] .editorwrap { box-shadow: inset 2px 0 0 color-mix(in srgb, #e5484d 35%, transparent); padding-left: 14px; }
+.paper[data-paper="graph"] .body { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 22px 22px; }
+.sw { display: inline-block; width: 26px; height: 32px; border-radius: 4px; background-color: var(--paper); border: 1px solid var(--line, rgb(127 127 127 / .35)); flex: none; }
+.sw.ruled { background-image: linear-gradient(to bottom, transparent 5px, color-mix(in srgb, var(--cobalt, #3b6cff) 45%, transparent) 5px 6px, transparent 6px); background-size: 100% 6px; }
+.sw.graph { background-image: linear-gradient(color-mix(in srgb, var(--ink) 22%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--ink) 22%, transparent) 1px, transparent 1px); background-size: 6px 6px; }
+.papers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 12px; }
+.paperpick { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px 10px; border-radius: 12px; border: 1px solid var(--line, rgb(127 127 127 / .3)); background: none; color: var(--ink); cursor: pointer; font: 600 13px var(--sans, system-ui); transition: border-color .15s, transform .15s; }
+.paperpick .sw { width: 44px; height: 54px; }
+@media (hover: hover) { .paperpick:hover:not(:disabled) { border-color: var(--tc, var(--mark)); transform: translateY(-1px); } }
+.paperpick:disabled { opacity: .5; cursor: progress; }
+.mpages { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.mpage { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line, rgb(127 127 127 / .3)); background: none; color: var(--ink); text-align: left; cursor: pointer; font: 14px var(--sans, system-ui); }
+.mpage .sw { width: 18px; height: 22px; }
+.mpage span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec2 { margin-top: 14px; }
+.originbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 2px 0 10px; }
+.originback { display: flex; align-items: center; gap: 8px; flex: 1 1 320px; min-width: 0; text-align: left; padding: 7px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--mark) 35%, transparent); background: color-mix(in srgb, var(--mark) 8%, transparent); color: var(--ink); cursor: pointer; font: 13px var(--sans, system-ui); }
+.originback > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.originback .go { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.paperpick2 { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; border: 1px solid var(--line, rgb(127 127 127 / .3)); }
+.paperpick2 button { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 4px 10px 4px 6px; background: none; color: var(--muted); font: 600 12px var(--sans, system-ui); cursor: pointer; }
+.paperpick2 button .sw { width: 14px; height: 17px; border-radius: 3px; }
+.paperpick2 button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
+@media print { .originbar { display: none; } }
