@@ -57,7 +57,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.waitForSelector(".floatbtn.place:not([hidden])");
   await p.click(".floatbtn.place");
   await p.waitForSelector(".mws");
-  ok(/a page from/.test(await p.textContent(".mws .wsmeta")) && !!(await p.$(".mws [data-trail]")), "a marker placed on the page says it's on a page from the original note");
+  await p.waitForFunction(() => /a page from/.test(document.querySelector(".mws .wsmeta")?.textContent || ""), null, { timeout: 5000 }).catch(() => {});
+  const meta = await p.textContent(".mws .wsmeta").catch(() => "(no card)");
+  ok(/a page from/.test(meta) && !!(await p.$(".mws [data-trail]")), `a marker placed on the page says it's on a page from the original note (${meta.slice(0, 90)})`);
   await p.keyboard.press("Escape");
   await p.waitForTimeout(300);
   let page = await db("notes", pageId), marker = await db("markers", markerId);
@@ -97,7 +99,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click(".pagehints [data-h='An example']");
   await p.keyboard.type("Mark a definition.");
   await p.waitForFunction(() => /An example\s*Mark a definition/.test(document.querySelector("#editor")?.textContent || "") && document.querySelector(".pagehints")?.hidden, null, { timeout: 5000 }).catch(() => {});
-  ok(/An example\s*Mark a definition/.test(await p.textContent("#editor")) && !(await p.isVisible(".pagehints")), "tapping one starts that section for real, and the rest step aside");
+  const typed = (await p.textContent("#editor")).replace(/\s+/g, " ");
+  ok(/An example\s*Mark a definition/.test(typed) && !(await p.isVisible(".pagehints")), `tapping one starts that section for real, and the rest step aside (${typed.slice(0, 120)})`);
   marker = await db("markers", markerId);
   ok(marker.pages?.length === 2, "the marker now lists both pages");
 
