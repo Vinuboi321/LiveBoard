@@ -398,7 +398,9 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       if (!b || !ed) return;
       const end = ed.state.doc.content.size;
       const lastEmpty = ed.state.doc.lastChild?.type.name === "paragraph" && !ed.state.doc.lastChild.textContent;
-      ed.chain().insertContentAt(lastEmpty ? { from: end - ed.state.doc.lastChild!.nodeSize, to: end } : end, [{ type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: b.dataset.h! }] }, { type: "paragraph" }]).focus("end").run();
+      ed.chain().insertContentAt(lastEmpty ? { from: end - ed.state.doc.lastChild!.nodeSize, to: end } : end, [{ type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: b.dataset.h! }] }, { type: "paragraph" }]).run();
+      ed.commands.setTextSelection(ed.state.doc.content.size - 1); // inside the empty line under the new heading
+      ed.view.focus(); // now, not on the next frame, so the first keystrokes land in the new section
     });
     ed?.on("update", placeHints);
     requestAnimationFrame(placeHints);
