@@ -8,6 +8,23 @@ let ed: Editor | null = null;
 export const setEditor = (e: Editor | null) => { ed = e; };
 export const editor = () => ed;
 
+/** Markers on an open note's PDF pages live outside the editor; the page layer (pdfPages.ts) handles them. */
+export interface PdfOps {
+  owns(id: string): boolean;
+  context(id: string): { before: string; after: string; pages: string };
+  insert(id: string, markdown: string, extra: { mermaid?: string | null; calcLine?: string | null; status?: "pending" | "accepted" }): boolean;
+  format(id: string, fmt: Fmt): boolean;
+  remove(id: string): void;
+  restore(oid: string, html: string): boolean;
+  scrollTo(oid: string): boolean;
+  pinEl(id: string): HTMLElement | null;
+  dropAt(x: number, y: number): boolean;
+}
+let pdfOps: PdfOps | null = null;
+export const setPdfOps = (o: PdfOps | null) => { pdfOps = o; };
+export const pdfLayer = () => pdfOps;
+const onPdf = (id: string) => !!pdfOps?.owns(id);
+
 export function findPin(id: string): number | null {
   if (!ed) return null;
   let at: number | null = null;
@@ -32,6 +49,10 @@ export function markRange(id: string): { from: number; to: number } | null {
 }
 
 export function contextAround(id: string) {
+  if (onPdf(id)) {
+    const c = pdfOps!.context(id);
+    return { before: c.before, after: c.after, note: (c.pages + "\n\n" + (ed?.getText({ blockSeparator: "\n" }) || "")).slice(0, 200000) };
+  }
   if (!ed) return { before: "", after: "", note: "" };
   const doc = ed.state.doc;
   const p = findPin(id) ?? doc.content.size;
@@ -46,6 +67,7 @@ export function contextAround(id: string) {
 
 /** Write a marker's result into the note, right after the block that holds the marker. */
 export function insertOutput(id: string, markdown: string, extra: { mermaid?: string | null; calcLine?: string | null; status?: "pending" | "accepted" } = {}) {
+  if (onPdf(id)) return pdfOps!.insert(id, markdown, extra);
   if (!ed) return false;
   const p = findPin(id);
   if (p === null) return false;
@@ -61,6 +83,7 @@ export function insertOutput(id: string, markdown: string, extra: { mermaid?: st
 
 export type Fmt = "heading" | "subheading" | "list" | "numbered" | "checklist" | "bold" | "highlight" | "quote" | "plain";
 export function applyFormat(id: string, fmt: Fmt) {
+  if (onPdf(id)) return pdfOps!.format(id, fmt);
   if (!ed) return false;
   const p = findPin(id);
   if (p === null) return false;
@@ -82,6 +105,7 @@ export function applyFormat(id: string, fmt: Fmt) {
 
 /** Remove a marker from the note: the pin goes, the passage stays as plain text. */
 export function removeMarkerFromDoc(id: string) {
+  if (onPdf(id)) { pdfOps!.remove(id); return; }
   if (!ed) return;
   const r = markRange(id);
   const chain = ed.chain();
@@ -178,6 +202,7 @@ export function giveOutputIds() {
   }).run();
 }
 export function restoreOutput(oid: string, html: string) {
+  if (pdfOps?.restore(oid, html)) return true;
   if (!ed) return false;
   const o = outputsInDoc().find(x => x.oid === oid);
   if (!o) return false;
@@ -186,6 +211,7 @@ export function restoreOutput(oid: string, html: string) {
   return true;
 }
 export function scrollToOutput(oid: string) {
+  if (pdfOps?.scrollTo(oid)) return;
   const el = document.querySelector<HTMLElement>(`#editor .mout[data-oid="${CSS.escape(oid)}"]`);
   el?.scrollIntoView({ block: "center", behavior: "smooth" });
   el?.classList.add("flash");

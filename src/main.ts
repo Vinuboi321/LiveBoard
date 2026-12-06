@@ -7,7 +7,7 @@ import { destroyNote, flushNote, renderNote } from "./editor/noteView";
 import { fileToHtml } from "./importers";
 import { classroomUrl, openSettings } from "./settings";
 import { openSearch } from "./search";
-import { course, ensureStarterCourse, liveCourses, liveNotes, markersOf, newNote, note, onChange, openStore, putMarker, putMeta, putNote, state, deleteNote } from "./store";
+import { course, ensureStarterCourse, liveCourses, liveNotes, markersOf, newNote, note, onChange, openStore, putFile, putMarker, putMeta, putNote, state, deleteNote } from "./store";
 import { bootOwner, claimSignedOutNotes, initSync, migrateLegacyShared, push, signedOutNotes } from "./sync";
 import { $, debounce, esc, reducedMotion, toast } from "./util";
 import { newMarker } from "./store";
@@ -158,9 +158,11 @@ async function newBlank(courseId?: string) {
     const r = await fileToHtml(f);
     if (!r) return;
     await ensureStarterCourse();
-    const n = await newNote(currentCourseId(), r.title, "lecture", r.html);
+    // the PDF is saved on this device first, so a note never points at a file that isn't here
+    if (r.file) await putFile(r.file);
+    const n = await newNote(currentCourseId(), r.title, "lecture", r.html, r.pdf || null);
     openNote(n.id);
-    toast(/\.pdf$/i.test(f.name) ? "Imported the PDF's text. Pictures, layout and handwriting aren't kept, and the PDF itself isn't uploaded. Select any text to place a marker." : "Lecture imported. Select any text to place a marker.", 7000);
+    toast(r.pdf ? "PDF imported as it is. Select words on a page to place a marker. The PDF stays on this device; your markers sync." : "Lecture imported. Select any text to place a marker.", 7000);
   } catch (err) {
     toast((err as Error).message || "Couldn't read that file.", 5000);
   }

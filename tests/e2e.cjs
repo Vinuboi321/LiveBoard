@@ -190,9 +190,10 @@ const quizAsks = [];
     await p.click("#backBtn");
     await p.waitForSelector("#dial");
     await p.setInputFiles("#fileIn", pdfPath);
-    await p.waitForFunction(() => document.querySelector("#editor") && /converges/.test(document.querySelector("#editor").textContent), null, { timeout: 20000 });
-    check(true, "PDF imports with its text");
-    await p.click("#backBtn");
+    await p.waitForFunction(() => [...document.querySelectorAll(".pdfpage .textLayer span")].some(s => /converges/.test(s.textContent)), null, { timeout: 20000 });
+    check(true, "PDF imports as its real pages, with selectable text (more in tests/pdf.cjs)");
+    // PDF notes have their own suite; remove this one so the checks below run on written notes as before
+    await p.click("#moreBtn"); await p.click("#delNote"); await p.click("#delNote");
     await p.waitForSelector("#dial");
 
     // recall: jump the clock a day ahead so markers are due

@@ -7,7 +7,7 @@ import type { Marker, MarkerType, Mastery, ThreadMsg } from "../types";
 import { $, agoLong, armButton, DAY, debounce, esc, toast } from "../util";
 import { repaintAll } from "./extensions";
 import { getRole } from "../role";
-import { applyFormat, contextAround, insertOutput, removeMarkerFromDoc, reattachAtEnd, restoreOutput, scrollToOutput } from "./ops";
+import { applyFormat, contextAround, insertOutput, pdfLayer, removeMarkerFromDoc, reattachAtEnd, restoreOutput, scrollToOutput } from "./ops";
 
 /* The marker workspace: everything a marker can do, in one large panel anchored to its passage.
    Write · Ask · Expand · Calculate · Related · Recall. Ask also takes plain-word commands. */
@@ -112,7 +112,7 @@ export function openBox(id: string, anchorEl?: Element | null, startTab?: Tab) {
 }
 
 /* ---------- the card: opens out of its marker, floats over the page, can be dragged by its header ---------- */
-const pinEl = (id: string) => document.querySelector<HTMLElement>(`#editor .pin[data-pin="${CSS.escape(id)}"]`);
+const pinEl = (id: string) => pdfLayer()?.pinEl(id) || document.querySelector<HTMLElement>(`#editor .pin[data-pin="${CSS.escape(id)}"]`);
 let moved = false; // the student dragged the card; keep it where they put it
 
 /** Open as a compact card right next to the marker that was tapped: beside it if there's room, otherwise just below
@@ -338,7 +338,7 @@ function bindCommon() {
     removeMarkerFromDoc(id);
     const m = state.markers.get(id);
     if (m && !m.deleted) await putMarker({ ...m, deleted: true }); // removed on purpose, not lost
-    toast("Marker removed. Undo with Ctrl/⌘ Z.");
+    toast(m?.pdf ? "Marker removed." : "Marker removed. Undo with Ctrl/⌘ Z.");
   });
   $("#mReattach", ws)?.addEventListener("click", async () => {
     const m = state.markers.get(id);
@@ -443,7 +443,7 @@ function body(): string {
 
 /** What this marker has written into the note, each with its saved versions. */
 function writtenHTML(m: Marker) {
-  const outs = Object.entries(m.outputs || {}).filter(([oid]) => document.querySelector(`#editor .mout[data-oid="${CSS.escape(oid)}"]`));
+  const outs = Object.entries(m.outputs || {}).filter(([oid]) => document.querySelector(`#paper :is(.mout, .pdfcard)[data-oid="${CSS.escape(oid)}"]`));
   if (!outs.length) return "";
   return `<div class="wslabel">Written into this note</div><div class="written">${outs.map(([oid, revs]) => {
     const last = revs[revs.length - 1];

@@ -81,8 +81,12 @@ async function copyBetween(from: ReturnType<typeof openDb>, toName: string, opts
     const notes = (await from.notes.toArray()).filter(n => !skip.has(n.id));
     const markers = (await from.markers.toArray()).filter(m => !skip.has(m.noteId));
     const courses = await from.courses.toArray();
+    // the PDFs those notes show come along (local only: no outbox entry, they are never uploaded)
+    const fileIds = new Set(notes.map(n => n.pdf?.fileId).filter((x): x is string => !!x));
+    const files = (await from.files.bulkGet([...fileIds])).filter((f): f is NonNullable<typeof f> => !!f);
     const now = Date.now();
-    await to.transaction("rw", [to.notes, to.markers, to.courses, to.outbox], async () => {
+    await to.transaction("rw", [to.notes, to.markers, to.courses, to.outbox, to.files], async () => {
+      for (const f of files) if (!(await to.files.get(f.id))) await to.files.put(f);
       for (const [kind, rows] of [["courses", courses], ["notes", notes], ["markers", markers]] as const) {
         for (const r of rows as (Note | Marker | Course)[]) {
           const t = to[kind] as unknown as Dexie.Table<Note | Marker | Course, string>;
@@ -116,8 +120,8 @@ export async function claimSignedOutNotes(move: boolean) {
     const welcome = meta?.welcomeId ? await anon.notes.get(meta.welcomeId) : null;
     const skip = new Set<string>(welcome && welcome.updatedAt - welcome.createdAt < 5000 ? [welcome.id] : []);
     await copyBetween(anon, db.name, { skipNotes: skip });
-    await anon.transaction("rw", [anon.notes, anon.markers, anon.courses, anon.outbox], async () => {
-      await Promise.all([anon.notes.clear(), anon.markers.clear(), anon.courses.clear(), anon.outbox.clear()]);
+    await anon.transaction("rw", [anon.notes, anon.markers, anon.courses, anon.outbox, anon.files], async () => {
+      await Promise.all([anon.notes.clear(), anon.markers.clear(), anon.courses.clear(), anon.outbox.clear(), anon.files.clear()]);
     });
   } finally { anon.close(); }
 }

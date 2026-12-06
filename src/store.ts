@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import type { Course, Marker, Meta, Note } from "./types";
+import type { Course, Marker, Meta, Note, NotePdf, PdfFile } from "./types";
 import { COURSE_COLORS, DAY, uid } from "./util";
 import { getRole } from "./role";
 
@@ -23,11 +23,15 @@ class LiveBoardDB extends Dexie {
   courses!: Table<Course, string>;
   meta!: Table<Meta, string>;
   outbox!: Table<OutboxRow, string>;
+  /** Imported PDFs. Local only: never in the outbox, never uploaded. Lives in the account's own database, so it goes
+      with that account's notes (and is deleted with them). */
+  files!: Table<PdfFile, string>;
   constructor(name: string) {
     super(name);
     const v1 = { notes: "id, courseId, openedAt, updatedAt", markers: "id, noteId, due, updatedAt", courses: "id, updatedAt", meta: "key" };
     this.version(1).stores(v1);
     this.version(2).stores({ ...v1, outbox: "key, kind, at" });
+    this.version(3).stores({ ...v1, outbox: "key, kind, at", files: "id" });
   }
 }
 
@@ -333,11 +337,23 @@ export async function newCourse(name: string, look?: { color?: string; folder?: 
   return c;
 }
 
-export async function newNote(courseId: string, title: string, kind: Note["kind"], html: string | null = null) {
+export async function newNote(courseId: string, title: string, kind: Note["kind"], html: string | null = null, pdf: NotePdf | null = null) {
   const t = Date.now();
-  const n: Note = { id: uid(), courseId, title: title.slice(0, 140) || "Untitled note", kind, doc: null, html, plain: html ? html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "", createdAt: t, updatedAt: t, openedAt: t };
+  const plain = [pdf ? pdfPlain(pdf) : "", html ? html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : ""].filter(Boolean).join("\n\n");
+  const n: Note = { id: uid(), courseId, title: title.slice(0, 140) || "Untitled note", kind, doc: null, html, plain, createdAt: t, updatedAt: t, openedAt: t, ...(pdf ? { pdf } : {}) };
   await putNote(n);
   return n;
+}
+/** A PDF note's page text, for search, related notes and AI context. */
+export const pdfPlain = (pdf: NotePdf) => pdf.text.map((t, i) => `[Page ${i + 1}]\n${t}`).join("\n\n");
+
+/* ---------- PDF files (this device only) ---------- */
+export async function putFile(f: PdfFile) { await db.files.put(f); }
+export async function getFile(id: string) { return db.files.get(id); }
+/** Delete a PDF once no remaining note on this device shows it. */
+export async function dropFileIfUnused(fileId: string) {
+  if ([...state.notes.values()].some(n => !n.deleted && n.pdf?.fileId === fileId)) return;
+  await db.files.delete(fileId);
 }
 
 export async function deleteNote(id: string) {
@@ -345,6 +361,7 @@ export async function deleteNote(id: string) {
   if (!n) return;
   await patchNote(id, { deleted: true });
   for (const m of markersOf(id)) await putMarker({ ...m, deleted: true });
+  if (n.pdf?.fileId) await dropFileIfUnused(n.pdf.fileId);
 }
 
 export function newMarker(noteId: string, text: string, type: Marker["type"]): Marker {
@@ -360,6 +377,7 @@ export function newMarker(noteId: string, text: string, type: Marker["type"]): M
 export async function reconcilePins(noteId: string, pinIds: Set<string>) {
   for (const m of state.markers.values()) {
     if (m.noteId !== noteId) continue;
+    if (m.pdf) continue; // sits on a PDF page, not in the written part of the note
     const present = pinIds.has(m.id);
     if (present && (m.deleted || m.detachedAt)) await putMarker({ ...m, deleted: false, detachedAt: null }); // undo brought it back
     else if (m.deleted) continue;
