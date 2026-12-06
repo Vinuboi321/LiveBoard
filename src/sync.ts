@@ -386,7 +386,7 @@ export async function signIn(email: string) {
   const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin } });
   if (error) throw new Error(/rate|seconds/i.test(error.message) ? "Too many sign-in emails just now. Wait a minute and try again." : error.message);
 }
-/** The email also carries a 6-digit code. Typing it signs in right here, which matters on iPad: links open in Safari,
+/** The email also carries a code (6 to 8 digits, set in Supabase). Typing it signs in right here, which matters on iPad: links open in Safari,
     not in the app added to the home screen (which keeps its own storage). */
 export async function verifyCode(email: string, code: string) {
   if (!sb) throw new Error("Accounts aren't set up on this server yet.");
