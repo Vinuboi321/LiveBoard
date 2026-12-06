@@ -27,10 +27,13 @@ async function freshenDemo() {
   if (shift < H) return;
   const welcome = state.meta.welcomeId || [...state.notes.values()].find(n => n.title === "Start here: how markers work")?.id;
   const isSample = (id: string) => id.startsWith("demo-") || id === welcome;
-  const notes = [...state.notes.values()].filter(n => isSample(n.id)).map(n => ({ ...n, createdAt: n.createdAt + shift, updatedAt: n.updatedAt + shift, openedAt: n.openedAt + shift }));
+  // Only the seeded times move. Anything the viewer did after the last visit (opening, editing) already has a real
+  // time; moving it too would push it into the future, where nothing opened later could ever get ahead of it.
+  const move = (t: number) => Math.min(now, t <= anchor ? t + shift : t);
+  const notes = [...state.notes.values()].filter(n => isSample(n.id)).map(n => ({ ...n, createdAt: move(n.createdAt), updatedAt: move(n.updatedAt), openedAt: move(n.openedAt) }));
   const markers = [...state.markers.values()].filter(m => isSample(m.noteId)).map(m => ({
-    ...m, createdAt: m.createdAt + shift, updatedAt: m.updatedAt + shift, due: m.due + shift, remindAt: m.remindAt ? m.remindAt + shift : m.remindAt,
-    thread: m.thread.map(t => ({ ...t, at: t.at + shift }))
+    ...m, createdAt: move(m.createdAt), updatedAt: move(m.updatedAt), due: m.due <= anchor ? m.due + shift : m.due, remindAt: m.remindAt && m.remindAt <= anchor ? m.remindAt + shift : m.remindAt,
+    thread: m.thread.map(t => ({ ...t, at: move(t.at) }))
   }));
   await db.transaction("rw", db.notes, db.markers, async () => { await db.notes.bulkPut(notes); await db.markers.bulkPut(markers); });
   notes.forEach(n => state.notes.set(n.id, n));

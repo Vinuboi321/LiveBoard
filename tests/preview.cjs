@@ -41,6 +41,21 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click(".btab.bjoin"); await p.fill("#bCode", "AB12CD34"); await p.click("#bGo"); await p.waitForSelector(".join-card");
   await p.click('.lb-top a:has-text("My notes")'); await p.waitForSelector(".fcard");
   ok(true, "a lesson code under Classes opens the join screen in place and My notes comes back");
+  /* Coming back days later: the sample notes move forward in time, but a note the viewer opened keeps its real time, so
+     whatever is opened next goes to the front of the dial (it used to land second behind a note pushed into the future). */
+  await p.evaluate(() => { location.hash = ""; });
+  await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const db = r.result, t = db.transaction(["meta", "notes"], "readwrite"), now = Date.now();
+    const m = t.objectStore("meta").get("meta"); m.onsuccess = () => t.objectStore("meta").put({ ...m.result, demoAnchor: now - 3 * 864e5 });
+    const n = t.objectStore("notes").get("demo-n-limits"); n.onsuccess = () => t.objectStore("notes").put({ ...n.result, openedAt: now - 2 * 864e5 }); // opened after the last visit
+    t.oncomplete = () => { db.close(); res(); }; }; }));
+  await p.reload(); await p.waitForSelector("#dial [data-n]", { timeout: 20000 }); await p.waitForTimeout(500);
+  const lim = await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("notes").objectStore("notes").get("demo-n-limits"); q.onsuccess = () => { res(q.result.openedAt); r.result.close(); }; }; }));
+  ok(lim <= Date.now(), "a sample note the viewer opened isn't pushed into the future on a later visit");
+  const other = await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("notes").objectStore("notes").getAll(); q.onsuccess = () => { const ns = q.result.filter(n => n.id.startsWith("demo-n-") && n.id !== "demo-n-limits" && !n.deleted).sort((a, b) => a.openedAt - b.openedAt); res({ id: ns[3].id, title: ns[3].title }); r.result.close(); }; }; }));
+  await p.evaluate(id => { location.hash = "#note-" + id; }, other.id); await p.waitForSelector("#editor .ProseMirror");
+  await p.evaluate(() => { location.hash = ""; }); await p.waitForSelector("#dial [data-n]"); await p.waitForTimeout(600);
+  const first = await p.evaluate(() => { const e = document.querySelector("#dial [data-n]"); return e?.dataset.n; });
+  ok(first === other.id, `opening an older note puts it first on the dial (${other.title}; first is ${first})`);
   await b.close(); server.close(); fs.rmSync(dir, { recursive: true, force: true });
   console.log(errs.length ? "\nFAILURES:\n" + errs.join("\n") : "\nALL PREVIEW CHECKS PASS");
   process.exit(errs.length ? 1 : 0);

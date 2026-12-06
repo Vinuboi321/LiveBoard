@@ -101,7 +101,9 @@ const announce = (kind: Kind, id: string) => { try { channel?.postMessage({ kind
 export async function loadAll() {
   const [notes, markers, courses, meta, outbox] = await Promise.all([db.notes.toArray(), db.markers.toArray(), db.courses.toArray(), db.meta.get("meta"), db.outbox.toArray()]);
   state.notes.clear(); state.markers.clear(); state.courses.clear(); state.pending.clear(); state.blocked.clear();
-  notes.forEach(n => state.notes.set(n.id, n));
+  const now = Date.now();
+  // a note can't have been opened in the future (a skewed clock on another device, an old preview): treat it as now
+  notes.forEach(n => state.notes.set(n.id, n.openedAt > now ? { ...n, openedAt: now } : n));
   markers.forEach(m => state.markers.set(m.id, m));
   courses.forEach(c => state.courses.set(c.id, { ...c, color: safeColor(c.color) }));
   outbox.forEach(o => { state.pending.add(o.key); if (o.blocked) state.blocked.set(o.key, o.blocked as BlockReason); });
@@ -158,7 +160,8 @@ export async function recordOpened(id: string) {
   state.notes.set(id,{...cur,openedAt:at});
   await db.transaction("rw",db.notes,async()=>{
     const saved=await db.notes.get(id);
-    if(saved)await db.notes.put({...saved,openedAt:Math.max(saved.openedAt||0,at)});
+    // opening is always the newest thing: a time from a skewed clock or an old preview must not keep a note ahead of it
+    if(saved)await db.notes.put({...saved,openedAt:at});
   });
   emit("notes");
 }
