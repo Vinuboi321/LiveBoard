@@ -30,8 +30,6 @@ let routeRevision = 0;
 async function route() {
   const revision = ++routeRevision;
   closeTeacher?.(); closeTeacher = null;
-  // the pilot has no class or teacher screens: their addresses go home
-  if (PILOT && (location.hash === "#teacher" || location.hash === "#classes")) { history.replaceState(null, "", location.pathname + location.search); }
   const teacher = location.hash === "#teacher";
   // #account: a link in from the classroom ("sign in"); it opens Settings over the home screen
   if (location.hash === "#account") { history.replaceState(null, "", location.pathname + location.search); showHome(); openSettings("account", refresh); return; }
@@ -227,9 +225,9 @@ async function takeClassNotes() {
 async function boot() {
   // Students get the notes app, teachers the presentations side; the choice is made once per device.
   applyPilot(openFeedback);
-  if (!PILOT) { roleFromAddress(); installDevSwitch(); } // the dev switch is for development only (see src/devSwitch.ts)
+  roleFromAddress();
+  if (!PILOT) installDevSwitch(); // the dev switch is for development only (see src/devSwitch.ts); testers never see it
   let role = getRole();
-  if (PILOT && role === "teacher") role = null; // the pilot is for students and personal notes
   const firstRun = !role;
   if (role) document.documentElement.dataset.role = role;
   else role = await pickRole();
@@ -254,7 +252,7 @@ async function boot() {
   onClassroomLeave(() => { void route(); refresh(); });
   $("#settingsBtn")!.onclick = () => openSettings(undefined, refresh);
   // a study session ends with a quiz, on the dial, of exactly what was marked during it
-  if (!PILOT) initSession({ openNote, exitTicket: ids => { queueRecall(ids, "Exit ticket"); if (location.hash.startsWith("#note-")) goHome(); } });
+  initSession({ openNote, exitTicket: ids => { queueRecall(ids, "Exit ticket"); if (location.hash.startsWith("#note-")) goHome(); } });
   const ss = $("#syncState")!; // the sync line opens Settings, where waiting or refused items are explained
   ss.setAttribute("role", "button"); ss.tabIndex = 0;
   ss.onclick = () => openSettings(undefined, refresh);
@@ -270,7 +268,7 @@ async function boot() {
   const tour = () => startTour({ openNote, goHome });
   addEventListener("lb-start-tour", () => { if (location.hash) goHome(); setTimeout(tour, 350); });
   if (firstRun && role !== "teacher" && !tourDone()) setTimeout(tour, 900);
-  if (!PILOT) startLiveNotices();
+  startLiveNotices();
   installUpdates();
   onChange(k => { if (k !== "meta") refresh(); });
   // class questions a student added during a live lesson arrive as notes: now, and whenever this tab is looked at again

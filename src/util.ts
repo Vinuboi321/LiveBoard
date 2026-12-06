@@ -74,3 +74,12 @@ export const debounce = <A extends unknown[]>(fn: (...a: A) => void, ms: number)
   d.flush = (...a: A) => { clearTimeout(t); fn(...a); };
   return d as typeof d & { flush: (...a: A) => void };
 };
+
+/** A random id this device keeps for itself (no name, no email): files feedback sent without an account. */
+export function deviceId(): string {
+  try {
+    let id = localStorage.getItem("lb-device");
+    if (!id || !/^[A-Za-z0-9_-]{12,64}$/.test(id)) { id = "d_" + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("lb-device", id); }
+    return id;
+  } catch { return "d_" + Math.random().toString(36).slice(2).padEnd(14, "0"); }
+}

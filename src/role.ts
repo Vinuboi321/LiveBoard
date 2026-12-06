@@ -1,5 +1,4 @@
 import { esc } from "./util";
-import { PILOT } from "./pilot";
 
 /* Who LiveBoard is for on this device.
      individual  the notes app for anyone: no classes, exams or leaderboards; notebooks and a calendar
@@ -70,11 +69,6 @@ const EDU: Choice[] = [
 ];
 
 /** The first-run choice. Resolves with the role picked. */
-// the pilot asks one question: just you, or a student
-const PILOT_TOP: Choice[] = [
-  { id: "individual", label: "Just me", blurb: "Notes for work, projects and life.", points: ["Markers that explain, tidy and calculate", "Notebooks instead of folders", "Morning recall on what you marked"], color: "var(--g5)", icon: ICON.me },
-  { id: "student", label: "Student", blurb: "Notes that quiz you on what you marked.", points: ["Import a lecture or start a blank page", "Markers that explain and calculate", "Morning recall, streaks and cram for exams"], color: "var(--g4)", icon: ICON.student }
-];
 
 export function pickRole(): Promise<Role> {
   return new Promise(resolve => {
@@ -92,7 +86,7 @@ export function pickRole(): Promise<Role> {
     const ring = wrap.querySelector<HTMLElement>("#wRing")!, hub = wrap.querySelector<HTMLElement>("#wHub")!, dial = wrap.querySelector<HTMLElement>("#wDial")!;
     const back = wrap.querySelector<HTMLButtonElement>("#wBack")!, step = wrap.querySelector<HTMLElement>("#wStep")!, points = wrap.querySelector<HTMLElement>("#wPoints")!;
     const GAP = 42; // degrees between neighbouring choices: close enough to read as a pair, far enough not to touch
-    const top = PILOT ? PILOT_TOP : TOP;
+    const top = TOP;
     let set = top, sel = -1, turn = 0; // sel -1: nothing lit yet. turn: the ring's rotation in degrees
     const at = (i: number) => (i - (set.length - 1) / 2) * GAP; // where choice i sits on the ring, 0 being the top
     const touch = matchMedia("(hover: none)").matches;
@@ -114,7 +108,7 @@ export function pickRole(): Promise<Role> {
     const build = () => {
       ring.innerHTML = set.map((c, i) => `<button class="wopt" data-i="${i}" style="--oc:${c.color}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${c.icon}</svg><span>${esc(c.label)}</span></button>`).join("");
       back.hidden = set === top;
-      step.textContent = set === top ? (PILOT ? "Just for you, or for school?" : "Just for you, or for a class?") : "Learning in a class, or teaching one?";
+      step.textContent = set === top ? "Just for you, or for a class?" : "Learning in a class, or teaching one?";
     };
     /** Turns choice i to the pointer and lights it. */
     const select = (i: number) => { sel = Math.max(0, Math.min(set.length - 1, i)); turn = -at(sel); paint(); };

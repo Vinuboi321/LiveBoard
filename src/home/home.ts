@@ -1,5 +1,4 @@
 import { courseColor, courseName, liveCourses, liveMarkers, liveNotes, note, putMeta, putLocalMeta, state, streak, course } from "../store";
-import { PILOT } from "../pilot";
 import { leaderboard, currentUser } from "../sync";
 import type { Course, Marker, Note } from "../types";
 import { $, agoLong, DAY, dayKey, esc, H, reducedMotion, toast, wrapDeg } from "../util";
@@ -128,7 +127,7 @@ async function renderMorning() {
         <div class="note">${studiedOn(Date.now()) ? "Today is done. " : ""}Each time you get one right, it comes back later: a day, then a few days, then a week.</div></div></div></div>
     <div class="mhead"><h1 class="greet">${esc(greet)}</h1>
       <div class="msub"><span class="mline">${line}</span></div></div>
-    <div class="mside right">${PILOT ? "" : calendarChip()}${exams.map((x, xi) => {
+    <div class="mside right">${calendarChip()}${exams.map((x, xi) => {
       const left = x.counts[0] + x.counts[1];
       return `<div class="lbwrap ${xi ? "later" : ""}"><button class="chip examchip" data-popbtn="exam:${x.courseId}" aria-expanded="${pop === "exam:" + x.courseId}" title="${esc(x.name)} exam ${inDays(x.days)} · ${x.pct}% ready">${ring(x.pct, x.color)}<b>${x.days === 0 ? "Today" : x.days + "d"}</b><small>${esc(x.name)}</small></button>
       <div class="lbpop exampop" data-pop="exam:${x.courseId}" ${pop === "exam:" + x.courseId ? "" : "hidden"}><h3>${esc(x.name)} exam · ${inDays(x.days)}</h3>
@@ -422,7 +421,7 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
   renderMorning();
   renderFollow();
   // every folder by subject, outside time, from the right edge (rotunda.ts)
-  if (!PILOT) renderRotunda({ openNote: id => handlers?.openNote(id), newBlank: id => handlers?.newBlank(id), editFolder });
+  renderRotunda({ openNote: id => handlers?.openNote(id), newBlank: id => handlers?.newBlank(id), editFolder });
   $("#spinPrev")!.onclick = () => goTo(sel - 1);
   $("#spinNext")!.onclick = () => goTo(sel + 1);
   sel = -1; hoverF = -1; hoverNote = null;

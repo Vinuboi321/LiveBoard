@@ -43,7 +43,7 @@ export default defineConfig({
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//, /^\/classroom\.html$/],
         // Precache the app shell plus the calculator and PDF import, so they work offline on first use; diagrams are cached once used.
-        globPatterns: ["index.html", "classroom.html", "assets/classroom-*.{js,css}", "assets/index-*.{js,css}", "assets/main-*.{js,css}", "assets/mathWorker-*.js", "assets/pdf-*.js", "assets/pdf.worker.min-*.mjs", "*.{svg,png,webmanifest}", "icons/*.png"],
+        globPatterns: ["index.html", "classroom.html", "assets/classroom-*.{js,css}", "assets/feedbackForm-*.{js,css}", "assets/index-*.{js,css}", "assets/main-*.{js,css}", "assets/mathWorker-*.js", "assets/pdf-*.js", "assets/pdf.worker.min-*.mjs", "*.{svg,png,webmanifest}", "icons/*.png"],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         runtimeCaching: [
           { urlPattern: ({ url }) => url.pathname.startsWith("/assets/"), handler: "CacheFirst", options: { cacheName: "liveboard-assets", expiration: { maxEntries: 300 } } },

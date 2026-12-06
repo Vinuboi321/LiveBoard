@@ -2260,26 +2260,10 @@ body:has(.fcback) .rotunda, body:has(.fcback) .rslip { opacity: 0; pointer-event
 body:has(.fcback) .focuscue { display: none; }
 
 /* ---------- Pilot mode (src/pilot.ts): the core loop only. Hidden, not removed. ---------- */
-:root[data-pilot] .focuswrap, :root[data-pilot] #presentationsLink, :root[data-pilot] #teacherLink, :root[data-pilot] #discussionJoin,
-:root[data-pilot] .lbchip, :root[data-pilot] #mapOpen, :root[data-pilot] #rsLoud, :root[data-pilot] #rotunda, :root[data-pilot] #devSwitch,
-:root[data-pilot] .pilothide, :root[data-pilot] [data-share], :root[data-pilot] .crow .code { display: none !important; }
+:root[data-pilot] #devSwitch { display: none !important; }
 .feedbackbtn { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 99px; border: 1.5px solid color-mix(in srgb, var(--g7) 45%, var(--line)); background: color-mix(in srgb, var(--g7) 8%, var(--paper)); color: var(--ink); font: 600 13.5px var(--display); text-decoration: none; white-space: nowrap; }
 @media (hover: hover) { .feedbackbtn:hover { border-color: var(--g7); } }
 @media (max-width: 560px) { .feedbackbtn { padding: 0 10px; font-size: 12.5px; } }
-
-/* ---------- Feedback form (feedback.ts) ---------- */
-.fbsheet { width: min(520px, 100%); }
-.fbbody { flex: 1; overflow: auto; padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 16px; }
-.fbbody > .muted { margin: 0; }
-.fbq { display: flex; flex-direction: column; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
-.fbq > span, .fbq > legend { font: 600 14.5px var(--display); color: var(--ink); padding: 0; margin-bottom: 6px; }
-.fbq textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 54px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--paper); font: 15px/1.4 var(--sans, inherit); color: var(--ink); }
-.fbq textarea:focus { outline: none; border-color: var(--g6); box-shadow: 0 0 0 3px color-mix(in srgb, var(--g6) 20%, transparent); }
-.fbpick { display: flex; flex-wrap: wrap; gap: 6px; }
-.fbpick button { border: 1.5px solid var(--line); background: var(--paper); border-radius: 99px; padding: 7px 14px; font: 600 13.5px var(--display); color: var(--ink); cursor: pointer; transition: border-color .2s, background .2s, transform .2s cubic-bezier(.2, .9, .3, 1.4); }
-.fbpick button[aria-checked="true"] { border-color: var(--g7); background: color-mix(in srgb, var(--g7) 12%, var(--paper)); transform: scale(1.03); }
-.fbwarn { margin: 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--mark) 12%, var(--paper)); font-size: 14px; }
-.fbfoot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; bottom: -24px; padding: 12px 0 4px; background: linear-gradient(180deg, transparent, var(--paper) 30%); }
 
 /* ---------- Marker tour (tour.ts): a spotlight that follows the step, and a card that says what to do ---------- */
 .tour { position: fixed; inset: 0; z-index: 1600; pointer-events: none; }
