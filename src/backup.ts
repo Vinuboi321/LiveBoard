@@ -107,6 +107,8 @@ export function validateBackup(text: string): ValidBackup {
       doc, html, plain: str(n.plain, 200000, `${where}'s text`, true) || "",
       createdAt: num(n.createdAt, `${where}'s date`, Date.now()), updatedAt: num(n.updatedAt, `${where}'s date`, Date.now()), openedAt: num(n.openedAt, `${where}'s date`, Date.now()),
       ...(n.pdf !== undefined && n.pdf !== null ? { pdf: checkPdf(n.pdf, where) } : {}),
+      ...(["ruled", "blank", "graph"].includes(String(n.paper)) ? { paper: n.paper as Note["paper"] } : {}),
+      ...(isObj(n.from) && typeof n.from.marker === "string" && ID.test(n.from.marker) && typeof n.from.note === "string" && ID.test(n.from.note) ? { from: { marker: n.from.marker, note: n.from.note } } : {}),
       deleted: !!n.deleted
     };
   });
@@ -148,6 +150,7 @@ export function validateBackup(text: string): ValidBackup {
       detachedAt: typeof m.detachedAt === "number" ? m.detachedAt : null, closedAt: typeof m.closedAt === "number" ? m.closedAt : null, outputs,
       ...(m.pdf !== undefined && m.pdf !== null ? { pdf: checkPdfAnchor(m.pdf, where) } : {}),
       ...(m.cards !== undefined ? { cards: checkCards(m.cards, where) } : {}),
+      ...(Array.isArray(m.pages) ? { pages: m.pages.filter((x): x is string => typeof x === "string" && ID.test(x)).slice(0, 100) } : {}),
       createdAt: num(m.createdAt, `${where}'s date`, Date.now()), updatedAt: num(m.updatedAt, `${where}'s date`, Date.now()), deleted: !!m.deleted
     };
   });

@@ -1,9 +1,9 @@
 import { bindJourney, journeyHTML, compareMarker, closeComparison } from "./journey";
 import { bindResize, endResize, markerSize, onCardSize } from "./resizeCard";
 import { aiHealth, askMarker, evaluate, localIntent, type LocalAction } from "../ai";
-import { mdToHtml } from "../md";
+import { mdToHtml, mdToNoteHtml } from "../md";
 import { course, courseName, liveMarkers, liveNotes, newMarker, newNote, note, putCourse, putMarker, putNote, state, onChange } from "../store";
-import type { Marker, MarkerType, Mastery, ThreadMsg } from "../types";
+import type { Marker, MarkerType, Mastery, Note, Paper, ThreadMsg } from "../types";
 import { $, agoLong, armButton, DAY, debounce, esc, toast } from "../util";
 import { repaintAll } from "./extensions";
 import { getRole } from "../role";
@@ -388,8 +388,14 @@ function body(): string {
         </form>
         <details class="src"><summary>Read surrounding source</summary><p>${esc(ctx.before.slice(-500))} <mark>${esc(m.text || "[this point]")}</mark> ${esc(ctx.after.slice(0, 500))}</p></details>`;
     }
-    case "expand":
-      return `<h3>Expand into a page</h3><p class="sub">Builds an outline from this passage and what you've saved.</p>
+    case "expand": {
+      const pages = (m.pages || []).map(id => note(id)).filter((x): x is Note => !!x && !x.deleted);
+      return `<h3>Expand into a new page</h3><p class="sub">${aiOn ? "A full page on this, written for you and attached to this marker." : "A fresh page attached to this marker, started with this passage."} Pick the paper:</p>
+        <div class="papers" role="group" aria-label="Paper for the new page">
+          ${PAPERS.map(([k, label]) => `<button class="paperpick" data-paper="${k}" ${busy ? "disabled" : ""}><span class="sw ${k}" aria-hidden="true"></span><b>${label}</b></button>`).join("")}
+        </div>
+        ${pages.length ? `<div class="wslabel">Pages from this marker</div><div class="mpages">${pages.map(p => `<button class="mpage" data-page="${p.id}"><span class="sw ${p.paper || "blank"}" aria-hidden="true"></span><span>${esc(p.title)}</span><span class="go">↗</span></button>`).join("")}</div>` : ""}
+        <h3 class="sec2">Or write it into this note</h3><p class="sub">Builds an outline from this passage and what you've saved.</p>
         ${aiBanner("Written into your note under this point, tinted until you keep it.", "Without AI, this uses a template filled from your notes.")}
         <div class="cards">
           <button class="card" data-x="study"><span class="ic">✦</span><span><b>Study note</b><small>Source → explanation → example</small></span><span class="go">↗</span></button>
@@ -397,6 +403,7 @@ function body(): string {
           <button class="card" data-x="collect"><span class="ic">↳</span><span><b>Collect marker work</b><small>Bring your saved thoughts together</small></span><span class="go">↗</span></button>
           ${aiOn ? `<button class="card" data-x="diagram"><span class="ic">◇</span><span><b>Diagram</b><small>Draw how this works</small></span><span class="go">↗</span></button>` : ""}
         </div>`;
+    }
     case "calc": {
       const calcs = m.thread.map((t, i) => [t, i] as [ThreadMsg, number]).filter(([t]) => t.calc);
       const guess = (m.text.match(/-?[\d.]+\s*[-+*/^×÷]\s*-?[\d.]+(\s*[-+*/^×÷]\s*-?[\d.]+)*/) || [""])[0];
@@ -683,6 +690,8 @@ function bindTab() {
   }
   if (tab === "expand") {
     ws.querySelectorAll<HTMLButtonElement>("[data-x]").forEach(b => b.onclick = () => expand(b.dataset.x!));
+    ws.querySelectorAll<HTMLButtonElement>("[data-paper]").forEach(b => b.onclick = () => void expandToPage(b.dataset.paper as Paper));
+    ws.querySelectorAll<HTMLButtonElement>("[data-page]").forEach(b => b.onclick = () => { closeBox(); openNoteFn(b.dataset.page!); });
   }
   if (tab === "calc") {
     const form = $("#cForm", ws) as HTMLFormElement, inp = $("#cIn", ws) as HTMLInputElement, out = $("#cOut", ws)!;
@@ -757,6 +766,41 @@ async function addToNote(i: number) {
   const ok = insertOutput(current.id, t.text, { calcLine: t.calc ? `${t.calc} = ${t.result}` : null, status: t.role === "self" ? "accepted" : "pending" });
   if (!ok) return toast("Couldn't find this marker in the note.");
   await update({ thread: current.thread.map((x, j) => (j === i ? { ...x, inserted: true } : x)) });
+}
+
+const PAPERS: [Paper, string][] = [["ruled", "Ruled"], ["blank", "Blank"], ["graph", "Graph"]];
+/** Expand → a new page on the chosen paper, attached to this marker (it lists the page; the page links back). With AI,
+    the page is written in full from the passage and the note around it; without, it starts from the passage. */
+async function expandToPage(paper: Paper) {
+  if (!current || busy) return;
+  const m = current, src = note(m.noteId);
+  const topic = (m.text || m.draft || "").replace(/\s+/g, " ").trim();
+  const short = topic.length > 70 ? topic.slice(0, 70).replace(/\s+\S*$/, "") + "…" : topic;
+  let title = short || "New page", body = "";
+  const quote = topic ? `<blockquote><p>${esc(topic.slice(0, 1500))}</p></blockquote>` : "";
+  if (aiOn) {
+    busy = true; render();
+    toast("Writing the page…", 15000);
+    try {
+      const ctx = contextAround(m.id);
+      const res = await askMarker({ intent: "Expand this into a complete study page of its own: a clear explanation, the key ideas under short headings, a worked example, and common mistakes. Write it as notes, not a chat reply. Start with a short title line as a # heading.", passage: m.text, before: ctx.before, after: ctx.after, note: ctx.note, title: src?.title || "", course: courseName(src?.courseId), thread: m.thread });
+      let md = res.markdown || "";
+      const h = md.match(/^#\s+(.+)\n?/);
+      if (h) { title = h[1].replace(/[*_`]/g, "").trim().slice(0, 120) || title; md = md.slice(h[0].length); }
+      body = mdToNoteHtml(md);
+      if (res.calc) { try { body += `<p><strong>${esc(res.calc)} = ${esc(await evaluate(res.calc))}</strong></p>`; } catch { /* leave the calculation out */ } }
+      if (res.mermaid) body += `<div data-diagram="" data-code="${esc(res.mermaid)}"></div>`;
+    } catch (e) {
+      toast(`Couldn't write the page (${(e as Error).message}). It starts from the passage instead.`, 6000);
+    } finally { busy = false; }
+  }
+  if (!body) body = `<h3>In my words</h3><p></p><h3>Example</h3><p></p><h3>Questions I still have</h3><p></p>`;
+  const page = await newNote(src?.courseId || "", title, "blank", quote + body, null, { paper, from: { marker: m.id, note: m.noteId } });
+  const latest = state.markers.get(m.id) || m;
+  await putMarker({ ...latest, pages: [...(latest.pages || []), page.id], thread: [...latest.thread, msg("marker", `Expanded into a new ${paper} page: **${title}**`, { inserted: true })] });
+  closeBox();
+  openNoteFn(page.id);
+  toast(`New ${paper} page, attached to this marker. "Back to the marker" at the top takes you back.`, 6000);
 }
 
 async function expand(kind: string) {
