@@ -261,7 +261,7 @@ function render() {
     <div class="wsanchor">
       ${m.detachedAt ? `<div class="detached" role="status"><b>Source removed.</b> The ${m.text ? "passage" : "point"} this marker sat on was deleted from the note. Everything in the marker is kept.<div class="wsrow"><button class="btn2" id="mReattach">Put back at the end of the note</button><button class="textlink danger" id="mForget">Delete marker</button></div></div>` : ""}
       ${m.text ? `<blockquote>${esc(m.text)}</blockquote>` : `<blockquote class="blank">${isFree(m.id) ? "A free point on your page." : "A blank point in your note."} Write, draft or generate here.</blockquote>`}
-      <div class="wsmeta"><span>Anchored in ${esc(n?.title || "this note")}</span><span>${esc(courseName(n?.courseId))}</span><span>Placed ${agoLong(m.createdAt)}</span></div>
+      <div class="wsmeta"><span>Anchored in ${esc(n?.title || "this note")}${n?.from && note(n.from.note) && !note(n.from.note)!.deleted ? `, a page from <button class="trail" data-trail="${n.from.marker}" data-note="${n.from.note}">${esc(note(n.from.note)!.title)}</button>` : ""}</span><span>${esc(courseName(n?.courseId))}</span><span>Placed ${agoLong(m.createdAt)}</span></div>
       ${m.closedAt ? `<div class="closedout" role="status"><i aria-hidden="true">✓</i><span><b>Closed out ${new Date(m.closedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}.</b> Out of recall and off your home page, kept in your learning map.</span><button class="btn2" id="mReopen">Reopen</button></div>` : ""}
       <div class="wschips">${mastOpen
         ? `<span class="mastpick" role="radiogroup" aria-label="How well you know this">${MASTERY.map((l, i) => `<button role="radio" data-mast="${i}" data-mastery="${i}" aria-checked="${i === m.mastery}"><i></i>${l}</button>`).join("")}</span>`
@@ -314,6 +314,13 @@ function bindCommon() {
   };
   const more = $("#mMore", ws)!, menu = $("#mMenu", ws)!;
   more.onclick = () => { menu.hidden = !menu.hidden; more.setAttribute("aria-expanded", String(!menu.hidden)); };
+  // the trail: a marker on a page leads back to the marker the page was expanded from
+  ws.querySelector<HTMLButtonElement>("[data-trail]")?.addEventListener("click", e => {
+    const b = e.currentTarget as HTMLButtonElement;
+    if (state.markers.get(b.dataset.trail!)) pendingOpen = b.dataset.trail!;
+    closeBox();
+    openNoteFn(b.dataset.note!);
+  });
   menu.querySelectorAll<HTMLButtonElement>("[data-t]").forEach(b => b.onclick = () => update({ type: b.dataset.t as MarkerType }));
   const id = current.id;
   // the status chip in the head: tap it, pick one of the three, done
@@ -794,7 +801,7 @@ async function expandToPage(paper: Paper) {
       toast(`Couldn't write the page (${(e as Error).message}). It starts from the passage instead.`, 6000);
     } finally { busy = false; }
   }
-  if (!body) body = `<h3>In my words</h3><p></p><h3>Example</h3><p></p><h3>Questions I still have</h3><p></p>`;
+  if (!body) body = "<p></p>"; // the page suggests what to write (faded, not real text) until you start
   const page = await newNote(src?.courseId || "", title, "blank", quote + body, null, { paper, from: { marker: m.id, note: m.noteId } });
   const latest = state.markers.get(m.id) || m;
   await putMarker({ ...latest, pages: [...(latest.pages || []), page.id], thread: [...latest.thread, msg("marker", `Expanded into a new ${paper} page: **${title}**`, { inserted: true })] });
