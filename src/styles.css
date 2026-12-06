@@ -2395,3 +2395,38 @@ body:has(.fcback) .focuscue { display: none; }
 .paperpick2 button .sw { width: 14px; height: 17px; border-radius: 3px; }
 .paperpick2 button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
 @media print { .originbar { display: none; } }
+
+/* ---------- a page from a marker opens as a sheet over its note (the note stays behind, dimmed, at the marker) ---------- */
+.sheetback { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: color-mix(in srgb, var(--desk, var(--bg)) 70%, #000 4%); }
+.sheetback .ghost { max-width: min(1800px, calc(100% - 2 * clamp(4px, 2.4vw, 40px))); margin: 16px auto 0; opacity: .62; filter: saturate(.8); transform-origin: top center; transition: transform .4s cubic-bezier(.2, .8, .2, 1); }
+.sheetback .ghost { padding: 14px 16px 20px; }
+.sheetback .ghost .body { font-size: 16px; }
+.sheetback .ghosttitle { font: 700 clamp(26px, 3vw, 36px)/1.1 var(--display); margin: 26px 0 14px; letter-spacing: -.015em; }
+.sheetback .ghostbody .ghosthere, .sheetback .ghostbody [data-pin].ghosthere { box-shadow: 0 0 0 6px color-mix(in srgb, var(--mark) 35%, transparent); }
+.stage.sheeting { z-index: 1; background: color-mix(in srgb, #000 12%, transparent); padding: clamp(36px, 6vh, 64px) clamp(30px, 6.5vw, 110px) 48px; }
+.stage.sheeting > .paper .stream { display: none; } /* the sheet closes back to its marker; the dial is one more step out */
+.stage.sheeting > .paper { max-width: none; min-height: calc(100% - 8px); box-shadow: 0 2px 0 rgb(255 255 255 / .04) inset, 0 40px 100px -24px rgb(0 0 0 / .55), 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); animation: sheetup .42s cubic-bezier(.2, .8, .2, 1) both; view-transition-name: none; }
+@keyframes sheetup { from { opacity: 0; transform: translateY(28px) scale(.985); } to { opacity: 1; transform: none; } }
+.sheetx { position: absolute; top: 14px; right: 14px; z-index: 5; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line, rgb(127 127 127 / .3)); background: var(--paper); color: var(--ink); font: 400 24px/1 var(--sans, system-ui); cursor: pointer; display: grid; place-items: center; padding: 0 0 2px; }
+.stage.sheeting .ptop { padding-right: 46px; }
+@media (max-width: 600px) { .stage.sheeting { padding: 22px 10px 32px; } .sheetx { top: 10px; right: 10px; } }
+/* faded places to start on a fresh page: suggestions, not text in the note */
+.paper[data-paper="ruled"] .pagehints { left: 14px; }
+.pagehints { position: absolute; left: 0; right: 22px; display: flex; flex-direction: column; gap: 22px; z-index: 2; }
+.pagehints[hidden] { display: none; }
+.pagehints button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 4px 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: text; opacity: .32; transition: opacity .15s; }
+.pagehints button b { font: 700 1.1em var(--display); letter-spacing: -.01em; font-size: 19px; }
+.pagehints button small { font: 15px var(--serif); color: var(--muted); }
+.pagehints button:focus-visible { opacity: .75; }
+@media (hover: hover) { .pagehints button:hover { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .stage.sheeting > .paper { animation: none; } }
+
+/* pages in the learning map: a small cluster tethered to the marker each page came from */
+.tether { fill: none; stroke: var(--c, #fff); stroke-width: 1.2; stroke-dasharray: 1 3; stroke-linecap: round; opacity: .55; }
+.con.page polyline { stroke-dasharray: 3 3; opacity: .7; }
+.star.page .dot { stroke-width: 1.6; }
+.skykey i.tl { width: 16px; height: 0; border: 0; border-top: 1.5px dotted rgba(255, 255, 255, .8); border-radius: 0; }
+/* a marker with pages carries a small page mark beside its dot */
+.pin.haspages { position: relative; }
+.pin.haspages::after { content: ""; position: absolute; right: -9px; top: -7px; width: 7px; height: 9px; border-radius: 1.5px; background: var(--paper); border: 1.5px solid var(--tc, var(--mark)); box-shadow: 2px 2px 0 -0.5px color-mix(in srgb, var(--tc, var(--mark)) 50%, transparent); pointer-events: none; }
+.wsmeta .trail { border: 0; background: none; padding: 0; font: inherit; color: var(--tc, var(--mark)); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }

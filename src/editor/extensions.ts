@@ -21,6 +21,7 @@ export function paintPin(el: HTMLElement) {
   const m = id ? state.markers.get(id) : undefined;
   el.dataset.type = m?.type || "note";
   el.classList.toggle("closed", !!m?.closedAt); // closed out: stays on the page, quietly
+  if (el.classList.contains("pin")) el.classList.toggle("haspages", !!m?.pages?.some(id => { const p = state.notes.get(id); return p && !p.deleted; }));
   const was = el.dataset.mastery, now = String(m?.mastery ?? 0);
   el.dataset.mastery = now;
   // a small flash the moment a marker becomes mastered

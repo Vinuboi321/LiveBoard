@@ -47,6 +47,19 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(/explain|expand/i.test(asked?.intent || "") && /Markers are the only tool/.test(asked?.passage || ""), "the AI is asked to expand the marked passage, with its note as context");
   ok(await p.evaluate(() => getComputedStyle(document.querySelector("#editor .body")).backgroundImage.includes("gradient")), "the page is drawn on ruled paper");
   ok(/Expanded from/.test(await p.textContent(".originbar")) && /Start here/.test(await p.textContent(".originbar")), "the top of the page says which marker it came from");
+  ok(await p.evaluate(() => {
+    const stage = document.querySelector("#stage"), sheet = document.querySelector("#paper").getBoundingClientRect(), back = document.querySelector(".sheetback .ghost");
+    return stage.classList.contains("sheeting") && !!back && /Start here/.test(back.textContent) && sheet.left > 20 && sheet.right < innerWidth - 20 && sheet.width > innerWidth * 0.8;
+  }), "the page opens as a sheet over most of the screen, with the note it came from still behind it at the edges");
+  ok(!!(await p.$("#sheetClose")) && !(await p.isVisible(".pagehints")), "a written page has a close button and no starting suggestions");
+  // markers work inside the page, and they lead back to where the page came from
+  await p.evaluate(() => { const para = [...document.querySelectorAll("#editor p")].find(x => /turns a passage/.test(x.textContent)); const r = document.createRange(); r.setStart(para.firstChild, 2); r.setEnd(para.firstChild, 8); getSelection().removeAllRanges(); getSelection().addRange(r); });
+  await p.waitForSelector(".floatbtn.place:not([hidden])");
+  await p.click(".floatbtn.place");
+  await p.waitForSelector(".mws");
+  ok(/a page from/.test(await p.textContent(".mws .wsmeta")) && !!(await p.$(".mws [data-trail]")), "a marker placed on the page says it's on a page from the original note");
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(300);
   let page = await db("notes", pageId), marker = await db("markers", markerId);
   ok(page.paper === "ruled" && page.from?.marker === markerId && page.from?.note === sourceId && marker.pages?.includes(pageId), "the page and the marker point at each other");
 
@@ -58,9 +71,10 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok((await p.$eval("#paper", e => e.dataset.paper)) === "graph" && (await db("notes", pageId)).paper === "graph", "switching to graph paper sticks after a reload");
 
   /* ----- back to the marker, which lists its page ----- */
-  await p.click("#originBack");
+  await p.keyboard.press("Escape");
   await p.waitForSelector(".mws");
-  ok(await p.evaluate(id => location.hash === `#note-${id}`, sourceId), "Back to the marker opens the note it came from, with the marker open");
+  ok(await p.evaluate(id => location.hash === `#note-${id}` && !document.querySelector("#stage").classList.contains("sheeting"), sourceId), "Esc closes the sheet back onto the marker it came from, with the marker open");
+  ok(await p.$eval(`#editor .pin[data-pin="${markerId}"]`, e => e.classList.contains("haspages")), "that marker's dot shows it has a page");
   await p.click("[data-tab='expand']");
   await p.waitForSelector(".mpage");
   ok(/Markers, in depth/.test(await p.textContent(".mpages")), "the marker's Expand tab lists the pages made from it");
@@ -78,11 +92,26 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click(".paperpick[data-paper='blank']");
   await p.waitForFunction(() => document.querySelector("#paper")?.dataset.paper === "blank");
   await p.waitForSelector("#editor .ProseMirror");
-  ok(/Markers are the only tool/.test(await p.textContent("#editor blockquote")) && /In my words/.test(await p.textContent("#editor")), "without AI the page starts with the passage and a few headings to fill in");
+  ok(/Markers are the only tool/.test(await p.textContent("#editor blockquote")) && !/In my words/.test(await p.textContent("#editor")) && await p.isVisible(".pagehints"), "without AI the page starts with the passage, and the places to start are faded suggestions, not text");
+  ok(await p.$eval(".pagehints button", b => +getComputedStyle(b).opacity < 0.5), "the suggestions are faded");
+  await p.click(".pagehints [data-h='An example']");
+  await p.keyboard.type("Mark a definition.");
+  await p.waitForFunction(() => /An example\s*Mark a definition/.test(document.querySelector("#editor")?.textContent || "") && document.querySelector(".pagehints")?.hidden, null, { timeout: 5000 }).catch(() => {});
+  ok(/An example\s*Mark a definition/.test(await p.textContent("#editor")) && !(await p.isVisible(".pagehints")), "tapping one starts that section for real, and the rest step aside");
   marker = await db("markers", markerId);
   ok(marker.pages?.length === 2, "the marker now lists both pages");
 
+  /* ----- the learning map: a page's markers hang off the star they came from ----- */
+  await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+  await p.evaluate(() => { location.hash = ""; });
+  await p.waitForSelector("#dial");
+  await p.waitForTimeout(600);
+  const sky = await p.evaluate(id => ({ tether: document.querySelectorAll(".sky .tether").length, page: !!document.querySelector(`.sky .con.page[data-parent="${id}"]`), key: /pages/.test(document.querySelector(".sky .skykey")?.textContent || "") }), markerId);
+  ok(sky.tether >= 1 && sky.page && sky.key, `the map draws a page's markers tethered to the marker it came from (${JSON.stringify(sky)})`);
+
   /* ----- phone width ----- */
+  await p.evaluate(id => { location.hash = "#note-" + id; }, pageId);
+  await p.waitForSelector(".originbar");
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForTimeout(300);
   ok(await p.evaluate(() => { const r = document.querySelector(".originbar").getBoundingClientRect(); return r.right <= 392; }), "the page's top strip fits on a phone");

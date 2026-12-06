@@ -1,5 +1,6 @@
+import DOMPurify from "dompurify";
 import { LOST } from "./journey";
-import { Editor } from "@tiptap/core";
+import { Editor, generateHTML } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Placeholder } from "@tiptap/extensions";
 import Highlight from "@tiptap/extension-highlight";
@@ -29,6 +30,8 @@ export function destroyNote() {
   addPicturesFn = null;
   closeBox();
   destroyPdf();
+  document.querySelector(".sheetback")?.remove();
+  document.querySelector("#stage")?.classList.remove("sheeting");
   cleanup.forEach(f => f());
   cleanup = [];
   flushSave = null;
@@ -66,6 +69,13 @@ const TOOLS: [string, string, (e: Editor) => void, (e: Editor) => boolean][] = [
   ["▣", "Picture", () => pickPictures(), () => false],
   ["↶", "Undo", e => e.chain().focus().undo().run(), () => false],
   ["↷", "Redo", e => e.chain().focus().redo().run(), () => false]
+];
+
+/** Everything a note's document can hold (also used to draw a note behind a page, without an editor). */
+const EXTENSIONS = [
+  StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: false, trailingNode: false }),
+  Highlight, TaskList, TaskItem.configure({ nested: true }),
+  MarkerMark, Pin, MarkerOutput, Diagram, Picture
 ];
 
 /** The strip at the top of a page expanded from a marker: where it came from, and which paper it's on. */
@@ -133,6 +143,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       <div class="toolbar" id="toolbar" ${state.meta.showTools ? "" : "hidden"}>${TOOLS.map((t, i) => `<button data-i="${i}" title="${t[1]}" aria-label="${t[1]}">${esc(t[0])}</button>`).join("")}</div>
       <input class="ptitle" id="ptitle" value="${esc(n.title)}" aria-label="Title" maxlength="140" placeholder="Untitled note">
       <div class="pulse"><span class="pfp" id="pfp"></span><span class="mcount" id="mcount"></span></div>
+      ${n.from ? `<button class="sheetx" id="sheetClose" aria-label="Close this page and go back to its marker" title="Back to the marker (Esc)">×</button>` : ""}
       ${originBar(n)}
       ${backlinks.length ? `<div class="backlinks">Linked from ${backlinks.map(m => { const src = note(m.noteId); return src ? `<button data-open="${src.id}">${esc(src.title)}</button>` : ""; }).join("")}</div>` : ""}
       <div class="hint" id="hint">${n.pdf ? "Select words on a page to add a marker, or tap <b>+ Marker</b> to drop one on a picture or diagram." : "Select text to add a marker, or tap <b>+ Marker</b> to drop one anywhere."}</div>
@@ -246,10 +257,8 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   ed = new Editor({
     element: $("#editor", stage)!,
     extensions: [
-      StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: false, trailingNode: false }),
-      Highlight, TaskList, TaskItem.configure({ nested: true }),
-      Placeholder.configure({ placeholder: ({ node }) => (node.type.name === "heading" ? "Heading" : "Start writing, or tap + to place a marker here") }),
-      MarkerMark, Pin, MarkerOutput, Diagram, Picture
+      ...EXTENSIONS,
+      Placeholder.configure({ placeholder: ({ node }) => (node.type.name === "heading" ? "Heading" : "Start writing, or tap + to place a marker here") })
     ],
     content: (n.doc as object) || n.html || "",
     editorProps: {
@@ -331,12 +340,72 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   armButton($("#delNote", stage)!, "Delete note", "Tap again to delete this note", async () => { save.flush(); await deleteNote(id); toast("Note deleted."); goHome(); });
   stage.querySelectorAll<HTMLButtonElement>(".backlinks [data-open]").forEach(b => b.onclick = () => openNote(b.dataset.open!));
   /* a page expanded from a marker: back to that marker, and the paper it's drawn on */
-  $("#originBack", stage)?.addEventListener("click", () => {
+  const backToMarker = () => {
     const f = n.from;
-    if (!f || !note(f.note) || note(f.note)!.deleted) { toast("The note this page came from was deleted."); return; }
+    if (!f || !note(f.note) || note(f.note)!.deleted) { toast("The note this page came from was deleted."); goHome(); return; }
+    save.flush();
     if (state.markers.get(f.marker) && !state.markers.get(f.marker)!.deleted) setPendingOpen(f.marker);
     openNote(f.note);
-  });
+  };
+  $("#originBack", stage)?.addEventListener("click", backToMarker);
+  $("#sheetClose", stage)?.addEventListener("click", backToMarker);
+  if (n.from) {
+    /* A page made from a marker opens as a sheet over the note it came from: that note stays behind it, dimmed, at the
+       spot of the marker, and closing the sheet (×, Esc, or a tap on the edges) goes back to the marker. */
+    stage.classList.add("sheeting");
+    const back = document.createElement("div");
+    back.className = "sheetback";
+    back.setAttribute("aria-hidden", "true");
+    back.innerHTML = `<article class="paper ghost"><h1 class="ghosttitle"></h1><div class="body ghostbody"></div></article>`;
+    const src = note(n.from.note);
+    back.querySelector(".ghosttitle")!.textContent = src?.title || "";
+    const gb = back.querySelector<HTMLElement>(".ghostbody")!;
+    try { gb.innerHTML = src?.doc ? generateHTML(src.doc as never, EXTENSIONS) : DOMPurify.sanitize(src?.html || ""); }
+    catch { gb.textContent = src?.plain || ""; }
+    $("#desk")!.insertBefore(back, $("#desk")!.firstChild);
+    // line the ghost up so the marker the page came from sits in view behind the sheet
+    requestAnimationFrame(() => {
+      const pin = gb.querySelector<HTMLElement>(`[data-pin="${CSS.escape(n.from!.marker)}"]`) || gb.querySelector<HTMLElement>(`[data-marker="${CSS.escape(n.from!.marker)}"]`);
+      const ghost = back.querySelector<HTMLElement>(".ghost")!;
+      if (pin) ghost.style.transform = `translateY(${-Math.max(0, pin.offsetTop - 160)}px)`;
+      pin?.classList.add("ghosthere");
+    });
+    const onStageClick = (e: MouseEvent) => { if (e.target === stage) backToMarker(); };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector(".mws, .notemenu:not([hidden]), #feedbackSheet, .sheetwrap")) return;
+      e.preventDefault(); backToMarker();
+    };
+    stage.addEventListener("click", onStageClick);
+    /* Until the page has writing of its own, it suggests three places to start, faded. They aren't text in the note:
+       tapping one starts that section for real. */
+    const hints = document.createElement("div");
+    hints.className = "pagehints";
+    hints.innerHTML = [["In my words", "Explain it as if to a friend"], ["An example", "Work one through"], ["Questions I still have", "What's still fuzzy?"]]
+      .map(([h, s]) => `<button data-h="${esc(h)}"><b>${esc(h)}</b><small>${esc(s)}</small></button>`).join("");
+    $("#ewrap", stage)!.appendChild(hints);
+    const placeHints = () => {
+      if (!ed) return;
+      const own = ed.state.doc.content.content.filter(b => b.type.name !== "blockquote").some(b => b.textContent.trim() || b.type.name !== "paragraph");
+      hints.hidden = own;
+      if (own) return;
+      const wrapTop = $("#ewrap", stage)!.getBoundingClientRect().top;
+      const last = ed.view.dom.lastElementChild as HTMLElement | null;
+      hints.style.top = `${(last ? last.getBoundingClientRect().bottom : ed.view.dom.getBoundingClientRect().top) - wrapTop + 18}px`;
+    };
+    hints.addEventListener("mousedown", e => e.preventDefault());
+    hints.addEventListener("click", e => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-h]");
+      if (!b || !ed) return;
+      const end = ed.state.doc.content.size;
+      const lastEmpty = ed.state.doc.lastChild?.type.name === "paragraph" && !ed.state.doc.lastChild.textContent;
+      ed.chain().insertContentAt(lastEmpty ? { from: end - ed.state.doc.lastChild!.nodeSize, to: end } : end, [{ type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: b.dataset.h! }] }, { type: "paragraph" }]).focus("end").run();
+    });
+    ed?.on("update", placeHints);
+    requestAnimationFrame(placeHints);
+    cleanup.push(() => ed?.off("update", placeHints));
+    addEventListener("keydown", onEsc);
+    cleanup.push(() => { stage.removeEventListener("click", onStageClick); removeEventListener("keydown", onEsc); });
+  }
   stage.querySelectorAll<HTMLButtonElement>("#paperPick [data-p]").forEach(b => b.onclick = () => {
     const p = b.dataset.p as NonNullable<Note["paper"]>;
     patch({ paper: p });
