@@ -30,7 +30,7 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     await p.waitForSelector("#dial");
     ok(await p.evaluate(() => localStorage.getItem("liveboard-role")) === "student", `picking Student makes a student account ${tag}`);
     await p.waitForSelector("#tourGo");
-    ok((await p.$$(".tourdots i")).length === 9, `the marker tour starts after the welcome, ending on the Feedback button (${(await p.$$(".tourdots i")).length} steps) ${tag}`);
+    ok((await p.$$(".tourdots i")).length === 16, `the marker tour starts after the welcome: the marker, then every part of the home screen, ending on the Feedback button (${(await p.$$(".tourdots i")).length} steps) ${tag}`);
     await p.click("#tourSkip"); await p.waitForSelector("#tour", { state: "detached" }); await p.waitForTimeout(600);
 
     // the core is there
@@ -85,7 +85,7 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     await t.waitForSelector(".ttcard", { timeout: 15000 });
     ok(/LiveBoard for teaching/.test(await t.textContent(".ttcard")), `choosing Teacher opens the presentations with a teacher tour ${tag}`);
     let steps = 0;
-    while ((await t.$("#ttNext")) && steps++ < 10) { if (/Got it/.test(await t.textContent("#ttNext"))) break; await t.click("#ttNext"); await t.waitForTimeout(250); }
+    while ((await t.$("#ttNext")) && steps++ < 12) { if (/Got it/.test(await t.textContent("#ttNext"))) break; await t.click("#ttNext"); await t.waitForTimeout(250); }
     ok(/Tell us what you think/.test(await t.textContent(".ttcard")) && await shown(t, "#classFeedbackBtn"), `the teacher tour ends on the classroom's Feedback button (${steps} steps) ${tag}`);
     await t.click("#ttNext"); await t.waitForSelector(".ttcard", { state: "detached" });
     await t.reload(); await t.waitForTimeout(1200);

@@ -17,6 +17,8 @@ export default function TeacherTour({feedback}:{feedback:boolean}){
     {target:()=>document.querySelector('.reel'),title:'Your presentations',body:'Example lessons are here to try. Open one to look around, or use <b>New presentation</b> to import the slides you already teach from.'},
     {target:byText('.library-header-actions button',/New presentation/),title:'Bring your slides',body:'Import a PDF or images, or start from scratch. Presentations stay on this device until you go live.'},
     {target:()=>document.querySelector('.deck-open'),title:'Go live',body:'Open a presentation and press <b>Start live class</b>. Students join with the code on their own device, follow along, and drop markers on what confuses them. You see the questions as they come in.'},
+    {target:byText('.lib-hero button, .reel-actions button, button',/^Markers ·/),title:'What students marked',body:'Every presentation keeps the markers students placed on it, slide by slide, so you can see what confused them before the next lesson.'},
+    {target:byText('.lb-top .lb-btn',/^Student notes$/),title:'Student notes',body:'The notes side of LiveBoard, the one your students use. Open it any time to see what they see.'},
     {target:byText('.lb-top .lb-btn',/^Classes$/),title:'Classes',body:'Make a class and share its code. Students join from their LiveBoard, and you see the notes, markers and quiz results they choose to share. Sign in first, so your classes are kept with your account.'},
     ...(feedback?[{target:()=>document.querySelector('#classFeedbackBtn'),title:'Tell us what you think',body:'Try a lesson or set up a class, then tap <b>Feedback</b> up here. It takes about two minutes, and honest beats nice.'}]:[])
   ];
