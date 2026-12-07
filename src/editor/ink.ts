@@ -16,7 +16,14 @@ interface Surface { el: HTMLElement; canvas: HTMLCanvasElement; page?: number }
 interface Opts {
   /** A lasso drawn around handwriting: place a marker there (screen box of the strokes it caught). */
   onLasso: (box: DOMRect, page: number | undefined, strokes: string[]) => void;
+  /** Pencil mode: lock (true) or unlock the written text. Locked, nothing on the page is a text field, so iPadOS
+      Scribble has nothing to turn handwriting into: every pencil stroke is ink. */
+  lockText: (on: boolean) => void;
+  /** Start typing at the end of the note (the pen bar's Type button). */
+  typeAtEnd: () => void;
 }
+const PENCIL = "lb-pencil"; // this device has an Apple Pencil (it's been used here once)
+const pencilSeen = () => { try { return localStorage.getItem(PENCIL) === "1"; } catch { return false; } };
 
 export const INK_COLORS = ["#1f2430", "#2f6bff", "#e5484d", "#10a37f"];
 const HL_COLOR = "#ffd43b";
@@ -29,7 +36,18 @@ export const inkControls = () => current;
 
 export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, opts: Opts) {
   destroyInk();
-  let tool: Tool = "pen", color = INK_COLORS[0], width = 2.4, mouseInk = false, dead = false;
+  let tool: Tool = "pen", color = INK_COLORS[0], width = 2.4, mouseInk = false, dead = false, locked = false;
+  let syncBar: () => void = () => {};
+  /* Whichever was used last decides: the pencil locks the text (ink only, no Scribble), a finger on the text unlocks it
+     for typing, selecting and markers. Leaving the text (blur) locks it again on a device with a pencil. */
+  const lock = (on: boolean) => {
+    if (on === locked) return;
+    locked = on;
+    if (on && document.activeElement instanceof HTMLElement && wrap.contains(document.activeElement)) document.activeElement.blur();
+    opts.lockText(on);
+    paper.classList.toggle("penmode", on);
+    syncBar();
+  };
   const undo: Stroke[][] = [];
   const strokes = () => (note(noteId)?.ink || []) as Stroke[];
 
@@ -125,6 +143,8 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     return [round((e.clientX - r.left) / sx), round((e.clientY - r.top) / sy), Math.round(pr * 100) / 100];
   };
   const onDown = (e: PointerEvent) => {
+    if (e.pointerType === "pen") { try { localStorage.setItem(PENCIL, "1"); } catch { /* fine */ } if (!interactive(e.target as Element)) lock(true); }
+    else if (e.pointerType === "touch" && locked && (e.target as Element).closest?.(".ProseMirror")) lock(false); // a finger on the text: type
     if (!wantsInk(e) || interactive(e.target as Element) || document.querySelector(".paper.testing")) return;
     const s = surfaceAt(e.target as Element);
     if (!s) return;
@@ -136,6 +156,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     if (tool === "erase") { undo.push(strokes()); if (undo.length > 40) undo.shift(); live = { s, st: { id: "", tool: "pen", color, w: 0, pts: [] }, pid: e.pointerId }; erase(s, e); return; } // one sweep, one undo
     live = { s, pid: e.pointerId, st: { id: uid(), tool: t || "pen", color: t === "hl" ? HL_COLOR : color, w: t === "hl" ? 16 : width, ...(s.page !== undefined ? { page: s.page } : {}), pts: point(s, e) }, lasso: tool === "lasso" ? [e.clientX, e.clientY] : undefined };
   };
+  const onHover = (e: PointerEvent) => { if (e.pointerType === "pen" && !live && !locked && pencilSeen()) lock(true); }; // a hovering pencil (newer iPads) locks before it touches
   const onMove = (e: PointerEvent) => {
     if (!live || e.pointerId !== live.pid) return;
     e.preventDefault();
@@ -192,6 +213,9 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     if ([...e.touches].some(t => (t as Touch & { touchType?: string }).touchType === "stylus") && !interactive(e.target as Element) && surfaceAt(e.target as Element)) e.preventDefault();
   };
   paper.addEventListener("pointerdown", onDown, true);
+  paper.addEventListener("pointermove", onHover, true);
+  const onLeaveText = () => setTimeout(() => { if (!dead && pencilSeen() && !wrap.contains(document.activeElement)) lock(true); }, 0);
+  wrap.addEventListener("focusout", onLeaveText);
   addEventListener("pointermove", onMove, { passive: false });
   addEventListener("pointerup", onUp);
   addEventListener("pointercancel", onUp);
@@ -209,6 +233,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     <button class="ib" data-t="erase" aria-label="Eraser" title="Eraser: touch strokes to remove them"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 13l7-7 6 6-4 4H6z M9 16h8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
     <button class="ib" data-t="lasso" aria-label="Mark handwriting" title="Loop around handwriting to put a marker on it"><svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="8" rx="7" ry="5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2"/><circle cx="15.5" cy="15.5" r="2.5" fill="currentColor"/></svg></button>
     <span class="ibsep"></span>
+    <button class="ib mode" data-a="type" aria-label="Type instead" title="Type: unlock the text (the pencil writes ink again as soon as you use it)">Aa</button>
     <button class="ib" data-a="undo" aria-label="Undo ink">↶</button>
     <button class="ib done" data-a="done" aria-label="Hide the pen bar">Done</button>`;
   document.body.appendChild(bar);
@@ -220,15 +245,17 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     else if (b.dataset.t) tool = (tool === b.dataset.t ? "pen" : b.dataset.t) as Tool;
     else if (b.dataset.a === "undo") { const prev = undo.pop(); if (prev) void patchNote(noteId, { ink: prev }).then(() => { redraw(); syncBar(); }); }
     else if (b.dataset.a === "done") { setMouseInk(false); bar.hidden = true; }
+    else if (b.dataset.a === "type") { lock(false); opts.typeAtEnd(); }
     syncBar();
   });
-  function syncBar() {
+  syncBar = () => {
+    (bar.querySelector('[data-a="type"]') as HTMLButtonElement).hidden = !locked;
     bar.querySelectorAll<HTMLButtonElement>("[data-c]").forEach(b => b.setAttribute("aria-pressed", String(tool === "pen" && color === b.dataset.c)));
     bar.querySelectorAll<HTMLButtonElement>("[data-t]").forEach(b => b.setAttribute("aria-pressed", String(tool === b.dataset.t)));
     (bar.querySelector('[data-a="undo"]') as HTMLButtonElement).disabled = !undo.length;
     paper.classList.toggle("inking", mouseInk);
     paper.dataset.inktool = tool;
-  }
+  };
   function showBar() { if (bar.hidden) { bar.hidden = false; syncBar(); } }
   function setMouseInk(on: boolean) { mouseInk = on; if (on) showBar(); syncBar(); }
 
@@ -240,12 +267,15 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   const offTheme = onTheme(() => redraw());
   requestAnimationFrame(() => { if (!dead) redraw(); });
   if (strokes().length) syncBar();
+  if (pencilSeen()) lock(true); // a pencil device starts in pencil mode: ink, no Scribble
 
   current = {
     setMouseInk, mouseInk: () => mouseInk,
     destroy() {
       dead = true;
       paper.removeEventListener("pointerdown", onDown, true);
+      paper.removeEventListener("pointermove", onHover, true);
+      wrap.removeEventListener("focusout", onLeaveText);
       removeEventListener("pointermove", onMove);
       removeEventListener("pointerup", onUp);
       removeEventListener("pointercancel", onUp);
