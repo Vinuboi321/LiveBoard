@@ -57,7 +57,17 @@ async function welcome(p, pick) {
     ok(!(await p.$(".mws")), `Next closes the marker box ${tag}`);
     await p.click("#tourNext"); await until(p, /Back to the dial/);
     await p.click("#tourHome"); await until(p, /Recall/);
-    ok(await p.isVisible("#recallSlip"), `it ends at Recall on the home screen ${tag}`);
+    ok(await p.isVisible("#recallSlip"), `it reaches Recall on the home screen ${tag}`);
+    // then a stop for each part of the home screen; what isn't on this screen is skipped
+    const seen = [];
+    for (let i = 0; i < 12 && !(await p.$("#tourFinish")); i++) {
+      await p.click("#tourNext"); await p.waitForTimeout(700);
+      seen.push([await p.textContent("#tourTitle"), await p.evaluate(() => !document.querySelector("#tour").classList.contains("nohole"))]);
+    }
+    const titles = seen.map(x => x[0]);
+    ok(["The dial is time", "Your learning map", "Search everything", "Settings"].every(t => titles.includes(t)), `it goes on through the dial, the learning map, Search and Settings (${titles.join(" / ")}) ${tag}`);
+    ok(w > 700 ? titles.includes("Your notebooks") && titles.includes("Focus") : true, `on a wide screen it shows the notebook wheel and Focus too ${tag}`);
+    ok(seen.every(([, hole]) => hole), `every stop spotlights what it's about ${tag}`);
     await p.click("#tourFinish"); await p.waitForSelector("#tour", { state: "detached" });
     ok(await p.evaluate(() => localStorage.getItem("lb-toured")) === "1", `finishing marks it done ${tag}`);
     await p.reload(); await p.waitForSelector("#dial"); await p.waitForTimeout(1500);

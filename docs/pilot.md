@@ -7,8 +7,9 @@ serves that. `docs/deployment.md` has the deeper checklists; this is the order t
 
 The pilot build (`LIVEBOARD_PILOT=1`) is the whole app: notes, markers, PDFs, handwriting, recall, Focus, the calendar,
 classes, live lessons and the teacher side. Only the developer switch is hidden. The first screen offers Just me, or
-Education → Student or Teacher. Students and Just me get a one-minute marker tour on a practice note; teachers land on
-their presentations with a short teacher tour (presentations, importing slides, going live, Classes). Both tours end on
+Education → Student or Teacher. Students and Just me get a two-minute tour: a marker on a practice note, then the dial, notebook wheel,
+learning map, Focus, Search and Settings. Teachers land on their presentations with a short teacher tour
+(presentations, importing slides, going live, what students marked, Student notes, Classes). Both tours end on
 the **Feedback** button, which is in the header on both sides; teachers get questions about teaching. A teacher signs in
 to make a class and shares its code; students sign in and join it from Settings or Classes. Live lessons need no
 sign-in for students (they join with the 8-character code). On your own device, `?full=1` turns the testing extras

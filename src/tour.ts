@@ -24,7 +24,12 @@ type Step = {
   actions?: { id: string; label: string; primary?: boolean; run: () => void }[];
   done?: () => boolean; // moves on by itself once this is true
   lost?: () => number | null; // if the step can't continue (e.g. the selection was dropped), the step to go back to
+  skip?: () => boolean; // not on this screen (a phone, a role without it): the tour goes straight past
+  before?: () => void; // bring the step's part of the screen into view
 };
+const next = () => ({ id: "tourNext", label: "Next", primary: true, run: () => go(at + 1) });
+/** The home screen scrolled back to the dial (the learning map stop scrolls down below it). */
+const topOfHome = () => { const sc = document.querySelector("#dial")?.closest<HTMLElement>(".stage, #stage, main") || document.scrollingElement; sc?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); };
 
 let wrap: HTMLElement | null = null, raf = 0, at = 0, steps: Step[] = [];
 let noteId = "", running = false;
@@ -82,7 +87,23 @@ function build(h: H): Step[] {
       actions: [{ id: "tourHome", label: "Take me there", run: () => h.goHome() }],
       done: () => !!document.querySelector("#dial") },
     { target: () => document.querySelector("#recallSlip"), title: "Every morning: Recall", body: "Recall, on the left edge, quizzes you on what you marked. Your practice marker comes back tomorrow morning. Answering keeps your streak going.",
-      actions: PILOT ? [{ id: "tourNext", label: "Next", primary: true, run: () => go(8) }] : [{ id: "tourFinish", label: "Got it", primary: true, run: () => finish(true) }] },
+      actions: [next()] },
+    // the rest of the home screen, one stop each; a stop that isn't on this screen (a phone, an individual) is skipped
+    { target: () => document.querySelector("#dial"), title: "The dial is time", body: "Spin it by dragging, scrolling or with the arrow keys. What you opened last sits at the top; older weeks and months fold into coloured folders. Tap one to peek inside.",
+      before: () => topOfHome(), actions: [next()] },
+    { target: () => document.querySelector("#rotunda"), title: "Your notebooks", body: "The wheel of tabs on the right edge is every course and folder. Turn it, or tap it to open one subject's notes, whenever you want them by subject instead of by time.",
+      skip: () => !visible(document.querySelector("#rotunda")), actions: [next()] },
+    { target: () => document.querySelector("#follow"), title: "Your learning map", body: "Scroll down from the dial: your latest markers, and a sky where every marker is a star, brighter as you master it. <b>Open your map</b> shows all of it over time.",
+      before: () => document.querySelector("#follow")?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" }),
+      skip: () => !document.querySelector("#follow"), actions: [next()] },
+    { target: () => document.querySelector("#focusBtn"), title: "Focus", body: "A study timer with breaks. Pick a length and a note to open, and the rest of the screen goes quiet until it's done. Background sound is built in.",
+      before: () => topOfHome(), skip: () => !visible(document.querySelector("#focusBtn")), actions: [next()] },
+    { target: () => document.querySelector("#searchBtn"), title: "Search everything", body: "Every note, PDF page and marker, including questions and answers. <b>⌘K</b> or <b>/</b> opens it from anywhere.",
+      before: () => topOfHome(), actions: [next()] },
+    { target: () => document.querySelector("#discussionJoin"), title: "Your class", body: "When your teacher gives you a class code, join here. You'll get live lessons and pop quizzes, and you choose what your teacher sees.",
+      skip: () => getRole() !== "student" || !visible(document.querySelector("#discussionJoin")), actions: [next()] },
+    { target: () => document.querySelector("#settingsBtn"), title: "Settings", body: "Sign in to keep your notes on every device, switch between student and personal, change the look, save a backup, and replay this tour from <b>Help</b>.",
+      actions: [PILOT ? next() : { id: "tourFinish", label: "Got it", primary: true, run: () => finish(true) }] },
     // the test build ends on the Feedback button
     ...(PILOT ? [{ target: () => document.querySelector("#feedbackBtn"), title: "Tell us what you think", body: "Use LiveBoard for a few days, then tap <b>Feedback</b> up here. It takes about two minutes, and honest beats nice.",
       actions: [{ id: "tourFinish", label: "Got it", primary: true, run: () => finish(true) }] }] : [])
@@ -103,9 +124,11 @@ export function startTour(h: H) {
 }
 
 function go(i: number) {
+  while (steps[i]?.skip?.() && i < steps.length - 1) i++; // not on this screen: on to the next stop
   at = i;
   const s = steps[i], card = wrap?.querySelector<HTMLElement>(".tourcard");
   if (!s || !card) return;
+  s.before?.();
   card.innerHTML = `<div class="tourtop"><span class="tourdots" aria-label="Step ${i + 1} of ${steps.length}">${steps.map((_, k) => `<i class="${k < i ? "past" : k === i ? "now" : ""}"></i>`).join("")}</span>
       <button class="tourskip" id="tourSkip">${i === 0 ? "Not now" : "Skip tour"}</button></div>
     <h3 id="tourTitle">${s.title}</h3><p>${s.body}</p>
