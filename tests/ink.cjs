@@ -48,6 +48,24 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(await p.isVisible(".inkbar"), "using the pencil brings up the pen bar");
   ok(await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("outbox").objectStore("outbox").getAll(); q.onsuccess = () => { res(q.result.some(o => o.key === "notes:" + location.hash.replace("#note-", ""))); r.result.close(); }; }; })), "the handwriting goes into the upload queue with the note, so it syncs");
 
+  /* ----- pencil mode: the pencil locks the text (no Scribble), a finger unlocks it to type ----- */
+  const editable = () => p.$eval("#editor .ProseMirror", e => e.getAttribute("contenteditable"));
+  ok(await editable() === "false" && await p.evaluate(() => document.querySelector("#paper").classList.contains("penmode")), "once the pencil has written, the text is locked, so iPadOS Scribble has nothing to turn into text");
+  const para = await (await p.$("#editor p")).boundingBox();
+  await p.evaluate(([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 9, pointerType: "touch", clientX: x, clientY: y })), [para.x + 30, para.y + 8]);
+  ok(await editable() === "true", "a finger on the text unlocks it for typing, selecting and markers");
+  await p.click("#editor p"); await p.click("#ptitle");
+  await p.waitForTimeout(100);
+  ok(await editable() === "false", "leaving the text locks it again for the pencil");
+  await p.click('.inkbar [data-a="type"]');
+  ok(await editable() === "true" && await p.evaluate(() => document.activeElement?.classList.contains("ProseMirror")), "Aa on the pen bar unlocks the text and puts the cursor in it");
+  await stroke(line(X, Y + 90, X + 60, Y + 90));
+  await p.waitForTimeout(200);
+  ok(await editable() === "false", "and the next pencil stroke locks it again");
+  await p.evaluate(() => { const s = location.hash.replace("#note-", ""); });
+  // tidy: the stroke above is extra; undo it so the counts below stay as they were
+  await p.click('.inkbar [data-a="undo"]'); await p.waitForTimeout(200);
+
   /* ----- a mouse only writes with Ink on ----- */
   await stroke(line(X, Y + 30, X + 200, Y + 30), "mouse");
   await p.waitForTimeout(200);

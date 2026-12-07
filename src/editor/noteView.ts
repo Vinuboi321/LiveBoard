@@ -106,6 +106,9 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   let dirty = false;
   /** Test me: marked passages are covered until tapped. The note can't be edited while it's on. */
   let testing = false;
+  /** Pencil mode (src/editor/ink.ts): while the Apple Pencil is in use the text is locked, so Scribble can't take it. */
+  let penLocked = false;
+  const applyEditable = () => ed?.setEditable(!testing && !penLocked, false);
   const shown = new Set<string>();
   const patch = (p: Partial<Note>) => { const done = patchNote(id, p); n = state.notes.get(id) || n; baseAt = n.updatedAt; return done; };
 
@@ -300,7 +303,9 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       if (!dropFreeMarker(m.id, box.right + 8, box.top + Math.min(box.height / 2, 24))) { toast("Couldn't place a marker there."); return; }
       repaintAll();
       setTimeout(() => openBox(m.id), 30);
-    }
+    },
+    lockText: on => { penLocked = on; applyEditable(); },
+    typeAtEnd: () => { if (!ed) return; ed.commands.setTextSelection(Math.max(1, ed.state.doc.content.size - 1)); ed.view.focus(); }
   });
   /** Shrink each image and put it in the note, at `at` or at the cursor. Says so when the note has no room left. */
   async function addPictures(files: File[], at?: number) {
@@ -720,7 +725,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     shown.clear();
     known = 0;
     pill?.remove(); pill = null;
-    ed.setEditable(!on, false);
+    applyEditable();
     paperEl.classList.toggle("testing", on);
     if (on) { getSelection()?.removeAllRanges(); toast("Marked passages are covered. Tap one to check what you remember."); }
     paintTest();
