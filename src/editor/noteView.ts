@@ -416,6 +416,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     hints.addEventListener("click", e => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-h]");
       if (!b || !ed) return;
+      inkControls()?.unlock(); // starting a section means typing, even on an iPad in pencil mode
       const end = ed.state.doc.content.size;
       const lastEmpty = ed.state.doc.lastChild?.type.name === "paragraph" && !ed.state.doc.lastChild.textContent;
       ed.chain().insertContentAt(lastEmpty ? { from: end - ed.state.doc.lastChild!.nodeSize, to: end } : end, [{ type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: b.dataset.h! }] }, { type: "paragraph" }]).run();

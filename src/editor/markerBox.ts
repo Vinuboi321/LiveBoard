@@ -271,7 +271,7 @@ function render() {
     <div class="wsbody" id="wsBody" role="tabpanel">${body()}</div>
     <div class="wsfoot">
       <span class="saved"><i></i>Saved</span>
-      ${m.closedAt ? "" : `<button class="finish" id="mFinish" title="Mark as done. It leaves recall and stays in your learning map."><i aria-hidden="true">✓</i>Close out</button>`}
+      ${m.closedAt || m.mastery !== 2 ? "" : `<button class="finish" id="mFinish" title="Mark as done. It leaves recall and stays in your learning map."><i aria-hidden="true">✓</i>Close out</button>`}
       <button class="more" id="mMore" aria-label="More marker options" aria-expanded="false">•••</button>
       <div class="moremenu" id="mMenu" hidden>
         <div class="mmlabel">Marker type</div>
