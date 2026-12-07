@@ -3,7 +3,7 @@ import Dexie from "dexie";
 import { cleanDeadlines, mergeDeadlines, sameDeadlines } from "./deadlines";
 import { ack, ANON_DB, applyRemote, applyRemoteMeta, block, blockAll, blockedCount, db, dbNameFor, type Kind, openDb, outboxRows, pendingCount, putCourse, putLocalMeta, putMarker, putMeta, putNote, requeueAll, setWriteHook, state, deleteLocalDb } from "./store";
 import type { Course, Marker, Meta, Note, ThreadMsg } from "./types";
-import { $, uid } from "./util";
+import { $, deviceId, uid } from "./util";
 
 /*
   Mirrors the local store to Supabase.
@@ -521,14 +521,6 @@ export async function submitQuiz(quizId: string, answers: { got: boolean; said: 
   const { data, error } = await sb.rpc("submit_quiz", { p_quiz: quizId, p_answers: answers });
   if (error) throw new Error(error.message || "Couldn't send your quiz.");
   return data as { score: number; total: number };
-}
-/** A random id for this device, made once, used only to cap feedback sent without an account. */
-function deviceId(): string {
-  try {
-    let id = localStorage.getItem("lb-device");
-    if (!id || !/^[A-Za-z0-9_-]{12,64}$/.test(id)) { id = "d_" + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("lb-device", id); }
-    return id;
-  } catch { return "d_" + Math.random().toString(36).slice(2).padEnd(14, "0"); }
 }
 
 /** Sends the Feedback form (send_feedback in supabase/schema.sql). Throws with a message to show when it can't. */

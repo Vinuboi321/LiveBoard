@@ -1,6 +1,6 @@
 import { aiHealth } from "./ai";
 import { openFeedback } from "./feedback";
-import { ACCOUNTS, PILOT } from "./pilot";
+import { ACCOUNTS } from "./pilot";
 import { blockedCount, course, exportAll, liveCourses, pendingCount, putCourse, putMeta, rekeyRefused, restoreBackup, state, wipeLocal } from "./store";
 import { createClass, currentUser, deleteAccountData, reuploadAfterErase, signIn, signOut, syncConfigured, verifyCode } from "./sync";
 import { MAX_BACKUP_BYTES, validateBackup } from "./backup";
@@ -35,14 +35,14 @@ export async function openSettings(section?: string, onChanged?: () => void) {
   const role: Role = getRole() || "student", school = role !== "individual"; // class sharing, exam dates and leaderboards are school things
   $("#sBody", panel)!.innerHTML = `
     <section id="account"><h3>Account</h3>
-      <p class="muted classroom-row">You're using LiveBoard ${PILOT ? (role === "individual" ? "for <b>yourself</b>." : "as a <b>student</b>.") : { individual: "for <b>yourself</b>: notes, notebooks and a calendar, with no class features.", student: `as a <b>student</b>. In class, <a class="classroom-link" id="studentDiscussion" href="${esc(classroomUrl("student"))}">join a live lesson</a> with your teacher's code.`, teacher: `as a <b>teacher</b>: <a class="classroom-link" id="teacherPresentation" href="${esc(classroomUrl("teacher"))}">Presentations</a> and live classes, plus <a class="classroom-link" href="#teacher">Worksheets</a> from your PDFs.` }[role]}</p>
-      <div class="seg roleseg" id="sRole" role="radiogroup" aria-label="Use LiveBoard as">${(PILOT ? ["individual", "student"] as const : ["individual", "student", "teacher"] as const).map(r => `<button role="radio" data-to="${r}" aria-checked="${role === r}">${{ individual: "Just me", student: "Student", teacher: "Teacher" }[r]}</button>`).join("")}</div>
+      <p class="muted classroom-row">You're using LiveBoard ${{ individual: "for <b>yourself</b>: notes, notebooks and a calendar, with no class features.", student: `as a <b>student</b>. In class, <a class="classroom-link" id="studentDiscussion" href="${esc(classroomUrl("student"))}">join a live lesson</a> with your teacher's code.`, teacher: `as a <b>teacher</b>: <a class="classroom-link" id="teacherPresentation" href="${esc(classroomUrl("teacher"))}">Presentations</a> and live classes, plus <a class="classroom-link" href="#teacher">Worksheets</a> from your PDFs.` }[role]}</p>
+      <div class="seg roleseg" id="sRole" role="radiogroup" aria-label="Use LiveBoard as">${(["individual", "student", "teacher"] as const).map(r => `<button role="radio" data-to="${r}" aria-checked="${role === r}">${{ individual: "Just me", student: "Student", teacher: "Teacher" }[r]}</button>`).join("")}</div>
       ${!syncConfigured() ? `<p class="muted">Notes are saved on this device only. Export a backup to move them.</p>`
         : user ? `<p>Signed in as <b>${esc(user.email)}</b>. Notes sync across your devices.${pendingCount() ? ` <span class="muted">${pendingCount()} change${pendingCount() === 1 ? "" : "s"} waiting to upload.</span>` : ""}</p>
           <div class="row"><button class="btn" id="sOut">Sign out</button><button class="btn" id="sOutRemove" title="Also delete this account's notes from this device once they're uploaded">Sign out and remove from this device</button></div>
           <p class="muted small">Signing out keeps a copy on this device for next time, unless you remove it. Someone else signing in here never sees it.</p>`
         : !ACCOUNTS ? `<p class="muted">In this test version your notes are saved on this device. Export a backup below to keep a copy.</p>`
-        : `<p class="muted">Sign in to sync notes across devices, use AI markers and join a class.</p><form class="row" id="sIn"><input type="email" id="sEmail" required placeholder="you@school.edu" autocomplete="email"><button class="btn primary">Email me a sign-in link</button></form>
+        : `<p class="muted">Sign in to sync notes across devices, use AI markers and join a class.</p><form class="row" id="sIn"><input type="email" id="sEmail" required placeholder="Your email" autocomplete="email"><button class="btn primary">Email me a sign-in link</button></form>
           <form class="row" id="sCode" hidden><input id="sCodeIn" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code from the email" aria-label="Code from the email"><button class="btn primary">Sign in</button></form>
           <p class="muted small" id="sCodeHint" hidden>Tap the link in the email, or type the code from it here. On iPad, use the code if you added LiveBoard to your home screen.</p>`}
       ${user && state.meta.erasedAt ? `<div class="restorebox" role="alert"><p><b>This account's online notes were deleted</b> from another device. The notes on this device weren't uploaded again, and they stay here only.</p><div class="row"><button class="btn" data-export>Download a backup</button><button class="btn" id="sReupload">Upload them again as my account's notes</button></div></div>` : ""}

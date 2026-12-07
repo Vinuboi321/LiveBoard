@@ -1,0 +1,24 @@
+/* The teacher tour (TeacherTour.tsx): a spotlight that follows the step, and a card that says what it is. */
+.ttour { position: fixed; inset: 0; z-index: 1600; pointer-events: none; }
+.tthole { position: fixed; border-radius: 14px; box-shadow: 0 0 0 200vmax rgba(14, 10, 38, .46), 0 0 0 3px color-mix(in srgb, var(--g7, #FF4FA3) 70%, transparent);
+  transition: left .45s cubic-bezier(.3, .9, .3, 1.05), top .45s cubic-bezier(.3, .9, .3, 1.05), width .45s cubic-bezier(.3, .9, .3, 1.05), height .45s cubic-bezier(.3, .9, .3, 1.05); }
+.ttour.nohole .tthole { box-shadow: 0 0 0 200vmax rgba(14, 10, 38, .46); }
+.ttcard { position: fixed; pointer-events: auto; box-sizing: border-box; padding: 16px 18px 14px; border-radius: 16px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 24px 60px -16px rgba(0, 0, 0, .45); transition: left .35s, top .35s; }
+.ttcard h3 { margin: 6px 0 6px; font: 700 18px/1.25 'Bricolage Grotesque', system-ui, sans-serif; letter-spacing: -.01em; }
+.ttcard p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.ttcard p b { color: var(--ink); }
+.ttdots { display: flex; gap: 5px; }
+.ttdots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.ttdots i.done { background: color-mix(in srgb, var(--g7, #FF4FA3) 45%, var(--line)); }
+.ttdots i.on { width: 18px; border-radius: 4px; background: var(--g7, #FF4FA3); }
+.ttacts { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.ttacts .ttskip { margin-right: auto; font-size: 12.5px; color: var(--muted); padding: 6px 2px; }
+.ttacts .ttback { font-size: 13px; color: var(--ink); padding: 8px 10px; border-radius: 8px; }
+.ttacts .ttnext { padding: 8px 16px; border-radius: 10px; }
+@media (prefers-reduced-motion: reduce) { .tthole, .ttcard { transition: none; } }
+/* Feedback in the classroom's top bar, matching the notes side's */
+.lb-feedback { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 99px; border: 0; font-weight: 700; font-size: 13.5px; color: #fff; background: linear-gradient(135deg, var(--g6, #8338EC), var(--g7, #FF4FA3)); }
+.lb-feedback.fresh { animation: lbfbpulse 2.4s ease-in-out infinite; }
+@keyframes lbfbpulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--g7, #FF4FA3) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .lb-feedback.fresh { animation: none; } }
+.lb-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2100; background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 10px; font-size: 13px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); }
