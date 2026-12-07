@@ -132,6 +132,22 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.waitForSelector(".mws");
   ok((await p.$$(".pdfpin")).length === 1, "looping handwriting on a PDF page puts a marker on the page");
 
+  /* ----- an iPad starts in pencil mode, before any pencil event: Scribble never gets a stroke ----- */
+  const { devices } = require("playwright");
+  const ictx = await b.newContext({ ...devices["iPad Pro 11"], serviceWorkers: "block" });
+  await ictx.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
+  const ip = await ictx.newPage();
+  ip.on("pageerror", e => errs.push("ipad pageerror: " + e.message));
+  await ip.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await ip.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
+  await ip.goto(BASE); await ip.waitForSelector("#dial");
+  await ip.tap("#info .openlink"); await ip.waitForSelector("#editor .ProseMirror");
+  await ip.waitForTimeout(300);
+  ok(await ip.$eval("#editor .ProseMirror", e => e.getAttribute("contenteditable")) === "false", "on an iPad a note opens with its text locked, so the very first pencil stroke is ink, not Scribble");
+  await ip.tap("#editor p");
+  ok(await ip.$eval("#editor .ProseMirror", e => e.getAttribute("contenteditable")) === "true", "a finger tap on the text unlocks it for typing");
+  await ictx.close();
+
   await b.close();
   fs.rmSync(dir, { recursive: true, force: true });
   if (errs.length) { console.log("\nFAILURES:\n" + errs.join("\n")); process.exit(1); }

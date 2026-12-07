@@ -24,13 +24,18 @@ interface Opts {
 }
 const PENCIL = "lb-pencil"; // this device has an Apple Pencil (it's been used here once)
 const pencilSeen = () => { try { return localStorage.getItem(PENCIL) === "1"; } catch { return false; } };
+/* An iPad (iPadOS reports itself as a Mac, with a touch screen). Scribble takes a pencil stroke on editable text before
+   the page hears about it at all, so waiting for the pencil to lock the text never works there: on an iPad the text
+   starts locked, and a finger or trackpad on it unlocks it for typing. */
+const isIPad = () => /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const pencilDevice = () => pencilSeen() || isIPad();
 
 export const INK_COLORS = ["#1f2430", "#2f6bff", "#e5484d", "#10a37f"];
 const HL_COLOR = "#ffd43b";
 const MAX_POINTS = 40000; // keeps a note's handwriting well inside what one synced record can hold
 const REF = 800; // stroke widths are set for an 800px-wide writing area and scale with it
 
-let current: { destroy: () => void; setMouseInk: (on: boolean) => void; mouseInk: () => boolean } | null = null;
+let current: { destroy: () => void; setMouseInk: (on: boolean) => void; mouseInk: () => boolean; unlock: () => void } | null = null;
 export const destroyInk = () => { current?.destroy(); current = null; };
 export const inkControls = () => current;
 
@@ -144,7 +149,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   };
   const onDown = (e: PointerEvent) => {
     if (e.pointerType === "pen") { try { localStorage.setItem(PENCIL, "1"); } catch { /* fine */ } if (!interactive(e.target as Element)) lock(true); }
-    else if (e.pointerType === "touch" && locked && (e.target as Element).closest?.(".ProseMirror")) lock(false); // a finger on the text: type
+    else if (locked && (e.target as Element).closest?.(".ProseMirror")) lock(false); // a finger (or trackpad) on the text: type
     if (!wantsInk(e) || interactive(e.target as Element) || document.querySelector(".paper.testing")) return;
     const s = surfaceAt(e.target as Element);
     if (!s) return;
@@ -156,7 +161,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     if (tool === "erase") { undo.push(strokes()); if (undo.length > 40) undo.shift(); live = { s, st: { id: "", tool: "pen", color, w: 0, pts: [] }, pid: e.pointerId }; erase(s, e); return; } // one sweep, one undo
     live = { s, pid: e.pointerId, st: { id: uid(), tool: t || "pen", color: t === "hl" ? HL_COLOR : color, w: t === "hl" ? 16 : width, ...(s.page !== undefined ? { page: s.page } : {}), pts: point(s, e) }, lasso: tool === "lasso" ? [e.clientX, e.clientY] : undefined };
   };
-  const onHover = (e: PointerEvent) => { if (e.pointerType === "pen" && !live && !locked && pencilSeen()) lock(true); }; // a hovering pencil (newer iPads) locks before it touches
+  const onHover = (e: PointerEvent) => { if (e.pointerType === "pen" && !live && !locked && pencilDevice()) lock(true); }; // a hovering pencil (newer iPads) locks before it touches
   const onMove = (e: PointerEvent) => {
     if (!live || e.pointerId !== live.pid) return;
     e.preventDefault();
@@ -214,7 +219,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   };
   paper.addEventListener("pointerdown", onDown, true);
   paper.addEventListener("pointermove", onHover, true);
-  const onLeaveText = () => setTimeout(() => { if (!dead && pencilSeen() && !wrap.contains(document.activeElement)) lock(true); }, 0);
+  const onLeaveText = () => setTimeout(() => { if (!dead && pencilDevice() && !wrap.contains(document.activeElement)) lock(true); }, 0);
   wrap.addEventListener("focusout", onLeaveText);
   addEventListener("pointermove", onMove, { passive: false });
   addEventListener("pointerup", onUp);
@@ -267,10 +272,10 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   const offTheme = onTheme(() => redraw());
   requestAnimationFrame(() => { if (!dead) redraw(); });
   if (strokes().length) syncBar();
-  if (pencilSeen()) lock(true); // a pencil device starts in pencil mode: ink, no Scribble
+  if (pencilDevice()) lock(true); // an iPad (or anything a pencil has written on) starts in pencil mode: ink, no Scribble
 
   current = {
-    setMouseInk, mouseInk: () => mouseInk,
+    setMouseInk, mouseInk: () => mouseInk, unlock: () => lock(false),
     destroy() {
       dead = true;
       paper.removeEventListener("pointerdown", onDown, true);

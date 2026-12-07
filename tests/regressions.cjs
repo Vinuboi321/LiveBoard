@@ -403,6 +403,15 @@ const BASE = process.env.BASE || "http://localhost:4173";
   await p.click("#mMast"); await p.click('.mastpick [data-mast="1"]');
   await p.waitForSelector('#mMast[data-mastery="1"]');
   ok(/Getting it/.test(await p.textContent("#mMast")) && (await p.getAttribute("#editor .pin", "data-mastery")) === "1", "the status chip at the top of a marker changes how well you know it");
+  ok(!(await p.$("#mFinish")), "Close out isn't offered until the marker is mastered");
+  await p.click("#mMast"); await p.click('.mastpick [data-mast="2"]'); await p.waitForSelector("#mFinish");
+  await p.click("#mMast"); await p.click('.mastpick [data-mast="0"]'); await p.waitForSelector('#mMast[data-mastery="0"]');
+  ok(!(await p.$("#mFinish")), "and it goes away again if the status goes back to Unsure");
+  // the ••• menu opens over the tabs, not under them
+  await p.click("#mMore");
+  ok(await p.evaluate(() => { const b = document.querySelector('#mMenu [data-t="question"]').getBoundingClientRect(); const top = document.elementFromPoint(b.left + 40, b.top + b.height / 2); return !!top?.closest("#mMenu"); }), "the marker's ••• menu sits on top of the tabs it overlaps");
+  await p.click("#mMore");
+  await p.click("#mMast"); await p.click('.mastpick [data-mast="2"]'); await p.waitForSelector("#mFinish");
   await p.click("#mFinish");
   await p.waitForSelector(".mws", { state: "detached" });
   ok(await p.evaluate(() => document.querySelector("#editor .pin").classList.contains("closed")), "closing a marker out leaves it on the page, quietly");

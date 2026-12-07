@@ -587,7 +587,7 @@ details.src mark { background: color-mix(in srgb, var(--tc) 25%, transparent); c
 .mastery { display: flex; background: var(--desk); border-radius: 99px; padding: 3px; gap: 2px; align-self: flex-start; }
 .mastery button { border: 0; background: none; border-radius: 99px; padding: 5px 12px; font-size: 13px; color: var(--muted); }
 .mastery button[aria-pressed="true"] { background: var(--tc); color: #fff; }
-.wsfoot { position: relative; display: flex; align-items: center; padding: 12px 16px 12px 20px; border-top: 1px solid var(--line); }
+.wsfoot { position: relative; z-index: 5; /* its menu opens upward over the tabs, which sit a layer up for their underline */ display: flex; align-items: center; padding: 12px 16px 12px 20px; border-top: 1px solid var(--line); }
 .saved { flex: 1; display: flex; align-items: center; gap: 8px; font: 11.5px var(--mono); color: var(--muted); }
 .saved i { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
 .more { border: 0; background: none; color: var(--muted); font-size: 16px; letter-spacing: 2px; padding: 2px 6px; }
