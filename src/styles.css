@@ -2431,3 +2431,5 @@ body:has(.fcback) .focuscue { display: none; }
 .inkbar .ib.done { width: auto; padding: 0 14px; border-radius: 999px; font-size: 13px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .inkbar .ibsep { width: 1px; height: 24px; background: var(--line, rgb(127 127 127 / .3)); margin: 0 4px; }
 @media (max-width: 600px) { .inkbar { gap: 0; padding: 4px; } .inkbar .ib { width: 36px; height: 36px; } }
+/* a phone header holds Feedback, Search, Classes and Settings; light or dark is in Settings → Appearance there */
+@media (max-width: 430px) { .top #themeBtn { display: none; } }
