@@ -2,7 +2,7 @@ import DOMPurify from "dompurify";
 import { PIC_SRC } from "./editor/picture";
 import { course, note, state } from "./store";
 import { cleanFolder } from "./home/folderLook";
-import type { Course, Marker, Note, NotePdf, PdfCard, Stroke, ThreadMsg } from "./types";
+import type { Course, Marker, Note, NotePdf, PageLayout, PageSize, Paper, PdfCard, Stroke, ThreadMsg } from "./types";
 
 /*
   Backup files are untrusted input: they may be old, hand-edited, truncated or crafted.
@@ -109,6 +109,7 @@ export function validateBackup(text: string): ValidBackup {
       ...(n.pdf !== undefined && n.pdf !== null ? { pdf: checkPdf(n.pdf, where) } : {}),
       ...(["ruled", "blank", "graph", "dotted"].includes(String(n.paper)) ? { paper: n.paper as Note["paper"] } : {}),
       ...(Array.isArray(n.ink) ? { ink: checkInk(n.ink) } : {}),
+      ...(checkLayout(n.layout) ? { layout: checkLayout(n.layout) } : {}),
       ...(isObj(n.from) && typeof n.from.marker === "string" && ID.test(n.from.marker) && typeof n.from.note === "string" && ID.test(n.from.note) ? { from: { marker: n.from.marker, note: n.from.note } } : {}),
       deleted: !!n.deleted
     };
@@ -193,15 +194,28 @@ function checkCards(c: unknown, where: string): PdfCard[] {
 }
 
 /** Handwriting: known tools, a plain colour, and points that are finite numbers in range (a damaged stroke is dropped). */
+/** A picture placed on a page: only an inline PNG, JPEG or WebP image. */
+const IMG_SRC = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+/** A note's page layout: one long page (none), or pages of a set size, each with its paper. */
+function checkLayout(v: unknown): PageLayout | null {
+  if (!isObj(v) || (v.mode !== "auto" && v.mode !== "manual") || !["letter", "a4", "slide"].includes(String(v.size))) return null;
+  const papers = Array.isArray(v.papers) ? v.papers.slice(0, 200).filter(p => ["ruled", "blank", "graph", "dotted"].includes(String(p))) as Paper[] : [];
+  return { mode: v.mode, size: v.size as PageSize, ...(papers.length ? { papers } : {}) };
+}
 function checkInk(list: unknown[]): Stroke[] {
   let total = 0;
   return list.slice(0, 5000).filter(isObj).filter(s => typeof s.id === "string" && ID.test(s.id) && Array.isArray(s.pts) && s.pts.length % 3 === 0 && s.pts.length >= 3).map(s => {
     const pts = (s.pts as unknown[]).slice(0, 30000).map(v => (typeof v === "number" && Number.isFinite(v) ? Math.max(-1, Math.min(60, v)) : 0));
-    const tool = s.tool === "hl" ? "hl" as const : s.tool === "tape" ? "tape" as const : s.tool === "text" && typeof s.text === "string" ? "text" as const : "pen" as const;
-    return { id: s.id as string, tool, color: typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color) ? s.color : "#1f2430",
-      w: typeof s.w === "number" && s.w > 0 && s.w < 60 ? s.w : 2.4, ...(Number.isInteger(s.page) && (s.page as number) >= 0 && (s.page as number) < 300 ? { page: s.page as number } : {}), pts: pts.slice(0, pts.length - (pts.length % 3)),
+    const img = s.tool === "img" && typeof s.src === "string" && IMG_SRC.test(s.src) && s.src.length <= 1_200_000 && typeof s.ar === "number" && s.ar > 0.02 && s.ar < 50;
+    const tool = s.tool === "hl" ? "hl" as const : s.tool === "tape" ? "tape" as const : s.tool === "text" && typeof s.text === "string" ? "text" as const : img ? "img" as const : "pen" as const;
+    const hex = (v: unknown) => typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
+    return { id: s.id as string, tool, color: hex(s.color) ? s.color as string : "#1f2430",
+      w: typeof s.w === "number" && s.w > 0 && s.w < (tool === "img" ? 2000 : 60) ? s.w : tool === "img" ? 300 : 2.4, ...(Number.isInteger(s.page) && (s.page as number) >= 0 && (s.page as number) < 300 ? { page: s.page as number } : {}), pts: pts.slice(0, pts.length - (pts.length % 3)),
       ...(tool === "hl" && typeof s.grad === "string" && /^[a-z]{1,16}$/.test(s.grad) ? { grad: s.grad } : {}),
       ...(tool === "text" ? { text: (s.text as string).slice(0, 4000) } : {}),
+      ...(tool === "text" && hex(s.bg) ? { bg: s.bg as string } : {}),
+      ...(tool === "text" && typeof s.mw === "number" && s.mw > 0.02 && s.mw <= 1 ? { mw: s.mw } : {}),
+      ...(tool === "img" ? { src: s.src as string, ar: s.ar as number } : {}),
       ...(tool === "pen" && s.fill === true ? { fill: true } : {}) };
   }).filter(s => (total += s.pts.length / 3) <= 60000);
 }

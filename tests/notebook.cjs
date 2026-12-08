@@ -10,7 +10,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
 
 (async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 1500 }, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
   const p = await ctx.newPage();
   p.setDefaultTimeout(15000);
@@ -65,14 +65,14 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const X = box.x + 60, Y = box.y + 120;
   await stroke([[X, Y], [X + 1, Y + 1]]); // the pencil brings up the pen bar
   await p.click('.inkbar [data-a="undo"]').catch(() => {});
-  await p.click('.inkbar [data-t="shape"]');
+  await p.click('.notetools .nt[data-t="shape"]');
   const rect = []; for (let i = 0; i <= 15; i++) rect.push(wob(X + i * 12, Y, i)); for (let i = 0; i <= 8; i++) rect.push(wob(X + 180, Y + i * 10, i)); for (let i = 0; i <= 15; i++) rect.push(wob(X + 180 - i * 12, Y + 80, i)); for (let i = 0; i <= 8; i++) rect.push(wob(X, Y + 80 - i * 10, i));
   await stroke(rect);
   await p.waitForTimeout(250);
   let n = await ink();
   const last = n.ink[n.ink.length - 1];
   ok(last && last.pts.length / 3 === 41 && new Set(last.pts.filter((_, i) => i % 3 === 1).map(v => v.toFixed(3))).size <= 25, "a rough box drawn with the shape tool snaps to a clean rectangle");
-  await p.click('.inkbar [data-t="text"]');
+  await p.click('.notetools .nt[data-t="text"]');
   await stroke([[X + 260, Y + 40], [X + 260, Y + 40]]);
   await p.waitForSelector(".inktext");
   await p.type(".inktext", "Demand curve");
@@ -80,7 +80,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.waitForTimeout(250);
   n = await ink();
   ok(n.ink.some(s => s.tool === "text" && s.text === "Demand curve"), "the text tool places a text box on the page and keeps it with the note");
-  await p.click('.inkbar [data-t="hl"]');
+  await p.click('.notetools .nt[data-t="hl"]');
   await p.click('.inkbar [data-hg="lagoon"]');
   await stroke(Array.from({ length: 10 }, (_, i) => [X + i * 20, Y + 130]));
   await p.waitForTimeout(250);
@@ -88,7 +88,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(n.ink.some(s => s.tool === "hl" && s.grad === "lagoon"), "a gradient highlighter stroke keeps its gradient");
 
   /* ----- the select lasso ----- */
-  await p.click('.inkbar [data-t="select"]');
+  await p.click('.notetools .nt[data-t="select"]');
   await stroke(loop(X + 90, Y + 40, 130, 70));
   await p.waitForSelector(".inksel");
   const before = (await ink()).ink.find(s => s.pts.length / 3 === 41).pts.slice(0, 2);
@@ -108,9 +108,11 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click('.inkbar [data-a="undo"]'); await p.waitForTimeout(300);
   ok((await ink()).ink.length === count + 1, "and undo brings it back");
 
-  /* ----- redo, the top toolbar, the pop-ups, tape, laser, the eraser's modes, draw-and-hold ----- */
+  /* ----- tools on top, the tool's settings on the pen bar; redo, tape, laser, the eraser's modes, draw-and-hold ----- */
   const Y2 = Y + 260;
-  await p.click('.inkbar [data-t="pen"]');
+  const tool = t => p.click(`.notetools .nt[data-t="${t}"]`);
+  const closePops = () => p.evaluate(() => document.querySelector("#ptitle").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  await tool("pen");
   let c0 = (await ink()).ink.length;
   await stroke(Array.from({ length: 12 }, (_, i) => wob(X + i * 14, Y2, i)));
   await p.waitForTimeout(250);
@@ -118,39 +120,47 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok((await ink()).ink.length === c0, "undo takes the stroke back");
   await p.click('.inkbar [data-a="redo"]'); await p.waitForTimeout(250);
   ok((await ink()).ink.length === c0 + 1, "redo on the pen bar puts it back");
-  if (await p.$eval('.inkpop[data-for="pen"]', e => e.hidden)) await p.click('.inkbar [data-t="pen"]');
-  const pop = await p.evaluate(() => { const b = document.querySelector('.inkbar .ib[data-t="pen"]').getBoundingClientRect(), q = document.querySelector('.inkpop[data-for="pen"]'); const r = q.getBoundingClientRect(); return { shown: !q.hidden, above: r.bottom <= b.top, col: getComputedStyle(q).flexDirection, img: getComputedStyle(q).backgroundImage }; });
-  ok(pop.shown && pop.above && pop.col === "column" && /gradient/.test(pop.img), `tapping the active pen opens its options as a vertical gradient pop-up above the bar (${JSON.stringify({ ...pop, img: pop.img.slice(0, 20) })})`);
-  await p.click('.inkbar [data-t="pen"]');
-  ok(await p.isVisible(".notetools .ntcolors") && (await p.$$(".notetools .ntcolors [data-c]")).length >= 12 && (await p.$$(".notetools .ntsizes [data-pw]")).length === 3, "the top toolbar shows the pen's colors and thicknesses");
-  await p.click('.notetools .ntcolors [data-c="#8338ec"]');
-  await p.click('.notetools .ntsizes [data-pw="4.4"]');
+  const bars = await p.evaluate(() => ({ topTools: document.querySelectorAll(".notetools .nttools [data-t]").length, barTools: document.querySelectorAll(".inkbar [data-t]").length, barColors: document.querySelectorAll(".inkbar .iopts [data-c]").length, barSizes: document.querySelectorAll(".inkbar .iopts [data-pw]").length, topColors: document.querySelectorAll(".notetools .ntrow [data-c]").length }));
+  ok(bars.topTools >= 10 && bars.barTools === 0 && bars.barColors >= 6 && bars.barSizes === 3 && bars.topColors === 0, `the tools are on top and the pen bar holds the pen's colors and sizes (${JSON.stringify(bars)})`);
+  await p.click('.inkbar [data-a="tools"]');
+  const tl = await p.evaluate(() => { const b = document.querySelector('.inkbar [data-a="tools"]').getBoundingClientRect(), q = document.querySelector('.inkpop[data-for="tools"]'), r = q.getBoundingClientRect(); return { shown: !q.hidden, above: r.bottom <= b.top, col: getComputedStyle(q).flexDirection, img: /gradient/.test(getComputedStyle(q).backgroundImage), n: q.querySelectorAll("[data-t]").length }; });
+  ok(tl.shown && tl.above && tl.col === "column" && tl.img && tl.n >= 9, `the pen bar's tool button opens the tools as a vertical gradient pop-up (${JSON.stringify(tl)})`);
+  await p.click('.inkpop[data-for="tools"] [data-t="hl"]');
+  ok(await p.$eval(".inkbar .ibtname", e => e.textContent) === "Highlighter" && (await p.$$(".inkbar .iopts [data-hg]")).length === 3, "picking the highlighter there shows its colors and gradients on the bar");
+  await tool("pen");
+  await p.click('.inkbar [data-a="opts"]');
+  ok(await p.isVisible('.inkpop[data-for="opts"] [data-ps="ball"]') && await p.isVisible('.inkpop[data-for="opts"] [data-wr]'), "⋯ on the pen bar opens all the pen's options (pen type, thickness slider)");
+  await closePops();
+  await tool("pen"); // the tool in hand, tapped again: its colors and thickness drop down below the top toolbar
+  const dd = await p.evaluate(() => { const q = document.querySelector(".ntpop"), r = q.getBoundingClientRect(), t = document.querySelector(".ntrow").getBoundingClientRect(); return { shown: !q.hidden, below: r.top >= t.bottom - 1, colors: q.querySelectorAll("[data-c]").length, sizes: q.querySelectorAll("[data-pw]").length }; });
+  ok(dd.shown && dd.below && dd.colors >= 12 && dd.sizes === 3, `tapping the pen in hand drops its colors and thickness down below the top toolbar (${JSON.stringify(dd)})`);
+  await p.click('.ntpop [data-c="#8338ec"]');
+  await p.click('.ntpop [data-pw="4.4"]');
+  await closePops();
   await stroke(Array.from({ length: 12 }, (_, i) => wob(X + i * 14, Y2 + 40, i)));
   await p.waitForTimeout(250);
   n = await ink(); let lastS = n.ink[n.ink.length - 1];
-  ok(lastS.color === "#8338ec" && lastS.w === 4.4, `a color and thickness picked on the top toolbar are what the pen writes with (${lastS.color} ${lastS.w})`);
-  await p.click('.notetools [data-a="more"]');
-  ok(await p.isVisible(".ntpop") && await p.$eval(".ntpop", e => getComputedStyle(e).flexDirection === "column"), "the top toolbar's more button opens the tool's full options");
-  await p.click('.notetools [data-a="more"]');
-  await p.click('.inkbar [data-t="tape"]');
+  ok(lastS.color === "#8338ec" && lastS.w === 4.4, `a color and thickness picked from the top toolbar are what the pen writes with (${lastS.color} ${lastS.w})`);
+  await tool("tape");
   await stroke([[X, Y2 + 90], [X + 80, Y2 + 92], [X + 160, Y2 + 90]]);
   await p.waitForTimeout(250);
   n = await ink(); lastS = n.ink[n.ink.length - 1];
   ok(lastS.tool === "tape" && lastS.pts.length === 6, "the tape tool lays a straight strip of tape");
-  await p.click('.inkbar [data-t="laser"]');
+  await tool("laser");
   c0 = (await ink()).ink.length;
   await stroke(Array.from({ length: 10 }, (_, i) => [X + i * 15, Y2 + 130]));
   await p.waitForTimeout(250);
   ok((await ink()).ink.length === c0, "the laser pointer never saves its trail");
-  await p.click('.inkbar [data-t="erase"]');
-  await p.click('.inkpop[data-for="erase"] [data-ew="1"]');
+  await tool("erase");
+  await p.click('.inkbar .iopts [data-ew="1"]');
   c0 = (await ink()).ink.length;
   await stroke([[X + 70, Y2 + 25], [X + 70, Y2 + 55]]);
   await p.waitForTimeout(300);
   n = await ink();
   ok(n.ink.length === c0 - 1 && !n.ink.some(s => s.color === "#8338ec"), `the Whole stroke eraser removes the stroke it touches in one piece (${c0} -> ${n.ink.length})`);
-  await p.click('.inkpop[data-for="erase"] [data-ew="0"]');
-  await p.click('.inkbar [data-t="pen"]');
+  await p.click('.inkbar .iopts [data-ew="0"]');
+  await tool("pen");
+  await closePops();
   await p.evaluate(([x, y]) => new Promise(res => {
     const t = document.elementFromPoint(x, y), ev = (k, x, y) => new PointerEvent(k, { bubbles: true, cancelable: true, composed: true, pointerId: 8, pointerType: "pen", isPrimary: true, clientX: x, clientY: y, pressure: 0.6, button: 0, buttons: 1 });
     t.dispatchEvent(ev("pointerdown", x, y));
@@ -162,9 +172,98 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const ys = lastS.pts.filter((_, i) => i % 3 === 1);
   ok(Math.max(...ys) - Math.min(...ys) < 0.002, "drawing a wobbly line and holding still snaps it straight");
 
+  /* ----- the page's edges: drawn on both sides, and nothing goes past them ----- */
+  const edge = await p.evaluate(() => { const w = document.querySelector("#ewrap"), a = getComputedStyle(w, "::before"), b = getComputedStyle(w, "::after"); return { l: parseFloat(a.width), r: parseFloat(b.width), W: w.getBoundingClientRect().width, pr: parseFloat(getComputedStyle(w).paddingRight) }; });
+  ok(edge.l >= 2 && edge.r >= 2, "the page has a clear edge on each side");
+  const hi = (edge.W - edge.pr) / edge.W;
+  const eb = await (await p.$("#ewrap")).boundingBox();
+  await stroke(Array.from({ length: 14 }, (_, i) => [eb.x + eb.width - 200 + i * 30, Y2 + 200]));
+  await p.waitForTimeout(250);
+  n = await ink(); lastS = n.ink[n.ink.length - 1];
+  ok(Math.max(...lastS.pts.filter((_, i) => i % 3 === 0)) <= hi + 1e-3, `writing past the right edge stops at it (${Math.max(...lastS.pts.filter((_, i) => i % 3 === 0))} <= ${hi.toFixed(4)})`);
+
+  /* ----- Insert: a text box, a sticky note, a shape, a picture, a checklist ----- */
+  const insert = async k => { await p.click('.notetools [data-a="insert"]'); await p.click(`.ntpop [data-ins="${k}"]`); };
+  await insert("text");
+  await p.waitForSelector(".inktext");
+  await p.type(".inktext", "A long note that keeps going and going so that it has to wrap before the right edge of the page");
+  await p.click("#ptitle"); await p.waitForTimeout(300);
+  n = await ink(); lastS = n.ink.find(s => s.tool === "text" && /keeps going/.test(s.text));
+  ok(lastS && lastS.mw > 0 && lastS.pts[0] + lastS.mw <= hi + 1e-3, "Insert → Text box puts a text box on the page that wraps at the right edge");
+  await insert("sticky");
+  await p.waitForSelector(".inktext.sticky");
+  await p.type(".inktext", "Ask about this");
+  await p.click("#ptitle"); await p.waitForTimeout(300);
+  ok((await ink()).ink.some(s => s.tool === "text" && s.bg && s.text === "Ask about this"), "Insert → Sticky note puts a sticky note on the page");
+  c0 = (await ink()).ink.length;
+  await insert("rect");
+  await p.waitForSelector(".inksel");
+  n = await ink(); lastS = n.ink[n.ink.length - 1];
+  ok(n.ink.length === c0 + 1 && lastS.tool === "pen" && lastS.pts.length / 3 === 41, "Insert → Rectangle draws a clean rectangle and selects it");
+  await closePops();
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR42mP8z8DwnwEIGBkZGRgAAB8BA/8i1t0OAAAAAElFTkSuQmCC", "base64");
+  await p.click('.notetools [data-a="insert"]');
+  const [chooser] = await Promise.all([p.waitForEvent("filechooser"), p.click('.ntpop [data-ins="image"]')]);
+  await chooser.setFiles({ name: "diagram.png", mimeType: "image/png", buffer: PNG });
+  await p.waitForSelector(".inksel");
+  await p.waitForTimeout(300);
+  n = await ink(); lastS = n.ink[n.ink.length - 1];
+  ok(lastS.tool === "img" && /^data:image\/jpeg;base64,/.test(lastS.src) && lastS.ar > 0, "Insert → Picture puts the picture on the page, selected");
+  await drag(".inksel", 3000, 0);
+  await p.waitForTimeout(300);
+  n = await ink(); lastS = n.ink[n.ink.length - 1];
+  ok(lastS.pts[0] + lastS.w / 800 <= hi + 2e-3, `dragging it far to the right stops it at the page's edge (${(lastS.pts[0] + lastS.w / 800).toFixed(4)} <= ${hi.toFixed(4)})`);
+  await closePops();
+  await insert("check");
+  await p.waitForTimeout(200);
+  ok(!!(await p.$('#editor ul[data-type="taskList"]')), "Insert → Checklist adds a checklist to the text");
+
+  /* ----- Transcribe ----- */
+  await p.click('.notetools [data-a="transcribe"]');
+  ok(await p.getAttribute('.notetools [data-a="transcribe"]', "aria-pressed") === "false", "without a way to read handwriting (no iPad Scribble, no recognizer), Transcribe says so and stays off");
+  await p.evaluate(() => {
+    window.HandwritingStroke = class { constructor() { this.p = []; } addPoint(q) { this.p.push(q); } };
+    Object.defineProperty(navigator, "createHandwritingRecognizer", { configurable: true, value: async () => ({ startDrawing: () => { const s = []; return { addStroke: x => s.push(x), getPrediction: async () => (s.length ? [{ text: "hello" }] : []) }; }, finish() {} }) });
+  });
+  await p.click('.notetools [data-a="transcribe"]');
+  ok(await p.getAttribute('.notetools [data-a="transcribe"]', "aria-pressed") === "true", "with one, Transcribe turns on");
+  await tool("pen"); await closePops();
+  c0 = (await ink()).ink.length;
+  await stroke(Array.from({ length: 12 }, (_, i) => wob(X + i * 8, Y2 + 240, i)));
+  await p.waitForTimeout(1700);
+  n = await ink();
+  const ty = (Y2 + 240 - eb.y) / eb.width;
+  ok(!n.ink.some(s => s.tool === "pen" && Math.abs(s.pts[1] - ty) < 0.006) && n.ink.some(s => s.tool === "text" && s.text === "hello"), `what the pen writes turns into text a moment later (${c0} -> ${n.ink.length}: ${JSON.stringify(n.ink.slice(-2).map(s => [s.tool, s.text, s.pts.length]))})`);
+  await p.click('.notetools [data-a="transcribe"]');
+
+  /* ----- pages ----- */
+  await p.click("#layoutBtn");
+  await p.click('#layoutMenu [data-lm="manual"]');
+  await p.waitForTimeout(300);
+  ok(await p.isVisible("#addPage"), "Add pages myself shows an Add page button");
+  await p.click("#addPage");
+  await p.waitForSelector(".newpaper");
+  const offered = await p.$$eval("[data-newpaper]", bs => bs.map(b => b.dataset.newpaper + ":" + b.querySelector("small").textContent));
+  ok(offered.length === 4 && /^dotted:Same as the last page/.test(offered[0]), `Add page offers the last page's paper first, then the others (${offered.join(" | ")})`);
+  await p.click('[data-newpaper="graph"]');
+  await p.waitForTimeout(500);
+  n = await ink();
+  const pgs = await p.$$eval(".pg", e => e.map(x => x.dataset.paper));
+  ok(n.layout && n.layout.mode === "manual" && n.layout.papers.at(-1) === "graph" && pgs.at(-1) === "graph" && pgs.length >= 2, `a new page on graph paper is added (${pgs})`);
+  await p.click("#layoutBtn");
+  await p.click('#layoutMenu [data-ls="a4"]');
+  await p.click('#layoutMenu [data-lm="auto"]');
+  await p.waitForTimeout(300);
+  n = await ink();
+  ok(n.layout && n.layout.mode === "auto" && n.layout.size === "a4" && await p.isHidden("#addPage"), "Split into pages, on A4, splits the note into pages by itself");
+  await p.click('#layoutMenu [data-lm=""]');
+  await p.waitForTimeout(300);
+  ok(!(await ink()).layout && !(await p.$(".pg")), "One long page goes back to one page");
+  await closePops();
+  await p.click('.inkbar [data-a="done"]').catch(() => {});
+
   /* ----- a note with only handwriting is kept when you leave it ----- */
   const id = await p.evaluate(() => location.hash);
-  await p.click('.inkbar [data-a="done"]');
   await p.click("#backBtn"); await p.waitForSelector("#dial"); await p.waitForTimeout(600);
   ok(await p.evaluate(h => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("notes").objectStore("notes").get(h.replace("#note-", "")); q.onsuccess = () => { res(!!q.result && !q.result.deleted); r.result.close(); }; }; }), id), "an untitled note holding only handwriting isn't thrown away");
 

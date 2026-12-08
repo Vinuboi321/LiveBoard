@@ -35,6 +35,11 @@ interface Opts {
   lockText: (on: boolean) => void;
   /** Start typing at the end of the note (the pen bar's Type button). */
   typeAtEnd: () => void;
+  /** Insert → something that goes into the typed text: check (a checklist), quote, code, hr (a divider) or marker. */
+  insertBlock?: (kind: string) => void;
+  /** Insert → New page, when the note's pages are added by hand. */
+  addPage?: () => void;
+  canAddPage?: () => boolean;
 }
 const PENCIL = "lb-pencil"; // this device has an Apple Pencil (it's been used here once)
 const pencilSeen = () => { try { return localStorage.getItem(PENCIL) === "1"; } catch { return false; } };
@@ -64,6 +69,12 @@ export const PEN_WIDTHS = [1.4, 2.4, 4.4];
 export const HL_WIDTHS = [10, 16, 24];
 export const TEXT_SIZES = [15, 19, 28];
 const TAPE_W = 26;
+/** The pen bar's quick colors (the full palette is under ⋯ and on the top toolbar). */
+const QUICK_COLORS = ["#1f2430", "#2f6bff", "#e5484d", "#10a37f", "#8338ec", "#ff7a1a"];
+export const STICKY_COLORS = ["#ffe08a", "#ffc2d4", "#b8e1ff", "#c7f2d6"];
+const MAX_IMAGES = 12;
+/** The page's side edges are drawn this thick (px); nothing on the page goes past them. */
+const EDGE = 2;
 const TEXT_FONT = `"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif`;
 const MAX_POINTS = 40000; // keeps a note's handwriting well inside what one synced record can hold
 const REF = 800; // stroke widths are set for an 800px-wide writing area and scale with it
@@ -73,8 +84,8 @@ const ERASER = "lb-eraser";
 const eraserSaved = () => { try { const v = +(localStorage.getItem(ERASER) || 0); return ERASER_SIZES.includes(v) ? v : ERASER_SIZES[1]; } catch { return ERASER_SIZES[1]; } };
 /** The rest of the tool settings, remembered on this device. */
 const PREFS = "lb-ink-prefs";
-interface Prefs { color: string; width: number; penStyle: "fountain" | "ball"; hlColor: string; hlGrad: string | null; hlW: number; textSize: number; eraseWhole: boolean; eraseOnly: string[]; autoDeselect: boolean; tapeColor: string; laserColor: string; shapeFill: boolean; customs: string[] }
-const DEFAULTS: Prefs = { color: INK_COLORS[0], width: 2.4, penStyle: "fountain", hlColor: HL_COLOR, hlGrad: null, hlW: 16, textSize: TEXT_SIZES[1], eraseWhole: false, eraseOnly: ["pen", "hl", "tape", "text"], autoDeselect: false, tapeColor: TAPE_COLORS[0], laserColor: LASER_COLORS[0], shapeFill: false, customs: [] };
+interface Prefs { color: string; width: number; penStyle: "fountain" | "ball"; hlColor: string; hlGrad: string | null; hlW: number; textSize: number; eraseWhole: boolean; eraseOnly: string[]; autoDeselect: boolean; tapeColor: string; laserColor: string; shapeFill: boolean; customs: string[]; transcribe: boolean }
+const DEFAULTS: Prefs = { color: INK_COLORS[0], width: 2.4, penStyle: "fountain", hlColor: HL_COLOR, hlGrad: null, hlW: 16, textSize: TEXT_SIZES[1], eraseWhole: false, eraseOnly: ["pen", "hl", "tape", "text"], autoDeselect: false, tapeColor: TAPE_COLORS[0], laserColor: LASER_COLORS[0], shapeFill: false, customs: [], transcribe: false };
 const HEX = /^#[0-9a-f]{6}$/i;
 function loadPrefs(): Prefs {
   try {
@@ -88,6 +99,7 @@ function loadPrefs(): Prefs {
     if (!Array.isArray(p.customs)) p.customs = [];
     p.customs = p.customs.filter(c => HEX.test(c)).slice(0, 6);
     if (!Array.isArray(p.eraseOnly)) p.eraseOnly = DEFAULTS.eraseOnly;
+    p.transcribe = p.transcribe === true;
     return p;
   } catch { return { ...DEFAULTS }; }
 }
@@ -104,10 +116,36 @@ const ICONS: Record<string, string> = {
   tape: `<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="6.5" width="16" height="7" rx="1.5" fill="var(--tpc, #ffb3c7)" stroke="currentColor" stroke-width="1.3"/><path d="M6 6.5l-2 7M10 6.5l-2 7M14 6.5l-2 7M18 7.5l-1.6 6" stroke="currentColor" stroke-width=".9" opacity=".5"/></svg>`,
   laser: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17L12 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="14" cy="6" r="3" fill="var(--lzc, #ff3b30)"/><circle cx="14" cy="6" r="5.2" fill="none" stroke="var(--lzc, #ff3b30)" stroke-opacity=".35" stroke-width="1.6"/></svg>`
 };
+const svg = (d: string) => `<svg viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
+const ln = (d: string) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+const CHEV_UP = `<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const CHEV_DOWN = `<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const DOTS = svg(`<circle cx="5" cy="10" r="1.6" fill="currentColor"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/><circle cx="15" cy="10" r="1.6" fill="currentColor"/>`);
+const ICON_PLUS = svg(ln("M10 4v12M4 10h12"));
+const ICON_TRANSCRIBE = svg(ln("M3 13c1.5-3 2.5-3 3 0s1.5 3 3 0") + ln("M12 6h5M14.5 6v9"));
+const INSERT_ICONS: Record<string, string> = {
+  text: svg(ln("M4 5V3.5h12V5M10 3.5v13M7.5 16.5h5")),
+  sticky: svg(`<path d="M4 3.5h12v8l-4.5 5H4z" fill="#ffe08a" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M16 11.5h-4.5v5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>`),
+  image: svg(`<rect x="3" y="4" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7.5" cy="8.5" r="1.5" fill="currentColor"/><path d="M3.5 14.5l4-4 3 3 2-2 4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>`),
+  rect: svg(`<rect x="3" y="5" width="14" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/>`),
+  ellipse: svg(`<ellipse cx="10" cy="10" rx="7" ry="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/>`),
+  tri: svg(ln("M10 3.5l7 12.5H3z")),
+  line: svg(ln("M3.5 16.5l13-13")),
+  arrow: svg(ln("M3.5 16.5l13-13M9 3.5h7.5V11")),
+  check: svg(`<rect x="3" y="4" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4.2 6.6l1 1 1.8-2" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="3" y="11.5" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/>` + ln("M10.5 6.5H17M10.5 14H17")),
+  quote: svg(ln("M4 5v10M8 7h8M8 10h8M8 13h5")),
+  code: svg(ln("M7 6l-4 4 4 4M13 6l4 4-4 4")),
+  hr: svg(ln("M3 10h14") + ln("M6 5.5h8M6 14.5h8").replace('stroke-width="1.6"', 'stroke-width="1.2" opacity=".45"')),
+  marker: svg(`<circle cx="10" cy="8.5" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 13v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`),
+  page: svg(`<path d="M5 2.5h7l3 3v12H5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>` + ln("M10 8.5v6M7 11.5h6"))
+};
+/** The tools on the top toolbar, and the ones the pen bar's tool button lists. */
+const TOP_TOOLS = ["typing", "pen", "hl", "erase", "shape", "text", "select", "lasso", "tape", "laser"];
+const BAR_TOOLS = TOP_TOOLS.slice(1);
 const TOOL_NAMES: Record<string, [string, string]> = {
   typing: ["Type", "Type: the mouse and trackpad select and type (an Apple Pencil still writes)"],
-  pen: ["Pen", "Pen: tap again for its options"],
-  hl: ["Highlighter", "Highlighter: tap again for its options"],
+  pen: ["Pen", "Pen: tap again for its colors and thickness"],
+  hl: ["Highlighter", "Highlighter: tap again for its colors and thickness"],
   erase: ["Eraser", "Eraser: rub out just the ink you go over, or whole strokes"],
   shape: ["Shapes", "Shapes: draw a rough line, box, circle or triangle and it snaps clean"],
   text: ["Text box", "Text box: tap anywhere on the page to type there"],
@@ -128,9 +166,11 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   const pr0 = loadPrefs();
   let tool: Tool = "pen", prevTool: Tool = "pen", mouseInk = false, dead = false, locked = false;
   let color = pr0.color, width = pr0.width, penStyle = pr0.penStyle, hlColor = pr0.hlColor, hlGrad = pr0.hlGrad, hlW = pr0.hlW, textSize = pr0.textSize;
-  let eraseWhole = pr0.eraseWhole, autoDeselect = pr0.autoDeselect, tapeColor = pr0.tapeColor, laserColor = pr0.laserColor, shapeFill = pr0.shapeFill;
+  let eraseWhole = pr0.eraseWhole, autoDeselect = pr0.autoDeselect, tapeColor = pr0.tapeColor, laserColor = pr0.laserColor, shapeFill = pr0.shapeFill, transcribe = pr0.transcribe;
+  /** On an iPad, Transcribe leaves the text open to the Pencil so Scribble types what it writes. */
+  const scribble = () => transcribe && isIPad();
   const eraseOnly = new Set(pr0.eraseOnly), customs = pr0.customs.slice();
-  const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify({ color, width, penStyle, hlColor, hlGrad, hlW, textSize, eraseWhole, eraseOnly: [...eraseOnly], autoDeselect, tapeColor, laserColor, shapeFill, customs } satisfies Prefs)); } catch { /* fine */ } };
+  const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify({ color, width, penStyle, hlColor, hlGrad, hlW, textSize, eraseWhole, eraseOnly: [...eraseOnly], autoDeselect, tapeColor, laserColor, shapeFill, customs, transcribe } satisfies Prefs)); } catch { /* fine */ } };
   /** The text box being typed in (its stroke isn't painted while the box is over it). */
   let editingText: string | null = null;
   /** Tapes uncovered right now (on this screen only: a tape is covered again when the note is opened). */
@@ -173,6 +213,25 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   };
   // points on a surface <-> pixels inside it
   const unit = (s: Surface) => { const r = s.el.getBoundingClientRect(); return { r, sx: r.width, sy: s.page === undefined ? r.width : r.height }; };
+  /** The page's two side edges, as fractions of the surface's width: ink, text boxes, pictures and shapes stay
+      between them (the marker rail sits outside the right one). A PDF page's edges are its own. */
+  const xb = (s: Surface): [number, number] => {
+    if (s.page !== undefined) return [0, 1];
+    const W = s.el.getBoundingClientRect().width || 1, pr = parseFloat(getComputedStyle(s.el).paddingRight) || 0;
+    return [EDGE / W, Math.max(EDGE * 3, W - pr) / W];
+  };
+  /** The bottom of the last page when pages are added by hand (fractions of the width), else no limit. */
+  const yMax = (s: Surface) => {
+    if (s.page !== undefined) return 1;
+    const h = +(s.el.dataset.pagesh || 0);
+    return h > 0 ? h / (s.el.getBoundingClientRect().width || 1) : Infinity;
+  };
+  /** Paint only inside the page's edges. */
+  const clipTo = (ctx: CanvasRenderingContext2D, s: Surface, sx: number, h: number) => {
+    if (s.page !== undefined) return;
+    const [lo, hi] = xb(s);
+    ctx.beginPath(); ctx.rect(lo * sx, 0, (hi - lo) * sx, h); ctx.clip();
+  };
 
   /* ----- drawing ----- */
   function fit(s: Surface) {
@@ -193,6 +252,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     const dark = isDark() && st.page === undefined;
     st = dark && st.color === INK_COLORS[0] ? { ...st, color: "#e9e9f2" } : st;
     if (st.tool === "text") { if (st.id !== editingText) paintText(ctx, st, sx, sy); return; }
+    if (st.tool === "img") { paintImg(ctx, st, sx, sy); return; }
     if (st.tool === "tape") { paintTape(ctx, st, sx, sy); return; }
     ctx.save();
     ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -233,11 +293,32 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     ctx.restore();
   }
   function paintText(ctx: CanvasRenderingContext2D, st: Stroke, sx: number, sy: number) {
-    const dark = isDark() && st.page === undefined, fs = st.w * sx / REF;
+    const dark = isDark() && st.page === undefined && !st.bg, fs = st.w * sx / REF, pad = st.bg ? fs * STICKY_PAD : 0;
     ctx.save();
+    if (st.bg) { // a sticky note: a little card with a soft shadow
+      const b = box(st, sx, sy);
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,.22)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+      ctx.fillStyle = st.bg; ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(b[0] * sx, b[1] * sy, (b[2] - b[0]) * sx, (b[3] - b[1]) * sy, 6); else ctx.rect(b[0] * sx, b[1] * sy, (b[2] - b[0]) * sx, (b[3] - b[1]) * sy);
+      ctx.fill(); ctx.restore();
+    }
     ctx.font = `500 ${fs}px ${TEXT_FONT}`; ctx.textBaseline = "top";
     ctx.fillStyle = dark && st.color === INK_COLORS[0] ? "#e9e9f2" : st.color;
-    (st.text || "").split("\n").forEach((ln, i) => ctx.fillText(ln, st.pts[0] * sx, st.pts[1] * sy + i * fs * 1.3));
+    textLines(st, fs, sx).forEach((ln, i) => ctx.fillText(ln, st.pts[0] * sx + pad, st.pts[1] * sy + pad + i * fs * 1.3));
+    ctx.restore();
+  }
+  /** A picture on the page (decoded once, then drawn from memory). */
+  const pictures = new Map<string, HTMLImageElement>();
+  function paintImg(ctx: CanvasRenderingContext2D, st: Stroke, sx: number, sy: number) {
+    if (!st.src) return;
+    let im = pictures.get(st.src);
+    if (!im) { im = new Image(); im.onload = () => { if (!dead) redraw(); }; im.src = st.src; pictures.set(st.src, im); }
+    if (!im.complete || !im.naturalWidth) return;
+    const W = st.w * sx / REF;
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,.18)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+    ctx.drawImage(im, st.pts[0] * sx, st.pts[1] * sy, W, W * (st.ar || 1));
     ctx.restore();
   }
   /** Tape: an opaque, striped strip over whatever is under it; once tapped open, just a dashed outline. */
@@ -292,8 +373,10 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       const { ctx, w, h } = fit(s);
       ctx.clearRect(0, 0, w, h);
       const { sx, sy } = unit(s);
+      ctx.save(); clipTo(ctx, s, sx, h);
       for (const st of all) if (st.page === s.page) paintStroke(ctx, st, sx, sy);
       if (lasers.length || laserLive) paintLasers(ctx, s.page, sx, sy);
+      ctx.restore();
     }
   }
   /** Writing below the end of the text: the writing area grows to hold the ink. */
@@ -301,7 +384,9 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     let maxY = 0;
     const w = wrap.clientWidth || REF;
     for (const st of all) if (st.page === undefined) maxY = Math.max(maxY, box(st, w, w)[3]);
-    wrap.style.minHeight = maxY ? `${Math.ceil(maxY * wrap.clientWidth + 160)}px` : "";
+    const cap = +(wrap.dataset.pagesh || 0); // pages added by hand: the writing ends at the last page
+    const px = maxY ? Math.ceil(maxY * wrap.clientWidth + 160) : 0;
+    wrap.style.minHeight = px ? `${cap ? Math.min(cap, px) : px}px` : "";
   }
   /** The tape under a point (in surface units), topmost first. */
   function tapeAt(s: Surface, x: number, y: number) {
@@ -322,10 +407,13 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     const { r, sx, sy } = unit(s);
     // a ball pen draws an even line; the fountain pen follows the pencil's pressure
     const pr = e.pointerType === "pen" && e.pressure > 0 && !(tool === "pen" && penStyle === "ball") ? e.pressure : 0.5;
-    return [round((e.clientX - r.left) / sx), round((e.clientY - r.top) / sy), Math.round(pr * 100) / 100];
+    const [lo, hi] = xb(s), ymax = yMax(s); // nothing goes past the page's edges
+    return [round(Math.max(lo, Math.min(hi, (e.clientX - r.left) / sx))), round(Math.max(0, Math.min(ymax, (e.clientY - r.top) / sy))), Math.round(pr * 100) / 100];
   };
   const onDown = (e: PointerEvent) => {
-    if (e.pointerType === "pen") { try { localStorage.setItem(PENCIL, "1"); } catch { /* fine */ } if (!interactive(e.target as Element)) lock(true); }
+    // Transcribe on an iPad: a Pencil on the text is Scribble's (iPad types what it writes), not ink
+    if (e.pointerType === "pen" && scribble() && (e.target as Element).closest?.(".ProseMirror")) { lock(false); return; }
+    if (e.pointerType === "pen") { try { localStorage.setItem(PENCIL, "1"); } catch { /* fine */ } if (!interactive(e.target as Element) && !scribble()) lock(true); }
     const s0 = !interactive(e.target as Element) && !dropping() ? surfaceAt(e.target as Element) : null;
     // a finger (or a mouse that isn't writing) on a tape uncovers it, or covers it again
     if (s0 && !wantsInk(e) && !document.querySelector(".paper.testing")) {
@@ -353,7 +441,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     holdAt = [e.clientX, e.clientY];
   };
   const onHover = (e: PointerEvent) => {
-    if (e.pointerType === "pen" && !live && !locked && pencilDevice()) lock(true); // a hovering pencil (newer iPads) locks before it touches
+    if (e.pointerType === "pen" && !live && !locked && pencilDevice() && !scribble()) lock(true); // a hovering pencil (newer iPads) locks before it touches
     bubbleAt(e);
   };
   /* the eraser's bubble follows the pencil or mouse, so you can see exactly what it will take */
@@ -393,9 +481,11 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     if (tool === "laser") return; // the laser's own animation draws it
     // draw just this stroke over what's there (a full redraw happens when it ends)
     redraw(live.s);
-    const { ctx } = fit(live.s), { sx, sy } = unit(live.s);
+    const { ctx, h: ch } = fit(live.s), { sx, sy } = unit(live.s);
+    ctx.save(); clipTo(ctx, live.s, sx, ch);
     if (live.lasso) { ctx.save(); ctx.setLineDash([5, 5]); ctx.strokeStyle = "#6c5ce7"; ctx.lineWidth = 1.5; ctx.beginPath(); const p = live.st.pts; ctx.moveTo(p[0] * sx, p[1] * sy); for (let i = 3; i < p.length; i += 3) ctx.lineTo(p[i] * sx, p[i + 1] * sy); ctx.stroke(); ctx.restore(); }
     else paintStroke(ctx, live.st, sx, sy);
+    ctx.restore();
   };
   const onUp = (e: PointerEvent) => {
     if (!live || e.pointerId !== live.pid) return;
@@ -419,6 +509,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     const all = strokes(), count = all.reduce((t, s) => t + s.pts.length / 3, 0);
     if (count + done.st.pts.length / 3 > MAX_POINTS) { toast("This note is full of handwriting. Start a new page for more."); redraw(); return; }
     void save([...all, done.st]);
+    if (transcribe && !isIPad() && tool === "pen" && done.st.tool === "pen" && !done.snapped && canRead()) queueTranscribe(done.s, done.st.id);
   };
   async function save(next: Stroke[], step = true) {
     if (step) { undo.push(strokes()); if (undo.length > 40) undo.shift(); redo.length = 0; }
@@ -461,20 +552,24 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
 
   /* ----- text boxes: tap with the Text tool to type anywhere on the page; tap a box to edit it ----- */
   let textEl: HTMLTextAreaElement | null = null;
-  function startText(s: Surface, x: number, y: number) {
-    const { sx, sy } = unit(s);
-    const hit = [...strokes()].reverse().find(st => st.tool === "text" && st.page === s.page && within(box(st, sx, sy), x, y, 6 / sx));
-    const st: Stroke = hit ? { ...hit } : { id: uid(), tool: "text", color, w: textSize, text: "", ...(s.page !== undefined ? { page: s.page } : {}), pts: [x, y - (textSize * sx / REF) * 0.6 / sy, 0.5] };
+  function startText(s: Surface, x: number, y: number, o: { fresh?: boolean; bg?: string } = {}) {
+    const { sx, sy } = unit(s), [lo, hi] = xb(s);
+    const hit = o.fresh ? undefined : [...strokes()].reverse().find(st => st.tool === "text" && st.page === s.page && within(box(st, sx, sy), x, y, 6 / sx));
+    const fs0 = textSize * sx / REF, minW = (o.bg ? fs0 * STICKY_W : fs0 * 4) / sx;
+    const x0 = Math.max(lo, Math.min(hi - minW, x)); // a new box starts far enough in from the right edge to be typed in
+    const st: Stroke = hit ? { ...hit } : { id: uid(), tool: "text", color: o.bg ? INK_COLORS[0] : color, w: textSize, text: "", ...(o.bg ? { bg: o.bg } : {}), ...(s.page !== undefined ? { page: s.page } : {}), pts: [x0, o.fresh ? y : y - fs0 * 0.6 / sy, 0.5] };
+    st.mw = round(o.bg ? Math.min(hi - st.pts[0], (st.w * sx / REF) * STICKY_W / sx) : Math.max(0.03, hi - st.pts[0]));
     commitText();
     editingText = st.id;
     redraw(s);
     const ta = document.createElement("textarea");
-    ta.className = "inktext"; ta.value = st.text || ""; ta.rows = 1; ta.spellcheck = true;
-    ta.setAttribute("aria-label", "Text box");
-    const fs = st.w * sx / REF;
-    const dark = isDark() && st.page === undefined;
-    Object.assign(ta.style, { left: st.pts[0] * sx + "px", top: st.pts[1] * sy + "px", font: `500 ${fs}px ${TEXT_FONT}`, lineHeight: "1.3", color: dark && st.color === INK_COLORS[0] ? "#e9e9f2" : st.color });
-    const fit = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; ta.style.width = "auto"; ta.style.width = Math.min(Math.max(ta.scrollWidth + 4, fs * 4), s.el.clientWidth - st.pts[0] * sx) + "px"; };
+    ta.className = "inktext" + (st.bg ? " sticky" : ""); ta.value = st.text || ""; ta.rows = 1; ta.spellcheck = true;
+    ta.setAttribute("aria-label", st.bg ? "Sticky note" : "Text box");
+    const fs = st.w * sx / REF, pad = st.bg ? fs * STICKY_PAD : 0;
+    const dark = isDark() && st.page === undefined && !st.bg;
+    Object.assign(ta.style, { left: st.pts[0] * sx + "px", top: st.pts[1] * sy + "px", font: `500 ${fs}px ${TEXT_FONT}`, lineHeight: "1.3", padding: pad + "px", color: dark && st.color === INK_COLORS[0] ? "#e9e9f2" : st.color, ...(st.bg ? { background: st.bg } : {}) });
+    const maxW = st.mw! * sx;
+    const fit = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; if (st.bg) { ta.style.width = maxW + "px"; return; } ta.style.width = "auto"; ta.style.width = Math.min(Math.max(ta.scrollWidth + 4, fs * 4), maxW) + "px"; ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; };
     ta.oninput = fit;
     ta.onkeydown = e => { e.stopPropagation(); if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) { e.preventDefault(); ta.blur(); } };
     ta.onblur = () => commitText();
@@ -548,7 +643,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     removeEventListener("keydown", onSelKey, true);
     removeEventListener("pointerdown", onSelOutside, true);
   }
-  const onSelOutside = (e: PointerEvent) => { if (sel && !sel.el.contains(e.target as Node) && !bar.contains(e.target as Node)) clearSelection(); };
+  const onSelOutside = (e: PointerEvent) => { if (sel && !sel.el.contains(e.target as Node) && !bar.contains(e.target as Node) && !stack.contains(e.target as Node)) clearSelection(); };
   const onSelKey = (e: KeyboardEvent) => {
     if (!sel || (e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable=true]")) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); clearSelection(); }
@@ -558,7 +653,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   function onSelAction(e: Event) {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
     if (!b || !sel) return;
-    if (b.dataset.rc) { const c = b.dataset.rc, ids = sel.ids; void save(strokes().map(st => (ids.has(st.id) && st.tool !== "hl" ? { ...st, color: c } : st))).then(placeSelection); }
+    if (b.dataset.rc) { const c = b.dataset.rc, ids = sel.ids; void save(strokes().map(st => (ids.has(st.id) && st.tool !== "hl" && st.tool !== "img" ? { ...st, color: c } : st))).then(placeSelection); }
     else selAction(b.dataset.sa!);
   }
   function selAction(a: string) {
@@ -567,7 +662,8 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     if (a === "done") clearSelection();
     else if (a === "del") { clearSelection(); void save(strokes().filter(st => !ids.has(st.id))); }
     else if (a === "dup") {
-      const all = strokes(), copies = all.filter(st => ids.has(st.id)).map(st => ({ ...st, id: uid(), pts: st.pts.map((v, i) => (i % 3 === 2 ? v : v + 0.02)) }));
+      const b = selBox(), [, hi] = xb(s), ox = b && b[2] + 0.02 > hi ? -0.02 : 0.02; // the copy goes right, or left if that would cross the edge
+      const all = strokes(), copies = all.filter(st => ids.has(st.id)).map(st => ({ ...st, id: uid(), pts: st.pts.map((v, i) => (i % 3 === 2 ? v : i % 3 === 0 ? v + ox : v + 0.02)) }));
       if (all.reduce((t, x) => t + x.pts.length / 3, 0) + copies.reduce((t, x) => t + x.pts.length / 3, 0) > MAX_POINTS) { toast("This note is full of handwriting. Start a new page for more."); return; }
       void save([...all, ...copies]).then(() => showSelection(s, copies.map(c => c.id)));
     } else if (a === "mark") {
@@ -583,11 +679,14 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     const s = sel.s, ids = sel.ids, { sx, sy } = unit(s), b0 = selBox()!, base = strokes(), x0 = e.clientX, y0 = e.clientY;
     const resize = !!(e.target as HTMLElement).closest(".inkselh");
     try { (e.target as Element).setPointerCapture(e.pointerId); } catch { /* fine */ }
+    const [lo, hi] = xb(s), ymax = yMax(s);
     const move = (ev: PointerEvent) => {
-      const dx = (ev.clientX - x0) / sx, dy = (ev.clientY - y0) / sy;
+      // it stays between the page's edges (and above the last page's bottom, when pages are added by hand)
+      const dx = Math.max(lo - b0[0], Math.min(hi - b0[2], (ev.clientX - x0) / sx)), dy = Math.max(-b0[1], Math.min(ymax - b0[3], (ev.clientY - y0) / sy));
       if (resize) {
-        const f = Math.max(0.15, Math.min(8, ((b0[2] - b0[0]) * sx + ev.clientX - x0) / Math.max(4, (b0[2] - b0[0]) * sx)));
-        sweeping = base.map(st => ids.has(st.id) ? { ...st, w: Math.max(0.6, Math.min(59, st.w * f)), pts: st.pts.map((v, i) => (i % 3 === 0 ? b0[0] + (v - b0[0]) * f : i % 3 === 1 ? b0[1] + (v - b0[1]) * f : v)) } : st);
+        const fmax = Math.min((hi - b0[0]) / Math.max(1e-4, b0[2] - b0[0]), (ymax - b0[1]) / Math.max(1e-4, b0[3] - b0[1]));
+        const f = Math.max(0.15, Math.min(8, fmax, ((b0[2] - b0[0]) * sx + ev.clientX - x0) / Math.max(4, (b0[2] - b0[0]) * sx)));
+        sweeping = base.map(st => ids.has(st.id) ? { ...st, w: st.tool === "img" ? Math.max(20, Math.min(1990, st.w * f)) : Math.max(0.6, Math.min(59, st.w * f)), ...(st.mw ? { mw: round(st.mw * f) } : {}), pts: st.pts.map((v, i) => (i % 3 === 0 ? b0[0] + (v - b0[0]) * f : i % 3 === 1 ? b0[1] + (v - b0[1]) * f : v)) } : st);
       } else sweeping = base.map(st => ids.has(st.id) ? { ...st, pts: st.pts.map((v, i) => (i % 3 === 0 ? round(v + dx) : i % 3 === 1 ? round(Math.max(0, v + dy)) : v)) } : st);
       redraw(s); placeSelection();
     };
@@ -601,11 +700,12 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
 
   // Scribble and scrolling start from touchstart: stop them for the pencil only
   const onTouch = (e: TouchEvent) => {
+    if (scribble() && (e.target as Element).closest?.(".ProseMirror")) return; // Transcribe on an iPad: Scribble has the text
     if (!dropping() && [...e.touches].some(t => (t as Touch & { touchType?: string }).touchType === "stylus") && !interactive(e.target as Element) && surfaceAt(e.target as Element)) e.preventDefault();
   };
   paper.addEventListener("pointerdown", onDown, true);
   paper.addEventListener("pointermove", onHover, true);
-  const onLeaveText = () => setTimeout(() => { if (!dead && pencilDevice() && !wrap.contains(document.activeElement)) lock(true); }, 0);
+  const onLeaveText = () => setTimeout(() => { if (!dead && pencilDevice() && !scribble() && !wrap.contains(document.activeElement)) lock(true); }, 0);
   wrap.addEventListener("focusout", onLeaveText);
   addEventListener("pointermove", onMove, { passive: false });
   addEventListener("pointerup", onUp);
@@ -635,78 +735,118 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     }
   }
   const toolBtn = (k: string, cls: string) => `<button type="button" class="${cls}" data-t="${k}" aria-label="${TOOL_NAMES[k][0]}" title="${TOOL_NAMES[k][1]}">${ICONS[k]}</button>`;
-  const withPop = (k: string) => `<span class="ibwrap">${toolBtn(k, "ib")}<div class="inkpop${k === "erase" ? " ibsizes" : ""}" data-for="${k}" role="group" aria-label="${TOOL_NAMES[k][0]} options" hidden>${optionsHTML(k)}</div></span>`;
+  const sep = `<span class="ibsep"></span>`;
+  /** The pen bar's row for the tool in hand: its colors and sizes (everything else is under ⋯). */
+  function quickHTML(t: Tool) {
+    const qc = QUICK_COLORS.map(c => sw("c", c, NAMES[c] || c)).join("") + customs.slice(0, 2).map(c => sw("c", c, "Custom " + c)).join("");
+    const pw = sizes("pw", PEN_WIDTHS, ["Fine", "Medium", "Bold"], "pen", i => 4 + i * 3);
+    switch (t) {
+      case "pen": return qc + sep + pw;
+      case "hl": return hlSwatches() + sep + sizes("hw", HL_WIDTHS, ["Thin", "Medium", "Wide"], "highlighter", i => 6 + i * 4);
+      case "erase": return `<span class="ibsizes">${sizes("z", ERASER_SIZES, ["Small", "Medium", "Large"], "eraser", i => 6 + i * 5)}</span>${sep}${seg("ew", [["0", "Precise"], ["1", "Whole stroke"]])}`;
+      case "shape": return qc + sep + pw + sep + toggle("sf", "1", "Fill");
+      case "text": return qc + sep + TEXT_SIZES.map((z, i) => `<button type="button" class="szb txt" data-fs="${z}" aria-label="${["Small", "Medium", "Large"][i]} text" title="${["Small", "Medium", "Large"][i]} text" style="font-size:${11 + i * 3}px">A</button>`).join("");
+      case "tape": return TAPE_COLORS.map(c => sw("tc", c, "Tape color")).join("") + sep + `<button type="button" class="ibword" data-a="tapes-hide" title="Cover every tape on this note">Cover all</button><button type="button" class="ibword" data-a="tapes-show" title="Uncover every tape on this note">Show all</button>`;
+      case "laser": return LASER_COLORS.map(c => sw("lc", c, "Laser color")).join("");
+      case "select": return `<span class="ibhint">Loop ink, text or pictures to move, resize or delete them</span>`;
+      case "lasso": return `<span class="ibhint">Loop handwriting to put a marker on it</span>`;
+      default: return "";
+    }
+  }
+  const toolsHTML = () => `<h5>Tools</h5><div class="popcol">${BAR_TOOLS.map(k => `<button type="button" class="popbtn poptool" data-t="${k}" aria-pressed="${tool === k}">${ICONS[k]}<span>${TOOL_NAMES[k][0]}</span></button>`).join("")}</div>`;
+  function insertHTML() {
+    const item = (k: string, label: string) => `<button type="button" class="popbtn poptool" data-ins="${k}">${INSERT_ICONS[k]}<span>${label}</span></button>`;
+    const shape = (k: string, label: string) => `<button type="button" class="szb insshape" data-ins="${k}" aria-label="${label}" title="${label}">${INSERT_ICONS[k]}</button>`;
+    return `<h5>On the page</h5><div class="popcol">${item("text", "Text box")}${item("sticky", "Sticky note")}${item("image", "Picture")}</div>
+      <h5>Shapes</h5><div class="poprow">${shape("rect", "Rectangle")}${shape("ellipse", "Circle")}${shape("tri", "Triangle")}${shape("line", "Line")}${shape("arrow", "Arrow")}</div>
+      <h5>In the text</h5><div class="popcol">${item("check", "Checklist")}${item("quote", "Quote")}${item("code", "Code block")}${item("hr", "Divider")}${item("marker", "Marker")}</div>
+      ${opts.canAddPage?.() ? `<h5>Pages</h5><div class="popcol">${item("page", "New page")}</div>` : ""}`;
+  }
 
-  /* the pen bar (bottom) */
+  /* the pen bar (bottom): the tool in hand (tap it for the others), that tool's colors and sizes, ⋯ for all its
+     options, then Type, undo, redo and Done */
   const bar = document.createElement("div");
   bar.className = "inkbar";
   bar.hidden = true;
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", "Ink");
-  bar.innerHTML = `${INK_COLORS.map((c, i) => `<button class="ib ink" data-c="${c}" aria-label="Pen, ${["black", "blue", "red", "green"][i]}" style="--ic:${c}"><i></i></button>`).join("")}
-    ${withPop("pen")}${withPop("hl")}${withPop("erase")}${withPop("shape")}${withPop("text")}
-    ${toolBtn("select", "ib")}${toolBtn("lasso", "ib")}${withPop("tape")}${withPop("laser")}
-    <span class="ibsep"></span>
+  bar.innerHTML = `<span class="ibwrap"><button type="button" class="ib ibtool" data-a="tools" aria-haspopup="true" aria-expanded="false" title="Pick a tool"><span class="ibtico"></span><span class="ibtname"></span>${CHEV_UP}</button><div class="inkpop" data-for="tools" role="group" aria-label="Tools" hidden></div></span>
+    ${sep}<div class="iopts" role="group" aria-label="Tool settings"></div>
+    <span class="ibwrap"><button type="button" class="ib ibmore" data-a="opts" aria-haspopup="true" aria-expanded="false" aria-label="All options for this tool" title="All options for this tool">${DOTS}</button><div class="inkpop" data-for="opts" role="group" hidden></div></span>
+    ${sep}
     <button class="ib mode" data-a="type" aria-label="Type instead" title="Type: unlock the text (the pencil writes ink again as soon as you use it)">Aa</button>
     <button class="ib" data-a="undo" aria-label="Undo ink" title="Undo">↶</button>
     <button class="ib" data-a="redo" aria-label="Redo ink" title="Redo">↷</button>
     <button class="ib done" data-a="done" aria-label="Hide the pen bar">Done</button>`;
   document.body.appendChild(bar);
-  /** The open pop-up on the pen bar (the tool's own; tapping the tool again closes it). */
-  let pop: string | null = null;
+  const iopts = bar.querySelector<HTMLElement>(".iopts")!;
+  /** The open pop-up on the pen bar: the tool list or all the tool's options. */
+  let pop: "tools" | "opts" | null = null;
 
-  /* the top toolbar, above the Format bar: tools, then the tool's colors and sizes, its options, undo and redo */
+  /* the top toolbar, above the Format bar: the tools, then colors and thickness, Insert and Transcribe (the first two
+     open a pop-up below), then undo and redo */
   const fmt = paper.querySelector<HTMLElement>("#toolbar");
   const stack = document.createElement("div");
   stack.className = "toolstack";
   const strip = document.createElement("div");
   strip.className = "notetools";
   strip.innerHTML = `<div class="ntrow" role="toolbar" aria-label="Notebook tools">
-      <div class="ntgroup nttools">${["typing", "pen", "hl", "erase", "shape", "text", "select", "tape", "laser"].map(k => toolBtn(k, "nt")).join("")}</div>
+      <div class="ntgroup nttools">${TOP_TOOLS.map(k => toolBtn(k, "nt")).join("")}</div>
       <span class="ntsep"></span>
-      <div class="ntgroup ntcolors"></div>
-      <div class="ntgroup ntsizes"></div>
-      <button type="button" class="nt ntmore" data-a="more" aria-haspopup="true" aria-expanded="false" title="More options for this tool"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.6" fill="currentColor"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/><circle cx="15" cy="10" r="1.6" fill="currentColor"/></svg></button>
+      <div class="ntgroup ntacts">
+        <button type="button" class="nt ntstyle" data-a="style" aria-haspopup="true" aria-expanded="false" aria-label="Colors and thickness" title="Colors and thickness"><i class="ntsw"></i><i class="ntsz"></i>${CHEV_DOWN}</button>
+        <button type="button" class="nt ntword" data-a="insert" aria-haspopup="true" aria-expanded="false" title="Insert a text box, sticky note, picture, shape and more">${ICON_PLUS}<span>Insert</span></button>
+        <button type="button" class="nt ntword nttrans" data-a="transcribe" aria-pressed="false" title="Transcribe: turn handwriting into typed text as you write">${ICON_TRANSCRIBE}<span>Transcribe</span></button>
+      </div>
       <span class="ntfill"></span>
-      <div class="ntgroup"><button type="button" class="nt" data-a="undo" aria-label="Undo ink" title="Undo">${`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5L4 9l4 4M4.5 9H12a4 4 0 010 8h-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`}</button><button type="button" class="nt" data-a="redo" aria-label="Redo ink" title="Redo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l4 4-4 4M15.5 9H8a4 4 0 000 8h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+      <div class="ntgroup"><button type="button" class="nt" data-a="undo" aria-label="Undo ink" title="Undo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5L4 9l4 4M4.5 9H12a4 4 0 010 8h-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="nt" data-a="redo" aria-label="Redo ink" title="Redo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l4 4-4 4M15.5 9H8a4 4 0 000 8h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     </div>
     <div class="ntpop" role="group" hidden></div>`;
   if (fmt) { fmt.before(stack); stack.append(strip, fmt); } else { paper.querySelector(".ptop")?.after(stack); stack.append(strip); }
   const ntpop = strip.querySelector<HTMLElement>(".ntpop")!;
-  let topPop = false, topKey = "", paletteKey = "";
+  let topPop: "style" | "insert" | null = null, topKey = "", quickKey = "";
 
-  function pick(t: Tool, from: "bar" | "top") {
-    if (t !== "erase") prevTool = t; else if (tool !== "erase") prevTool = tool;
-    if (from === "bar") pop = tool === t && HAS_OPTIONS.has(t) ? (pop === t ? null : t) : HAS_OPTIONS.has(t) ? t : null;
-    else { topPop = tool === t && HAS_OPTIONS.has(t) ? !topPop : false; if (pop && pop !== t) pop = null; }
-    tool = t;
-  }
+  function pick(t: Tool) { if (t !== "erase") prevTool = t; else if (tool !== "erase") prevTool = tool; tool = t; }
   function act(b: HTMLElement, from: "bar" | "top") {
     const d = b.dataset;
-    if (d.c) { color = d.c; if (tool !== "text" && tool !== "shape") { tool = "pen"; prevTool = "pen"; } if (from === "bar" && pop && pop !== "pen" && pop !== "text" && pop !== "shape") pop = null; if (from === "top") setMouseInk(true, false); }
-    else if (d.pw) { width = +d.pw; if (tool !== "shape") tool = "pen"; }
-    else if (d.hw) { hlW = +d.hw; tool = "hl"; }
-    else if (d.hc) { tool = "hl"; hlColor = d.hc; hlGrad = null; }
-    else if (d.hg) { tool = "hl"; hlGrad = d.hg; hlColor = GRADS[d.hg][0]; }
-    else if (d.fs) { tool = "text"; textSize = +d.fs; }
-    else if (d.z) { tool = "erase"; eraseR = +d.z; try { localStorage.setItem(ERASER, d.z); } catch { /* fine */ } }
+    const setting = !!(d.c || d.pw || d.hw || d.hc || d.hg || d.fs || d.z || d.tc || d.lc);
+    if (d.c) { color = d.c; if (tool !== "text" && tool !== "shape") pick("pen"); }
+    else if (d.pw) { width = +d.pw; if (tool !== "shape") pick("pen"); }
+    else if (d.hw) { hlW = +d.hw; pick("hl"); }
+    else if (d.hc) { pick("hl"); hlColor = d.hc; hlGrad = null; }
+    else if (d.hg) { pick("hl"); hlGrad = d.hg; hlColor = GRADS[d.hg][0]; }
+    else if (d.fs) { pick("text"); textSize = +d.fs; }
+    else if (d.z) { pick("erase"); eraseR = +d.z; try { localStorage.setItem(ERASER, d.z); } catch { /* fine */ } }
     else if (d.ps) penStyle = d.ps === "ball" ? "ball" : "fountain";
     else if (d.ew) eraseWhole = d.ew === "1";
     else if (d.ef) { if (eraseOnly.has(d.ef)) { if (eraseOnly.size > 1) eraseOnly.delete(d.ef); } else eraseOnly.add(d.ef); }
     else if (d.ad) autoDeselect = !autoDeselect;
     else if (d.sf) shapeFill = !shapeFill;
-    else if (d.tc) { tapeColor = d.tc; tool = "tape"; }
-    else if (d.lc) { laserColor = d.lc; tool = "laser"; }
-    else if (d.t === "typing") { topPop = false; pop = null; setMouseInk(false); lock(false); }
-    else if (d.t) { pick(d.t as Tool, from); if (from === "top") setMouseInk(true, false); }
+    else if (d.tc) { tapeColor = d.tc; pick("tape"); }
+    else if (d.lc) { laserColor = d.lc; pick("laser"); }
+    else if (d.t === "typing") { topPop = null; pop = null; setMouseInk(false); bar.hidden = true; lock(false); }
+    else if (d.t) {
+      const t = d.t as Tool;
+      if (from === "top") {
+        const writing = mouseInk || !bar.hidden;
+        topPop = tool === t && writing && HAS_OPTIONS.has(t) ? (topPop === "style" ? null : "style") : null; // tap the tool in hand again: its colors and thickness
+        pick(t); setMouseInk(true);
+      } else { pick(t); pop = null; }
+    }
     else if (d.a === "undo") doUndo();
     else if (d.a === "redo") doRedo();
-    else if (d.a === "more") topPop = !topPop;
+    else if (d.a === "tools") pop = pop === "tools" ? null : "tools";
+    else if (d.a === "opts") pop = pop === "opts" ? null : "opts";
+    else if (d.a === "style") topPop = topPop === "style" ? null : "style";
+    else if (d.a === "insert") topPop = topPop === "insert" ? null : "insert";
+    else if (d.a === "transcribe") toggleTranscribe();
+    else if (d.ins) { topPop = null; insert(d.ins); }
     else if (d.a === "tapes-hide") { revealed.clear(); redraw(); }
     else if (d.a === "tapes-show") { tapes().forEach(t => revealed.add(t.id)); redraw(); }
     else if (d.a === "done") { commitText(); clearSelection(); pop = null; setMouseInk(false); bar.hidden = true; }
     else if (d.a === "type") { lock(false); opts.typeAtEnd(); }
-    if (tool !== "select") clearSelection();
+    if (setting && from === "top" && !mouseInk) setMouseInk(true); // a color or size picked on the top toolbar: ready to write with it
+    if (tool !== "select" && !d.ins) clearSelection();
     savePrefs();
     syncBar();
   }
@@ -720,7 +860,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     root.addEventListener("input", e => {
       const el = e.target as HTMLInputElement;
       if (el.matches("[data-wr]")) { if (tool === "hl") hlW = +el.value; else width = +el.value; savePrefs(); syncBar(); }
-      else if (el.matches("[data-cc]")) { color = el.value; if (tool !== "text" && tool !== "shape") tool = "pen"; if (from === "top") setMouseInk(true, false); syncBar(); }
+      else if (el.matches("[data-cc]")) { color = el.value; if (tool !== "text" && tool !== "shape") pick("pen"); if (from === "top" && !mouseInk) setMouseInk(true); syncBar(); }
     });
     root.addEventListener("change", e => {
       const el = e.target as HTMLInputElement;
@@ -731,8 +871,12 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       }
     });
   }
-  const onOutside = (e: PointerEvent) => { if (topPop && !strip.contains(e.target as Node)) { topPop = false; syncBar(); } };
-  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && topPop) { topPop = false; syncBar(); } };
+  const onOutside = (e: PointerEvent) => {
+    const t = e.target as Node;
+    if (topPop && !strip.contains(t)) { topPop = null; syncBar(); }
+    if (pop && !bar.contains(t)) { pop = null; syncBar(); }
+  };
+  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && (topPop || pop)) { topPop = null; pop = null; syncBar(); } };
   addEventListener("pointerdown", onOutside, true);
   addEventListener("keydown", onKey);
 
@@ -753,6 +897,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     set("[data-sf]", () => shapeFill);
     set("[data-tc]", d => tapeColor === d.tc);
     set("[data-lc]", d => laserColor === d.lc);
+    set(".poptool[data-t]", d => tool === d.t);
     root.querySelectorAll<HTMLInputElement>("[data-wr]").forEach(r => { if (document.activeElement !== r) r.value = String(tool === "hl" ? hlW : width); });
     root.querySelectorAll<HTMLInputElement>("[data-cc]").forEach(r => { if (document.activeElement !== r && HEX.test(color)) r.value = color; });
     root.style.setProperty("--hlc", hlGrad ? GRADS[hlGrad][1] : hlColor);
@@ -760,47 +905,48 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     root.style.setProperty("--lzc", laserColor);
     root.style.setProperty("--pc", color);
   }
+  /** Keeps an open pop-up on screen: centred over its button, nudged in from the edges on a narrow screen. */
+  function onScreen(p: HTMLElement) {
+    p.style.setProperty("--px", "0px");
+    const r = p.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+    const dx = r.left < 8 ? 8 - r.left : r.right > vw - 8 ? vw - 8 - r.right : 0;
+    if (dx) p.style.setProperty("--px", `${Math.round(dx)}px`);
+  }
   syncBar = () => {
     /* the pen bar */
-    const pk = customs.join();
-    if (pk !== paletteKey) { paletteKey = pk; bar.querySelectorAll<HTMLElement>("[data-palette]").forEach(g => (g.innerHTML = palette())); }
+    const pk = customs.join(), qk = `${tool}|${pk}`;
+    if (pop === "opts" && !HAS_OPTIONS.has(tool)) pop = null;
+    if (qk !== quickKey) { quickKey = qk; iopts.innerHTML = quickHTML(tool); }
     bar.querySelectorAll<HTMLElement>(".inkpop").forEach(p => {
-      p.hidden = pop !== p.dataset.for || tool !== p.dataset.for;
-      if (p.hidden) return;
-      /* keep the pop-up on screen: centred over its button, nudged in from the edges on a narrow screen */
-      p.style.setProperty("--px", "0px");
-      const r = p.getBoundingClientRect(), vw = document.documentElement.clientWidth;
-      const dx = r.left < 8 ? 8 - r.left : r.right > vw - 8 ? vw - 8 - r.right : 0;
-      if (dx) p.style.setProperty("--px", `${Math.round(dx)}px`);
+      const k = p.dataset.for, open = pop === k, want = open ? `${qk}|${k}` : "";
+      if ((p.dataset.key || "") !== want) { p.dataset.key = want; p.innerHTML = !open ? "" : k === "tools" ? toolsHTML() : optionsHTML(tool); }
+      p.hidden = !open;
+      if (open) onScreen(p);
     });
+    bar.querySelector<HTMLElement>(".ibtico")!.innerHTML = ICONS[tool];
+    bar.querySelector<HTMLElement>(".ibtname")!.textContent = TOOL_NAMES[tool][0];
+    bar.querySelector('[data-a="tools"]')!.setAttribute("aria-expanded", String(pop === "tools"));
+    const ob = bar.querySelector<HTMLButtonElement>('[data-a="opts"]')!;
+    ob.hidden = !HAS_OPTIONS.has(tool); ob.setAttribute("aria-expanded", String(pop === "opts"));
     (bar.querySelector('[data-a="type"]') as HTMLButtonElement).hidden = !locked;
-    bar.querySelectorAll<HTMLButtonElement>(".ib[data-t]").forEach(b => b.setAttribute("aria-pressed", String(tool === b.dataset.t)));
-    bar.querySelectorAll<HTMLButtonElement>(".ib[data-t]").forEach(b => b.setAttribute("aria-expanded", String(pop === b.dataset.t && tool === b.dataset.t)));
     markPressed(bar);
     /* the top toolbar */
-    const writing = mouseInk || locked;
+    const writing = mouseInk || locked || !bar.hidden;
     strip.querySelectorAll<HTMLButtonElement>(".nt[data-t]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.t === "typing" ? !writing : writing && tool === b.dataset.t)));
-    const cs = strip.querySelector<HTMLElement>(".ntcolors")!, ss = strip.querySelector<HTMLElement>(".ntsizes")!;
-    const key = `${tool}|${pk}`;
-    if (key !== topKey) {
-      topKey = key;
-      cs.innerHTML = tool === "pen" || tool === "text" || tool === "shape" ? palette()
-        : tool === "hl" ? hlSwatches()
-        : tool === "tape" ? TAPE_COLORS.map(c => sw("tc", c, "Tape color")).join("") + `<button type="button" class="nt ntword" data-a="tapes-hide" title="Cover every tape on this note">Cover all</button><button type="button" class="nt ntword" data-a="tapes-show" title="Uncover every tape on this note">Show all</button>`
-        : tool === "laser" ? LASER_COLORS.map(c => sw("lc", c, "Laser color")).join("") : "";
-      ss.innerHTML = tool === "pen" || tool === "shape" ? sizes("pw", PEN_WIDTHS, ["Fine", "Medium", "Bold"], "pen", i => 4 + i * 3)
-        : tool === "hl" ? sizes("hw", HL_WIDTHS, ["Thin", "Medium", "Wide"], "highlighter", i => 6 + i * 4)
-        : tool === "erase" ? sizes("z", ERASER_SIZES, ["Small", "Medium", "Large"], "eraser", i => 6 + i * 5)
-        : tool === "text" ? TEXT_SIZES.map((z, i) => `<button type="button" class="szb txt" data-fs="${z}" aria-label="${["Small", "Medium", "Large"][i]} text" style="font-size:${11 + i * 3}px">A</button>`).join("") : "";
-      ntpop.innerHTML = optionsHTML(tool);
-    }
-    cs.hidden = !cs.innerHTML; ss.hidden = !ss.innerHTML;
-    const more = strip.querySelector<HTMLButtonElement>(".ntmore")!;
-    more.hidden = !HAS_OPTIONS.has(tool);
-    if (!HAS_OPTIONS.has(tool)) topPop = false;
+    const styleB = strip.querySelector<HTMLButtonElement>('[data-a="style"]')!;
+    styleB.hidden = !HAS_OPTIONS.has(tool);
+    if (styleB.hidden && topPop === "style") topPop = null;
+    const ink0 = isDark() && color === INK_COLORS[0] ? "#e9e9f2" : color;
+    styleB.style.setProperty("--ssw", tool === "hl" ? (hlGrad ? `linear-gradient(90deg, ${GRADS[hlGrad].join(", ")})` : hlColor) : tool === "tape" ? tapeColor : tool === "laser" ? laserColor : tool === "erase" ? "transparent" : ink0);
+    styleB.style.setProperty("--ssz", Math.round(Math.max(3, Math.min(12, tool === "hl" ? hlW / 2.6 : tool === "erase" ? eraseR / 2.6 : tool === "text" ? textSize / 2.6 : width * 1.6 + 2))) + "px");
+    styleB.setAttribute("aria-expanded", String(topPop === "style"));
+    strip.querySelector('[data-a="insert"]')!.setAttribute("aria-expanded", String(topPop === "insert"));
+    strip.querySelector('[data-a="transcribe"]')!.setAttribute("aria-pressed", String(transcribe));
+    const tk = topPop ? `${topPop}|${qk}|${opts.canAddPage?.() ? 1 : 0}` : "";
+    if (tk !== topKey) { topKey = tk; ntpop.innerHTML = topPop === "style" ? optionsHTML(tool) : topPop === "insert" ? insertHTML() : ""; }
     ntpop.hidden = !topPop;
-    more.setAttribute("aria-expanded", String(topPop));
-    ntpop.setAttribute("aria-label", `${TOOL_NAMES[tool]?.[0] || "Tool"} options`);
+    ntpop.classList.toggle("ins", topPop === "insert");
+    ntpop.setAttribute("aria-label", topPop === "insert" ? "Insert" : `${TOOL_NAMES[tool]?.[0] || "Tool"} options`);
     markPressed(strip);
     for (const root of [bar, strip]) {
       root.querySelectorAll<HTMLButtonElement>('[data-a="undo"]').forEach(b => (b.disabled = !undo.length));
@@ -808,11 +954,99 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     }
     if (tool !== "erase") bubble.hidden = true;
     paper.classList.toggle("inking", mouseInk);
+    paper.classList.toggle("transcribing", transcribe);
     paper.dataset.inktool = tool;
   };
   function showBar() { if (bar.hidden) { bar.hidden = false; syncBar(); } }
-  /** Lets the mouse or trackpad write (`show`: and brings up the pen bar too; the top toolbar doesn't need it). */
+  /** Lets the mouse or trackpad write (`show`: and brings up the pen bar with the tool's settings). */
   function setMouseInk(on: boolean, show = true) { mouseInk = on; if (on && show) showBar(); syncBar(); }
+
+  /* ----- Insert: text boxes, sticky notes, pictures and shapes go on the page where you're looking; the rest go into
+     the typed text ----- */
+  /** Where to put something new on the written part: in from the left edge, a third of the way down the screen. */
+  function spot(wPx: number) {
+    const s = surfaces()[0], { r, sx, sy } = unit(s), [lo, hi] = xb(s);
+    const vy = Math.max(12, Math.min(r.height - 60, innerHeight * 0.35 - r.top));
+    const x = Math.max(lo, Math.min(hi - wPx / sx, lo + (hi - lo) * 0.08));
+    return { s, x, y: vy / sy, sx, sy, lo, hi };
+  }
+  function insert(k: string) {
+    if (k === "image") { pickImage(); return; }
+    if (k === "page") { opts.addPage?.(); return; }
+    if (["check", "quote", "code", "hr", "marker"].includes(k)) { opts.insertBlock?.(k); return; }
+    if (k === "text" || k === "sticky") {
+      const at = spot(textSize * 9);
+      pick("text"); syncBar();
+      startText(at.s, at.x, at.y, { fresh: true, ...(k === "sticky" ? { bg: STICKY_COLORS[0] } : {}) });
+      return;
+    }
+    const at = spot(170), w = Math.min(170, (at.hi - at.lo) * at.sx * 0.5), h = k === "line" || k === "arrow" ? 0 : Math.round(w * 0.66);
+    const pts = shapePts(k, at.x * at.sx, at.y * at.sy, w, h).flatMap(([x, y]) => [round(x / at.sx), round(y / at.sy), 0.5]);
+    const st: Stroke = { id: uid(), tool: "pen", color, w: width, pts, ...(shapeFill && k !== "line" && k !== "arrow" ? { fill: true } : {}) };
+    void save([...strokes(), st]).then(() => { pick("select"); syncBar(); showSelection(at.s, [st.id]); });
+  }
+  /** A picture from the device, shrunk to a sensible size, placed on the page and selected so it can be moved. */
+  function pickImage() {
+    if (strokes().filter(st => st.tool === "img").length >= MAX_IMAGES) { toast(`A note holds up to ${MAX_IMAGES} pictures on the page. Add more to the text with the picture button on the Format bar.`); return; }
+    const inp = document.createElement("input");
+    inp.type = "file"; inp.accept = "image/*";
+    inp.onchange = async () => {
+      const f = inp.files?.[0];
+      if (!f || dead) return;
+      const im = await shrinkImage(f);
+      if (!im) { toast("Couldn't open that picture."); return; }
+      const at = spot(320), wPx = Math.min(320, (at.hi - at.lo) * at.sx * 0.6, im.w);
+      const st: Stroke = { id: uid(), tool: "img", color: INK_COLORS[0], w: wPx * REF / at.sx, src: im.src, ar: im.ar, pts: [at.x, at.y, 0.5] };
+      await save([...strokes(), st]);
+      pick("select"); syncBar(); showSelection(at.s, [st.id]);
+    };
+    inp.click();
+  }
+
+  /* ----- Transcribe: handwriting becomes typed text. On an iPad that's Scribble (the text stays open to the Pencil);
+     in a browser that can read handwriting, what the pen writes turns into a text box a moment after you stop. ----- */
+  const canRead = () => typeof (navigator as Navigator & { createHandwritingRecognizer?: unknown }).createHandwritingRecognizer === "function" && typeof (window as Window & { HandwritingStroke?: unknown }).HandwritingStroke === "function";
+  let tq: { s: Surface; ids: string[] } | null = null, tqTimer = 0;
+  function toggleTranscribe() {
+    if (!transcribe && !isIPad() && !canRead()) { toast("Turning handwriting into text needs an iPad with an Apple Pencil (Scribble), or a browser that can read handwriting, like Chrome on a Chromebook."); return; }
+    transcribe = !transcribe;
+    tq = null; clearTimeout(tqTimer);
+    if (transcribe && isIPad()) { lock(false); toast("Write on the text with your Apple Pencil and iPad types it. If it doesn't, turn on Scribble in Settings › Apple Pencil."); }
+    else if (transcribe) toast("Write with the pen: a moment after you stop, it turns into text.");
+    else if (pencilDevice()) lock(true);
+  }
+  function queueTranscribe(s: Surface, id: string) {
+    if (tq && tq.s !== s) void runTranscribe();
+    tq = tq && tq.s === s ? { s, ids: [...tq.ids, id] } : { s, ids: [id] };
+    clearTimeout(tqTimer);
+    tqTimer = window.setTimeout(() => void runTranscribe(), 1100);
+  }
+  async function runTranscribe() {
+    const q = tq; tq = null; clearTimeout(tqTimer);
+    if (!q || dead) return;
+    const mine = strokes().filter(st => q.ids.includes(st.id));
+    if (!mine.length) return;
+    const { sx, sy } = unit(q.s);
+    type Drawing = { addStroke(s: unknown): void; getPrediction(): Promise<{ text: string }[]> };
+    type Recognizer = { startDrawing(o: object): Drawing; finish?(): void };
+    try {
+      const nav = navigator as Navigator & { createHandwritingRecognizer: (o: object) => Promise<Recognizer> };
+      const Hs = (window as unknown as { HandwritingStroke: new () => { addPoint(p: { x: number; y: number; t: number }): void } }).HandwritingStroke;
+      const rec = await nav.createHandwritingRecognizer({ languages: [(navigator.language || "en").split("-")[0]] });
+      const drawing = rec.startDrawing({ recognitionType: "text", inputType: "stylus" });
+      let t = 0;
+      for (const st of mine) { const hs = new Hs(); for (let i = 0; i < st.pts.length; i += 3) hs.addPoint({ x: st.pts[i] * sx, y: st.pts[i + 1] * sy, t: (t += 8) }); drawing.addStroke(hs); }
+      const text = String((await drawing.getPrediction())?.[0]?.text || "").trim();
+      rec.finish?.();
+      if (dead) return;
+      if (!text) { toast("Couldn't read that writing, so it stays as ink."); return; }
+      let b = box(mine[0], sx, sy);
+      for (const st of mine) { const k = box(st, sx, sy); b = [Math.min(b[0], k[0]), Math.min(b[1], k[1]), Math.max(b[2], k[2]), Math.max(b[3], k[3])]; }
+      const fs = Math.max(14, Math.min(44, (b[3] - b[1]) * sy * 0.7)), [, hi] = xb(q.s);
+      const tx: Stroke = { id: uid(), tool: "text", color: mine[0].color, w: round(fs * REF / sx), text, mw: round(Math.max(0.05, hi - b[0])), ...(q.s.page !== undefined ? { page: q.s.page } : {}), pts: [b[0], b[1], 0.5] };
+      void save([...strokes().filter(st => !q.ids.includes(st.id)), tx]);
+    } catch { toast("This browser couldn't read the handwriting, so it stays as ink."); }
+  }
 
   /* ----- keep up with layout and other devices ----- */
   const ro = new ResizeObserver(() => { if (!live) { redraw(); if (sel) placeSelection(); } });
@@ -822,13 +1056,13 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   const offTheme = onTheme(() => redraw());
   requestAnimationFrame(() => { if (!dead) redraw(); });
   syncBar();
-  if (pencilDevice()) lock(true); // an iPad (or anything a pencil has written on) starts in pencil mode: ink, no Scribble
+  if (pencilDevice() && !scribble()) lock(true); // an iPad (or anything a pencil has written on) starts in pencil mode: ink, no Scribble
 
   current = {
     setMouseInk: (on: boolean) => setMouseInk(on), mouseInk: () => mouseInk, unlock: () => lock(false),
     destroy() {
       dead = true;
-      clearTimeout(holdTimer); cancelAnimationFrame(laserRaf);
+      clearTimeout(holdTimer); clearTimeout(tqTimer); cancelAnimationFrame(laserRaf);
       paper.removeEventListener("pointerdown", onDown, true);
       paper.removeEventListener("pointermove", onHover, true);
       wrap.removeEventListener("focusout", onLeaveText);
@@ -866,8 +1100,8 @@ export function rubOut(all: Stroke[], page: number | undefined, x: number, y: nu
   let hit = false;
   const out: Stroke[] = [];
   for (const st of all) {
-    if (st.page !== page || (o.only && !o.only.has(st.tool))) { out.push(st); continue; } // the eraser's filter: leave other kinds alone
-    if (st.tool === "text") { if (within(box(st, sx, sy), x / sx, y / sy, R / sx)) hit = true; else out.push(st); continue; } // a text box goes whole
+    if (st.page !== page || (o.only && !o.only.has(st.tool === "img" ? "text" : st.tool))) { out.push(st); continue; } // the eraser's filter: leave other kinds alone (pictures go with text boxes)
+    if (st.tool === "text" || st.tool === "img") { if (within(box(st, sx, sy), x / sx, y / sy, R / sx)) hit = true; else out.push(st); continue; } // a text box or picture goes whole
     const reach = R + (st.w * sx / REF) / 2, p = st.pts, n = p.length / 3;
     const near = (i: number) => Math.hypot(p[i * 3] * sx - x, p[i * 3 + 1] * sy - y) < reach;
     let touches = n === 1 ? near(0) : false;
@@ -899,17 +1133,70 @@ export function rubOut(all: Stroke[], page: number | undefined, x: number, y: nu
 /** A stroke's box [x1, y1, x2, y2] in its surface's units (a text box is measured in its font). */
 let measurer: CanvasRenderingContext2D | null = null;
 export function box(st: Stroke, sx: number, sy: number): [number, number, number, number] {
+  if (st.tool === "img") { const W = st.w * sx / REF; return [st.pts[0], st.pts[1], st.pts[0] + W / sx, st.pts[1] + W * (st.ar || 1) / sy]; }
   if (st.tool === "text") {
-    const fs = st.w * sx / REF, lines = (st.text || "").split("\n");
+    const fs = st.w * sx / REF, lines = textLines(st, fs, sx), pad = st.bg ? fs * STICKY_PAD : 0;
     measurer ||= document.createElement("canvas").getContext("2d");
     let w = 0;
     if (measurer) { measurer.font = `500 ${fs}px ${TEXT_FONT}`; for (const l of lines) w = Math.max(w, measurer.measureText(l).width); } else w = Math.max(...lines.map(l => l.length)) * fs * 0.55;
-    return [st.pts[0], st.pts[1], st.pts[0] + Math.max(w, fs) / sx, st.pts[1] + lines.length * fs * 1.3 / sy];
+    if (st.bg) w = Math.max(w, (st.mw || 0) * sx - pad * 2, fs * 4); // a sticky note keeps its card width
+    return [st.pts[0], st.pts[1], st.pts[0] + (Math.max(w, fs) + pad * 2) / sx, st.pts[1] + (Math.max(1, lines.length) * fs * 1.3 + pad * 2) / sy];
   }
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
   for (let i = 0; i < st.pts.length; i += 3) { x1 = Math.min(x1, st.pts[i]); x2 = Math.max(x2, st.pts[i]); y1 = Math.min(y1, st.pts[i + 1]); y2 = Math.max(y2, st.pts[i + 1]); }
   if (st.tool === "tape") { const h = st.w * sx / REF / 2; return [x1 - h / sx, y1 - h / sy, x2 + h / sx, y2 + h / sy]; }
   return [x1, y1, x2, y2];
+}
+/** Sticky notes: padding and default width, in multiples of their font size. */
+const STICKY_PAD = 0.6, STICKY_W = 10;
+/** A text box's lines: its own line breaks, and wrapped where it would pass the width it was given (`mw`). */
+export function textLines(st: Stroke, fs: number, sx: number): string[] {
+  const raw = (st.text || "").split("\n");
+  if (!st.mw) return raw;
+  measurer ||= document.createElement("canvas").getContext("2d");
+  if (!measurer) return raw;
+  measurer.font = `500 ${fs}px ${TEXT_FONT}`;
+  const max = Math.max(fs * 2, st.mw * sx - (st.bg ? fs * STICKY_PAD * 2 : 0)), m = measurer, wide = (t: string) => m.measureText(t).width > max;
+  const out: string[] = [];
+  for (const line of raw) {
+    let cur = "";
+    for (const word of line.split(/(\s+)/)) {
+      if (cur && wide(cur + word)) { out.push(cur.trimEnd()); cur = word.trimStart(); } else cur += word;
+      while (cur.length > 1 && wide(cur)) { let k = cur.length - 1; while (k > 1 && wide(cur.slice(0, k))) k--; out.push(cur.slice(0, k)); cur = cur.slice(k); } // a word longer than the box breaks
+    }
+    out.push(cur);
+  }
+  return out;
+}
+/** Insert → a shape, as points in pixels: a box `w` × `h` at (x, y) (a line or arrow runs across it). */
+export function shapePts(k: string, x: number, y: number, w: number, h: number): [number, number][] {
+  const along = (c: [number, number][], per = 10) => { const Q: [number, number][] = []; for (let i = 0; i < c.length - 1; i++) for (let j = 0; j < per; j++) Q.push([c[i][0] + (c[i + 1][0] - c[i][0]) * j / per, c[i][1] + (c[i + 1][1] - c[i][1]) * j / per]); Q.push(c[c.length - 1]); return Q; };
+  if (k === "ellipse") return Array.from({ length: 73 }, (_, i) => [x + w / 2 + w / 2 * Math.cos(i / 72 * Math.PI * 2), y + h / 2 + h / 2 * Math.sin(i / 72 * Math.PI * 2)] as [number, number]);
+  if (k === "tri") return along([[x + w / 2, y], [x + w, y + h], [x, y + h], [x + w / 2, y]]);
+  if (k === "line") return along([[x, y], [x + w, y]], 16);
+  if (k === "arrow") { const e: [number, number] = [x + w, y], hd = Math.min(16, w / 4); return [...along([[x, y], e], 16), [e[0] - hd, e[1] - hd * 0.7], e, [e[0] - hd, e[1] + hd * 0.7]]; }
+  return along([[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]);
+}
+/** A picture from the device, shrunk so its longest side is at most 1200px and saved as a JPEG (on white). */
+async function shrinkImage(f: File): Promise<{ src: string; ar: number; w: number } | null> {
+  const url = URL.createObjectURL(f);
+  try {
+    const im = new Image();
+    im.src = url;
+    await im.decode();
+    const nw = im.naturalWidth, nh = im.naturalHeight;
+    if (!nw || !nh) return null;
+    for (const [max, q] of [[1200, 0.84], [900, 0.78], [640, 0.7]] as const) {
+      const k = Math.min(1, max / Math.max(nw, nh)), cw = Math.round(nw * k), ch = Math.round(nh * k);
+      const c = document.createElement("canvas"); c.width = cw; c.height = ch;
+      const g = c.getContext("2d");
+      if (!g) return null;
+      g.fillStyle = "#fff"; g.fillRect(0, 0, cw, ch); g.drawImage(im, 0, 0, cw, ch);
+      const src = c.toDataURL("image/jpeg", q);
+      if (src.length < 900_000) return { src, ar: nh / nw, w: cw };
+    }
+    return null;
+  } catch { return null; } finally { URL.revokeObjectURL(url); }
 }
 /** A tape's strip in pixels: from its start, along its angle, `len` long and `w` wide. */
 function tapeGeom(st: Stroke, sx: number, sy: number) {
