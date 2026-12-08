@@ -197,10 +197,11 @@ function checkInk(list: unknown[]): Stroke[] {
   let total = 0;
   return list.slice(0, 5000).filter(isObj).filter(s => typeof s.id === "string" && ID.test(s.id) && Array.isArray(s.pts) && s.pts.length % 3 === 0 && s.pts.length >= 3).map(s => {
     const pts = (s.pts as unknown[]).slice(0, 30000).map(v => (typeof v === "number" && Number.isFinite(v) ? Math.max(-1, Math.min(60, v)) : 0));
-    const tool = s.tool === "hl" ? "hl" as const : s.tool === "text" && typeof s.text === "string" ? "text" as const : "pen" as const;
+    const tool = s.tool === "hl" ? "hl" as const : s.tool === "tape" ? "tape" as const : s.tool === "text" && typeof s.text === "string" ? "text" as const : "pen" as const;
     return { id: s.id as string, tool, color: typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color) ? s.color : "#1f2430",
       w: typeof s.w === "number" && s.w > 0 && s.w < 60 ? s.w : 2.4, ...(Number.isInteger(s.page) && (s.page as number) >= 0 && (s.page as number) < 300 ? { page: s.page as number } : {}), pts: pts.slice(0, pts.length - (pts.length % 3)),
       ...(tool === "hl" && typeof s.grad === "string" && /^[a-z]{1,16}$/.test(s.grad) ? { grad: s.grad } : {}),
-      ...(tool === "text" ? { text: (s.text as string).slice(0, 4000) } : {}) };
+      ...(tool === "text" ? { text: (s.text as string).slice(0, 4000) } : {}),
+      ...(tool === "pen" && s.fill === true ? { fill: true } : {}) };
   }).filter(s => (total += s.pts.length / 3) <= 60000);
 }

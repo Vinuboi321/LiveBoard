@@ -108,6 +108,60 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click('.inkbar [data-a="undo"]'); await p.waitForTimeout(300);
   ok((await ink()).ink.length === count + 1, "and undo brings it back");
 
+  /* ----- redo, the top toolbar, the pop-ups, tape, laser, the eraser's modes, draw-and-hold ----- */
+  const Y2 = Y + 260;
+  await p.click('.inkbar [data-t="pen"]');
+  let c0 = (await ink()).ink.length;
+  await stroke(Array.from({ length: 12 }, (_, i) => wob(X + i * 14, Y2, i)));
+  await p.waitForTimeout(250);
+  await p.click('.inkbar [data-a="undo"]'); await p.waitForTimeout(250);
+  ok((await ink()).ink.length === c0, "undo takes the stroke back");
+  await p.click('.inkbar [data-a="redo"]'); await p.waitForTimeout(250);
+  ok((await ink()).ink.length === c0 + 1, "redo on the pen bar puts it back");
+  if (await p.$eval('.inkpop[data-for="pen"]', e => e.hidden)) await p.click('.inkbar [data-t="pen"]');
+  const pop = await p.evaluate(() => { const b = document.querySelector('.inkbar .ib[data-t="pen"]').getBoundingClientRect(), q = document.querySelector('.inkpop[data-for="pen"]'); const r = q.getBoundingClientRect(); return { shown: !q.hidden, above: r.bottom <= b.top, col: getComputedStyle(q).flexDirection, img: getComputedStyle(q).backgroundImage }; });
+  ok(pop.shown && pop.above && pop.col === "column" && /gradient/.test(pop.img), `tapping the active pen opens its options as a vertical gradient pop-up above the bar (${JSON.stringify({ ...pop, img: pop.img.slice(0, 20) })})`);
+  await p.click('.inkbar [data-t="pen"]');
+  ok(await p.isVisible(".notetools .ntcolors") && (await p.$$(".notetools .ntcolors [data-c]")).length >= 12 && (await p.$$(".notetools .ntsizes [data-pw]")).length === 3, "the top toolbar shows the pen's colors and thicknesses");
+  await p.click('.notetools .ntcolors [data-c="#8338ec"]');
+  await p.click('.notetools .ntsizes [data-pw="4.4"]');
+  await stroke(Array.from({ length: 12 }, (_, i) => wob(X + i * 14, Y2 + 40, i)));
+  await p.waitForTimeout(250);
+  n = await ink(); let lastS = n.ink[n.ink.length - 1];
+  ok(lastS.color === "#8338ec" && lastS.w === 4.4, `a color and thickness picked on the top toolbar are what the pen writes with (${lastS.color} ${lastS.w})`);
+  await p.click('.notetools [data-a="more"]');
+  ok(await p.isVisible(".ntpop") && await p.$eval(".ntpop", e => getComputedStyle(e).flexDirection === "column"), "the top toolbar's more button opens the tool's full options");
+  await p.click('.notetools [data-a="more"]');
+  await p.click('.inkbar [data-t="tape"]');
+  await stroke([[X, Y2 + 90], [X + 80, Y2 + 92], [X + 160, Y2 + 90]]);
+  await p.waitForTimeout(250);
+  n = await ink(); lastS = n.ink[n.ink.length - 1];
+  ok(lastS.tool === "tape" && lastS.pts.length === 6, "the tape tool lays a straight strip of tape");
+  await p.click('.inkbar [data-t="laser"]');
+  c0 = (await ink()).ink.length;
+  await stroke(Array.from({ length: 10 }, (_, i) => [X + i * 15, Y2 + 130]));
+  await p.waitForTimeout(250);
+  ok((await ink()).ink.length === c0, "the laser pointer never saves its trail");
+  await p.click('.inkbar [data-t="erase"]');
+  await p.click('.inkpop[data-for="erase"] [data-ew="1"]');
+  c0 = (await ink()).ink.length;
+  await stroke([[X + 70, Y2 + 25], [X + 70, Y2 + 55]]);
+  await p.waitForTimeout(300);
+  n = await ink();
+  ok(n.ink.length === c0 - 1 && !n.ink.some(s => s.color === "#8338ec"), `the Whole stroke eraser removes the stroke it touches in one piece (${c0} -> ${n.ink.length})`);
+  await p.click('.inkpop[data-for="erase"] [data-ew="0"]');
+  await p.click('.inkbar [data-t="pen"]');
+  await p.evaluate(([x, y]) => new Promise(res => {
+    const t = document.elementFromPoint(x, y), ev = (k, x, y) => new PointerEvent(k, { bubbles: true, cancelable: true, composed: true, pointerId: 8, pointerType: "pen", isPrimary: true, clientX: x, clientY: y, pressure: 0.6, button: 0, buttons: 1 });
+    t.dispatchEvent(ev("pointerdown", x, y));
+    for (let i = 1; i <= 15; i++) t.dispatchEvent(ev("pointermove", x + i * 12, y + Math.sin(i) * 3));
+    setTimeout(() => { t.dispatchEvent(ev("pointerup", x + 180, y)); res(); }, 750);
+  }), [X, Y2 - 30]);
+  await p.waitForTimeout(250);
+  n = await ink(); lastS = n.ink[n.ink.length - 1];
+  const ys = lastS.pts.filter((_, i) => i % 3 === 1);
+  ok(Math.max(...ys) - Math.min(...ys) < 0.002, "drawing a wobbly line and holding still snaps it straight");
+
   /* ----- a note with only handwriting is kept when you leave it ----- */
   const id = await p.evaluate(() => location.hash);
   await p.click('.inkbar [data-a="done"]');

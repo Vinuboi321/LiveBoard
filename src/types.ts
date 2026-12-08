@@ -48,7 +48,9 @@ export type Paper = "ruled" | "blank" | "graph" | "dotted";
     (x and y both), so ink scales with the screen; on a PDF page (`page` set) they're fractions of that page. `pts` is
     flat: x, y, pressure (0..1), x, y, pressure, ... */
 export interface Stroke {
-  id: string; tool: "pen" | "hl" | "text"; color: string; w: number; page?: number; pts: number[];
+  id: string; tool: "pen" | "hl" | "text" | "tape"; color: string; w: number; page?: number; pts: number[];
+  /** A closed shape drawn with a light wash of its color inside. */
+  fill?: boolean;
   /** A highlighter drawn in one of the theme's gradients (ink.ts GRADS); `color` is its first stop, for older copies. */
   grad?: string;
   /** A text box placed with the Text tool: `pts` is its top-left corner and `w` its font size (for an 800px page). */

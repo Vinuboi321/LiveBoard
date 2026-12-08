@@ -2464,7 +2464,7 @@ body:has(.fcback) .focuscue { display: none; }
 .inkbar .ib.ink[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ic); }
 .inkbar .ib:disabled { opacity: .35; cursor: default; }
 .inkbar .ib.done { width: auto; padding: 0 14px; border-radius: 999px; font-size: 13px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.inkbar .ibsizes { display: flex; align-items: center; gap: 0; padding: 0 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.inkbar .ibsizes:not(.inkpop) { display: flex; align-items: center; gap: 0; padding: 0 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .inkbar .ibsizes[hidden] { display: none; }
 .inkbar .ib.size { width: 32px; height: 32px; }
 .inkbar .ib.size i { width: var(--z); height: var(--z); border-radius: 50%; border: 1.5px solid currentColor; }
@@ -2565,8 +2565,8 @@ body:has(.fcback) .focuscue { display: none; }
 /* centered without halving its room: a fixed bar at left:50% only gets half the screen before it wraps */
 .inkbar { left: 0; right: 0; margin-inline: auto; width: max-content; transform: none; }
 /* black ink is drawn light on a night page; its swatch says so */
-:root[data-theme="dark"] :is(.inkbar .ib.ink[data-c="#1f2430"], .inkselbar .isw[data-rc="#1f2430"]) { --ic: #e9e9f2; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.inkbar .ib.ink[data-c="#1f2430"], .inkselbar .isw[data-rc="#1f2430"]) { --ic: #e9e9f2; } }
+:root[data-theme="dark"] :is(.inkbar .ib.ink[data-c="#1f2430"], .inkselbar .isw[data-rc="#1f2430"]) { --ic: #e9e9f2 !important; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.inkbar .ib.ink[data-c="#1f2430"], .inkselbar .isw[data-rc="#1f2430"]) { --ic: #e9e9f2 !important; } }
 
 /* ---------- a page expanded from a marker: its smaller Marker / Format buttons keep their labels inside, and the
    Format bar sits clear of them (and of the × above) instead of running into them ---------- */
@@ -2575,3 +2575,80 @@ body:has(.fcback) .focuscue { display: none; }
 .stage.sheeting .ptop { margin-bottom: 10px; }
 .stage.sheeting .toolbar { margin-top: 0; top: 0; z-index: 6; }
 .stage.sheeting .toolbar:not([hidden]) ~ .ptitle { margin-top: 8px; }
+
+/* ---------- the top toolbar of a note (Goodnotes-style): tools, the tool's colors and thickness, its options, undo/redo.
+   It sits with the Format bar in one sticky stack, so the two never overlap. ---------- */
+.toolstack { position: sticky; top: -16px; z-index: 5; display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+.toolstack .toolbar { position: static; margin: 0; }
+.stage.sheeting .toolstack { top: 0; z-index: 6; }
+.stage.sheeting .toolstack + .ptitle { margin-top: 8px; }
+.paper.testing .toolstack .notetools { display: none; }
+@media print { .toolstack { display: none; } }
+.notetools { position: relative; }
+.ntrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 14px; white-space: nowrap;
+  background: linear-gradient(var(--paper), var(--paper)) padding-box, linear-gradient(90deg, color-mix(in srgb, var(--g5) 45%, var(--line)), color-mix(in srgb, var(--g6) 45%, var(--line)), color-mix(in srgb, var(--g7) 45%, var(--line))) border-box;
+  border: 1px solid transparent; box-shadow: 0 6px 18px -14px rgb(0 0 0 / .4); }
+.ntrow::-webkit-scrollbar { display: none; }
+.ntgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; flex: 0 1 auto; min-width: 0; }
+@media (max-width: 560px) { .ntrow > .ntsep { display: none; } .ntsizes { border-left: 0; margin-left: 0; padding-left: 0; } }
+.ntgroup[hidden] { display: none; }
+.ntsep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; flex: none; }
+.ntfill { flex: 1 0 4px; }
+.nt { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink); flex: none; }
+.nt svg { width: 20px; height: 20px; }
+.nt[hidden] { display: none; }
+.nt:disabled { opacity: .35; }
+@media (hover: hover) { .nt:not(:disabled):hover { background: color-mix(in srgb, var(--ink) 8%, transparent); } }
+.nt[aria-pressed="true"] { color: #fff; background: linear-gradient(135deg, var(--g5), var(--g6) 55%, var(--g7)); box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--g6) 70%, transparent); }
+.nt[aria-pressed="true"] svg [fill^="var(--"] { fill-opacity: 1; }
+.nt.ntword { width: auto; padding: 0 10px; font: 600 12px var(--display); }
+.nt.ntmore[aria-expanded="true"] { background: color-mix(in srgb, var(--g6) 18%, transparent); }
+.ntcolors { gap: 3px; padding: 0 2px; }
+.ntsizes { padding-left: 4px; margin-left: 2px; border-left: 1px solid var(--line); }
+/* color swatches and size dots, shared by both toolbars */
+.sw2 { position: relative; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; flex: none; cursor: pointer; }
+.sw2 i { width: 16px; height: 16px; border-radius: 50%; background: var(--ig, var(--ic)); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); }
+.sw2.grad i { width: 20px; height: 12px; border-radius: 4px; }
+.sw2[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px color-mix(in srgb, var(--ink) 60%, transparent); }
+.sw2.ccustom i { background: conic-gradient(#FF5A5F, #FFD23F, #2EC4B6, #3A86FF, #8338EC, #FF4FA3, #FF5A5F); }
+.sw2.ccustom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0; }
+:root[data-theme="dark"] .sw2[data-c="#1f2430"] { --ic: #e9e9f2 !important; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sw2[data-c="#1f2430"] { --ic: #e9e9f2 !important; } }
+.szb { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); flex: none; }
+.szb i { width: var(--z); height: var(--z); border-radius: 50%; background: currentColor; opacity: .45; }
+.szb[aria-pressed="true"] { background: color-mix(in srgb, var(--g6) 16%, transparent); }
+.szb[aria-pressed="true"] i { opacity: 1; }
+.szb.txt { font-family: var(--display); font-weight: 700; }
+
+/* ---------- tool options: a vertical pop-up on the theme's gradient glass (top toolbar: drops down; pen bar: rises up) ---------- */
+.ntpop, .inkpop { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 236px; max-height: min(60vh, 440px); overflow-y: auto; padding: 12px; border-radius: 18px; border: 1.5px solid transparent; color: var(--ink);
+  background: linear-gradient(170deg, color-mix(in srgb, var(--g5) 12%, var(--paper)), var(--paper) 45%, color-mix(in srgb, var(--g7) 12%, var(--paper))) padding-box,
+              linear-gradient(160deg, var(--g5), var(--g6) 55%, var(--g7)) border-box;
+  box-shadow: 0 22px 50px -18px color-mix(in srgb, var(--g6) 50%, rgb(0 0 0 / .5)); animation: popin .16s cubic-bezier(.2, .9, .3, 1.1); }
+.ntpop[hidden], .inkpop[hidden] { display: none; }
+.ntpop { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; }
+@keyframes popin { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+.ntpop h5, .inkpop h5 { margin: 2px 2px 0; font: 700 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.poprow { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.popcol { display: flex; flex-direction: column; gap: 4px; }
+.popgrid { display: grid; grid-template-columns: repeat(6, 26px); gap: 6px 8px; justify-content: start; }
+.pophint { margin: 0 2px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.segc { display: flex; padding: 3px; gap: 3px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.segc button { flex: 1; border: 0; border-radius: 999px; padding: 6px 8px; background: none; color: var(--muted); font: 600 12.5px var(--display); }
+.segc button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 4px rgb(0 0 0 / .18); }
+.tgl { display: flex; align-items: center; gap: 9px; border: 0; background: none; color: var(--ink); text-align: left; padding: 5px 4px; border-radius: 8px; font: 500 13px var(--display); }
+.tgl i { position: relative; width: 30px; height: 18px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 18%, transparent); flex: none; transition: background .15s; }
+.tgl i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: transform .15s; }
+.tgl[aria-pressed="true"] i { background: linear-gradient(90deg, var(--g5), var(--g6)); }
+.tgl[aria-pressed="true"] i::after { transform: translateX(12px); }
+.wrange { display: flex; flex-direction: column; gap: 4px; font: 600 12px var(--display); color: var(--muted); }
+.wrange input { width: 100%; accent-color: var(--g6); }
+.popbtn { border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 10px; padding: 7px 10px; font: 600 12.5px var(--display); text-align: left; }
+@media (hover: hover) { .popbtn:hover, .tgl:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); } }
+/* the pen bar: each tool with options carries its pop-up, which rises above the bar */
+.inkbar .ibwrap { position: relative; display: inline-flex; }
+.inkbar .inkpop { position: absolute; bottom: calc(100% + 16px); left: 50%; transform: translateX(calc(-50% + var(--px, 0px))); z-index: 2; max-width: calc(100vw - 16px); animation-name: popup; }
+@keyframes popup { from { opacity: 0; transform: translate(calc(-50% + var(--px, 0px)), 6px) scale(.98); } }
+.inkbar .ib[aria-expanded="true"] { background: linear-gradient(135deg, color-mix(in srgb, var(--g5) 25%, transparent), color-mix(in srgb, var(--g7) 25%, transparent)); }
+.inkbar [data-t="pen"] svg [fill^="var(--"], .nt[data-t="pen"] svg [fill^="var(--"] { fill-opacity: .25; }
+@media (prefers-reduced-motion: reduce) { .ntpop, .inkpop { animation: none; } }
