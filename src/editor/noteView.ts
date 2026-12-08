@@ -69,7 +69,7 @@ function originBar(n: Note) {
   if (!n.from && !n.paper) return "";
   const src = n.from ? note(n.from.note) : null, m = n.from ? state.markers.get(n.from.marker) : null;
   const passage = (m?.text || "").replace(/\s+/g, " ").trim();
-  const papers: [string, string][] = [["ruled", "Ruled"], ["blank", "Blank"], ["graph", "Graph"]];
+  const papers: [string, string][] = [["blank", "Blank"], ["ruled", "Lined"], ["graph", "Graph"], ["dotted", "Dotted"]];
   return `<div class="originbar">
     ${n.from ? `<button class="originback" id="originBack" title="Open the marker this page came from"><i class="pindot" aria-hidden="true"></i><span>Expanded from ${src && !src.deleted ? `<b>${esc(src.title)}</b>` : "a deleted note"}${passage ? `: “${esc(passage.length > 90 ? passage.slice(0, 90) + "…" : passage)}”` : ""}</span><span class="go">Back to the marker ↗</span></button>` : ""}
     <span class="paperpick2" id="paperPick" role="group" aria-label="Paper">${papers.map(([k, l]) => `<button data-p="${k}" aria-pressed="${(n.paper || "blank") === k}" title="${l} paper"><span class="sw ${k}" aria-hidden="true"></span>${l}</button>`).join("")}</span>
@@ -118,9 +118,11 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
               <div id="noteMenuDyn"></div>
               <div class="nmdanger"><button id="delNote">Delete note</button></div>
             </div></span>
-            <label class="coursesel"><span class="dot" id="cdot" style="background:${courseColor(n.courseId)}"></span>
-              <select id="courseSel" aria-label="Course">${courses.map(c => `<option value="${c.id}" ${c.id === n.courseId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}<option value="__new">+ New course…</option></select>
-              <input id="newCourse" placeholder="Course name" hidden maxlength="32"></label>
+            <div class="coursesel" id="courseWrap"><span class="dot" id="cdot" style="background:${courseColor(n.courseId)}"></span>
+              <button type="button" class="cbtn" id="courseBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="courseList" aria-label="Course"><span id="courseName">${esc(courses.find(c => c.id === n.courseId)?.name || "Course")}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <ul class="clist" id="courseList" role="listbox" aria-label="Course" hidden></ul>
+              <select id="courseSel" class="csel" aria-hidden="true" tabindex="-1">${courses.map(c => `<option value="${c.id}" ${c.id === n.courseId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}<option value="__new">+ New course…</option></select>
+              <input id="newCourse" placeholder="Course name" hidden maxlength="32"></div>
           </div>
         </div>
         <span class="spacer"></span>
@@ -318,12 +320,42 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   $("#backBtn", stage)!.onclick = goHome;
   const sel = $("#courseSel", stage) as HTMLSelectElement, nc = $("#newCourse", stage) as HTMLInputElement;
   sel.onchange = () => {
-    if (sel.value === "__new") { nc.hidden = false; nc.focus(); return; }
+    if (sel.value === "__new") { nc.hidden = false; cbtn.hidden = true; nc.focus(); return; }
     patch({ courseId: sel.value });
     $("#cdot", stage)!.style.background = courseColor(n.courseId);
+    paper0.style.setProperty("--cc", courseColor(n.courseId));
+    showCourseName();
   };
+  /* The course list: drawn by the page (a native list can't be themed), exactly as wide as the pill it opens from, on
+     the same day or night gradient glass as the rest of the note. The <select> underneath still holds the value. */
+  const cbtn = $("#courseBtn", stage) as HTMLButtonElement, clist = $("#courseList", stage) as HTMLUListElement, cwrap = $("#courseWrap", stage)!;
+  const showCourseName = () => { $("#courseName", stage)!.textContent = sel.value === "__new" ? "New course" : sel.options[sel.selectedIndex]?.text || "Course"; };
+  const courseOpts = () => [...clist.querySelectorAll<HTMLLIElement>("[role=option]")];
+  const outside = (e: Event) => { if (!cwrap.contains(e.target as Node)) closeCourses(); };
+  const closeCourses = (focus = false) => { clist.hidden = true; cbtn.setAttribute("aria-expanded", "false"); cwrap.classList.remove("open"); removeEventListener("pointerdown", outside, true); if (focus) cbtn.focus(); };
+  const pickCourse = (v: string) => { closeCourses(true); if (v !== sel.value || v === "__new") { sel.value = v; sel.dispatchEvent(new Event("change")); } };
+  const courseItem = (o: HTMLOptionElement) => o.value === "__new"
+    ? `<li role="option" tabindex="-1" class="cnew" data-v="__new" aria-selected="false"><span>${esc(o.text)}</span></li>`
+    : `<li role="option" tabindex="-1" data-v="${esc(o.value)}" aria-selected="${o.value === sel.value}"><i style="background:${courseColor(o.value)}"></i><span>${esc(o.text)}</span></li>`;
+  cbtn.onclick = () => {
+    if (!clist.hidden) { closeCourses(); return; }
+    clist.innerHTML = [...sel.options].map(courseItem).join("");
+    clist.hidden = false; cbtn.setAttribute("aria-expanded", "true"); cwrap.classList.add("open");
+    const cur = courseOpts().find(o => o.getAttribute("aria-selected") === "true") || courseOpts()[0];
+    cur?.focus(); cur?.scrollIntoView({ block: "nearest" });
+    addEventListener("pointerdown", outside, true);
+  };
+  clist.onclick = e => { const li = (e.target as HTMLElement).closest<HTMLLIElement>("[data-v]"); if (li) pickCourse(li.dataset.v!); };
+  clist.onkeydown = e => {
+    const all = courseOpts(), i = all.indexOf(document.activeElement as HTMLLIElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); all[(i + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus(); }
+    else if (e.key === "Home" || e.key === "End") { e.preventDefault(); all[e.key === "Home" ? 0 : all.length - 1]?.focus(); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (i >= 0) pickCourse(all[i].dataset.v!); }
+    else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); closeCourses(true); }
+  };
+  cbtn.onkeydown = e => { if ((e.key === "ArrowDown" || e.key === "ArrowUp") && clist.hidden) { e.preventDefault(); cbtn.click(); } };
   nc.onkeydown = async e => {
-    if (e.key === "Escape") { nc.hidden = true; sel.value = n.courseId; return; }
+    if (e.key === "Escape") { nc.hidden = true; cbtn.hidden = false; sel.value = n.courseId; showCourseName(); cbtn.focus(); return; }
     if (e.key !== "Enter") return;
     e.preventDefault();
     const v = nc.value.trim();
@@ -332,11 +364,12 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     await patch({ courseId: c.id });
     sel.insertAdjacentHTML("afterbegin", `<option value="${c.id}">${esc(c.name)}</option>`);
     sel.value = c.id;
-    nc.hidden = true;
+    nc.hidden = true; cbtn.hidden = false;
     nc.value = "";
     $("#cdot", stage)!.style.background = c.color;
+    showCourseName();
   };
-  nc.onblur = () => { if (!nc.value.trim()) { nc.hidden = true; sel.value = n.courseId; } };
+  nc.onblur = () => { if (!nc.value.trim()) { nc.hidden = true; cbtn.hidden = false; sel.value = n.courseId; showCourseName(); } };
   const title = $("#ptitle", stage) as HTMLInputElement;
   title.oninput = () => { patch({ title: title.value.trim() || "Untitled note" }); };
   title.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); ed?.commands.focus("start"); } };

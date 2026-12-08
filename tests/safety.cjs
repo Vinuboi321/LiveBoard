@@ -74,7 +74,7 @@ const BASE = process.env.BASE || "http://localhost:4173";
 
   /* A marker keeps its thinking when its passage is deleted */
   await home();
-  await p.click(".hbtn[data-act='blank']");
+  await p.click(".hbtn[data-act='blank']"); await p.click("[data-newpaper='blank']");
   await p.waitForSelector("#editor .ProseMirror");
   await p.fill("#ptitle", "Detach test");
   await p.click("#editor .ProseMirror");

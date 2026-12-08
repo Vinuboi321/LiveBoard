@@ -35,7 +35,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const markerId = await p.$eval("#editor .pin", e => e.dataset.pin);
   await p.click("[data-tab='expand']");
   await p.waitForSelector(".paperpick[data-paper='ruled']");
-  ok((await p.$$eval(".paperpick", e => e.map(x => x.dataset.paper))).join() === "ruled,blank,graph", "Expand offers a new page on ruled, blank or graph paper");
+  ok((await p.$$eval(".paperpick", e => e.map(x => x.dataset.paper))).join() === "ruled,blank,graph,dotted", "Expand offers a new page on lined, blank, graph or dotted paper");
 
   /* ----- with AI: a full page, on ruled paper ----- */
   await p.click(".paperpick[data-paper='ruled']");

@@ -10,6 +10,7 @@ import { openSearch } from "./search";
 import { course, ensureStarterCourse, liveCourses, liveNotes, markersOf, newNote, note, onChange, openStore, putFile, putMarker, putMeta, putNote, state, deleteNote } from "./store";
 import { bootOwner, claimSignedOutNotes, initSync, migrateLegacyShared, push, signedOutNotes } from "./sync";
 import { $, debounce, esc, reducedMotion, toast } from "./util";
+import { pickPaper } from "./paperPicker";
 import { newMarker } from "./store";
 import { renderTeacher } from "./teacher/workspace";
 import { mdToNoteHtml } from "./md";
@@ -103,8 +104,9 @@ async function leaveNote() {
   if (!currentNote) return;
   destroyNote();
   const n = note(currentNote);
-  // A blank note left empty and untitled isn't worth keeping, unless it holds markers (their writing lives in the marker, not the page text).
-  const empty = n && !n.deleted && n.title === "Untitled note" && !n.plain.trim() && !(n.html || "").trim() && markersOf(n.id).length === 0 && ![...state.markers.values()].some(m => m.noteId === n.id && !m.deleted);
+  // A blank note left empty and untitled isn't worth keeping, unless it holds markers (their writing lives in the marker, not the page text)
+  // or handwriting, shapes and text boxes (they live in its ink, not its text).
+  const empty = n && !n.deleted && n.title === "Untitled note" && !n.plain.trim() && !(n.html || "").trim() && !n.ink?.length && markersOf(n.id).length === 0 && ![...state.markers.values()].some(m => m.noteId === n.id && !m.deleted);
   if (empty) await deleteNote(n!.id);
   setFocusNote(n && !n.deleted ? n.id : null);
   currentNote = null;
@@ -142,8 +144,10 @@ function currentCourseId() {
 }
 
 async function newBlank(courseId?: string) {
+  const paper = await pickPaper(); // Blank, Lined, Graph or Dotted, like opening a new notebook
+  if (!paper) return;
   await ensureStarterCourse();
-  const n = await newNote(courseId && course(courseId) && !course(courseId)!.deleted ? courseId : currentCourseId(), "Untitled note", "blank");
+  const n = await newNote(courseId && course(courseId) && !course(courseId)!.deleted ? courseId : currentCourseId(), "Untitled note", "blank", null, null, { paper });
   openNote(n.id);
 }
 

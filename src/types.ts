@@ -43,11 +43,17 @@ export interface Note {
   from?: { marker: string; note: string } | null;
   deleted?: boolean;
 }
-export type Paper = "ruled" | "blank" | "graph";
+export type Paper = "ruled" | "blank" | "graph" | "dotted";
 /** One stroke of ink. On the written part of a note (`page` unset) points are fractions of the writing area's width
     (x and y both), so ink scales with the screen; on a PDF page (`page` set) they're fractions of that page. `pts` is
     flat: x, y, pressure (0..1), x, y, pressure, ... */
-export interface Stroke { id: string; tool: "pen" | "hl"; color: string; w: number; page?: number; pts: number[] }
+export interface Stroke {
+  id: string; tool: "pen" | "hl" | "text"; color: string; w: number; page?: number; pts: number[];
+  /** A highlighter drawn in one of the theme's gradients (ink.ts GRADS); `color` is its first stop, for older copies. */
+  grad?: string;
+  /** A text box placed with the Text tool: `pts` is its top-left corner and `w` its font size (for an 800px page). */
+  text?: string;
+}
 export interface NotePdf {
   fileId: string; // key in the device's `files` table (a hash of the bytes, so re-adding the same PDF finds it)
   name: string;
