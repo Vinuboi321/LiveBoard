@@ -397,10 +397,35 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 .tbtn.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .tbtn.back { background: var(--cobalt); color: var(--oncobalt); border-color: var(--cobalt); }
 .warn { border-color: var(--bad) !important; color: var(--bad) !important; background: none !important; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; margin: 4px 0 10px; position: sticky; top: -16px; background: var(--paper); z-index: 5; }
-.toolbar button { border: 0; background: none; min-width: 34px; height: 32px; border-radius: 8px; font: 600 14px var(--display); color: var(--muted); }
-@media (hover: hover) { .toolbar button:hover { background: var(--desk); color: var(--ink); } }
-.toolbar button.on { background: color-mix(in srgb, var(--cobalt) 16%, var(--paper)); color: var(--cobalt); }
+/* the Format bar: grouped tools in the Google Docs order, each with its name and shortcut on hover */
+:root { --hl-yellow: rgba(255, 214, 10, .38); --hl-green: rgba(52, 199, 89, .28); --hl-blue: rgba(64, 140, 255, .26); --hl-pink: rgba(255, 92, 168, .26); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 14px; margin: 4px 0 10px; position: sticky; top: -16px; background: var(--paper); z-index: 5; box-shadow: 0 6px 18px -14px rgb(0 0 0 / .4); }
+.toolbar[hidden] { display: none; }
+.fbgroup { display: flex; align-items: center; gap: 1px; padding: 0 4px; }
+.fbgroup + .fbgroup { border-left: 1px solid var(--line); }
+.toolbar .fb { position: relative; display: grid; place-items: center; border: 0; background: none; width: 32px; height: 32px; padding: 0; border-radius: 8px; color: var(--ink); cursor: pointer; }
+.toolbar .fb svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.toolbar .fb:disabled { opacity: .32; cursor: default; }
+@media (hover: hover) { .toolbar .fb:not(:disabled):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); } }
+.toolbar .fb.on { background: color-mix(in srgb, var(--cobalt) 15%, var(--paper)); color: var(--cobalt); }
+.fbstyle { position: relative; display: inline-flex; }
+.fbstyle select { appearance: none; -webkit-appearance: none; height: 32px; padding: 0 26px 0 10px; border: 0; border-radius: 8px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.5 4l2.5 2.5L7.5 4' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 8px center / 10px; color: var(--ink); font: 500 13.5px var(--sans, system-ui); min-width: 122px; cursor: pointer; }
+@media (hover: hover) { .fbstyle select:hover { background-color: color-mix(in srgb, var(--ink) 7%, transparent); } }
+.fbhl { position: relative; display: inline-flex; align-items: center; }
+.fbhl .fbsw { position: absolute; left: 8px; right: 8px; bottom: 4px; height: 4px; border-radius: 2px; }
+.toolbar .fb.fbcaret { width: 16px; }
+.toolbar .fb.fbcaret svg { width: 10px; height: 10px; stroke-width: 1.4; }
+.fbpop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 14px 34px -14px rgb(0 0 0 / .45); }
+.fbpop[hidden] { display: none; }
+.fbpop button { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: var(--sw); cursor: pointer; padding: 0; }
+.fbpop .fbnone { width: auto; border-radius: 999px; padding: 0 10px; background: none; color: var(--muted); font: 600 12px var(--sans, system-ui); }
+/* names: a small label under the tool, with its shortcut, on hover (or for a moment after a tap) */
+.toolbar [data-tip]::after { content: attr(data-tip) "  " attr(data-keys); white-space: pre; position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%) translateY(-3px); z-index: 40; padding: 5px 9px; border-radius: 7px; background: #1f2430; color: #fff; font: 500 12px var(--sans, system-ui); opacity: 0; pointer-events: none; transition: opacity .12s, transform .12s; }
+@media (hover: hover) { .toolbar [data-tip]:hover::after { opacity: 1; transform: translateX(-50%); transition-delay: .35s; } }
+.toolbar [data-tip].tipnow::after { opacity: 1; transform: translateX(-50%); }
+.toolbar .fbhl:has(.fbpop:not([hidden])) [data-tip]::after { display: none; }
+@media (max-width: 720px) { .fbgroup { padding: 0 2px; } .fbstyle select { min-width: 0; width: 104px; } .toolbar .fb { width: 34px; height: 34px; } }
+.body hr { border: 0; border-top: 1.5px solid var(--line); margin: 1.2em 0; }
 .ptitle { display: block; width: 100%; border: 0; background: none; font: 700 clamp(26px, 4vw, 38px)/1.12 var(--display); letter-spacing: -.025em; margin: 10px 0 6px; padding: 0; outline: none; }
 .backlinks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font: 12px var(--mono); color: var(--muted); margin-bottom: 8px; }
 .backlinks button { border: 1px solid color-mix(in srgb, var(--t-link) 50%, var(--line)); background: color-mix(in srgb, var(--t-link) 10%, var(--paper)); border-radius: 99px; padding: 2px 10px; font: 12px var(--display); color: var(--ink); }
@@ -2387,22 +2412,32 @@ body:has(.fcback) .focuscue { display: none; }
 .sheetback .ghost .body { font-size: 16px; }
 .sheetback .ghosttitle { font: 700 clamp(26px, 3vw, 36px)/1.1 var(--display); margin: 26px 0 14px; letter-spacing: -.015em; }
 .sheetback .ghostbody .ghosthere, .sheetback .ghostbody [data-pin].ghosthere { box-shadow: 0 0 0 6px color-mix(in srgb, var(--mark) 35%, transparent); }
-.stage.sheeting { z-index: 1; background: color-mix(in srgb, #000 12%, transparent); padding: clamp(36px, 6vh, 64px) clamp(30px, 6.5vw, 110px) 48px; }
+.stage.sheeting { z-index: 1; background: color-mix(in srgb, #000 12%, transparent); padding: 10px clamp(14px, 2.6vw, 40px) 12px; }
+/* the page is the point: its controls sit in one thin, faded strip at the top and come up when you reach for them */
+.stage.sheeting > .paper { padding-top: 10px; }
+.stage.sheeting .ptop { margin-bottom: 0; align-items: center; }
+.stage.sheeting .pleft { padding-top: 0; }
+.stage.sheeting .editorwrap, .stage.sheeting #editor .ProseMirror { min-height: calc(100dvh - 230px); }
+.stage.sheeting .ptop, .stage.sheeting .originbar, .stage.sheeting .ptitle { opacity: .42; transition: opacity .2s; }
+.stage.sheeting .ptop:focus-within, .stage.sheeting .originbar:focus-within, .stage.sheeting .ptitle:focus { opacity: 1; }
+@media (hover: hover) { .stage.sheeting .ptop:hover, .stage.sheeting .originbar:hover, .stage.sheeting .ptitle:hover { opacity: 1; } }
+@media (hover: none) { .stage.sheeting .ptop, .stage.sheeting .originbar, .stage.sheeting .ptitle { opacity: .6; } }
+.stage.sheeting .ptop .orb { height: 34px; }
+.stage.sheeting .b3 { height: 32px; font-size: 13px; }
+.stage.sheeting .ptitle { font-size: clamp(18px, 1.9vw, 23px); margin: 2px 0 2px; }
+.stage.sheeting .originbar { margin: 0 0 8px; gap: 6px 10px; }
+.stage.sheeting .originback { flex: 0 1 auto; padding: 3px 10px; font-size: 12px; border-color: transparent; }
+.stage.sheeting .paperpick2 { border-color: transparent; }
+.stage.sheeting #hint, .stage.sheeting .sughint, .stage.sheeting .pulse { display: none; }
+.stage.sheeting .sheetx { top: 8px; right: 8px; width: 32px; height: 32px; font-size: 21px; opacity: .6; }
+.stage.sheeting .sheetx:focus-visible { opacity: 1; }
+@media (hover: hover) { .stage.sheeting .sheetx:hover { opacity: 1; } }
 .stage.sheeting > .paper .stream { display: none; } /* the sheet closes back to its marker; the dial is one more step out */
 .stage.sheeting > .paper { max-width: none; min-height: calc(100% - 8px); box-shadow: 0 2px 0 rgb(255 255 255 / .04) inset, 0 40px 100px -24px rgb(0 0 0 / .55), 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); animation: sheetup .42s cubic-bezier(.2, .8, .2, 1) both; view-transition-name: none; }
 @keyframes sheetup { from { opacity: 0; transform: translateY(28px) scale(.985); } to { opacity: 1; transform: none; } }
 .sheetx { position: absolute; top: 14px; right: 14px; z-index: 5; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line, rgb(127 127 127 / .3)); background: var(--paper); color: var(--ink); font: 400 24px/1 var(--sans, system-ui); cursor: pointer; display: grid; place-items: center; padding: 0 0 2px; }
 .stage.sheeting .ptop { padding-right: 46px; }
-@media (max-width: 600px) { .stage.sheeting { padding: 22px 10px 32px; } .sheetx { top: 10px; right: 10px; } }
-/* faded places to start on a fresh page: suggestions, not text in the note */
-.paper[data-paper="ruled"] .pagehints { left: 14px; }
-.pagehints { position: absolute; left: 0; right: 22px; display: flex; flex-direction: column; gap: 22px; z-index: 2; }
-.pagehints[hidden] { display: none; }
-.pagehints button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 4px 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: text; opacity: .32; transition: opacity .15s; }
-.pagehints button b { font: 700 1.1em var(--display); letter-spacing: -.01em; font-size: 19px; }
-.pagehints button small { font: 15px var(--serif); color: var(--muted); }
-.pagehints button:focus-visible { opacity: .75; }
-@media (hover: hover) { .pagehints button:hover { opacity: .6; } }
+@media (max-width: 600px) { .stage.sheeting { padding: 6px 6px 8px; } }
 @media (prefers-reduced-motion: reduce) { .stage.sheeting > .paper { animation: none; } }
 
 /* pages in the learning map: a small cluster tethered to the marker each page came from */
@@ -2429,6 +2464,15 @@ body:has(.fcback) .focuscue { display: none; }
 .inkbar .ib.ink[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ic); }
 .inkbar .ib:disabled { opacity: .35; cursor: default; }
 .inkbar .ib.done { width: auto; padding: 0 14px; border-radius: 999px; font-size: 13px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.inkbar .ibsizes { display: flex; align-items: center; gap: 0; padding: 0 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.inkbar .ibsizes[hidden] { display: none; }
+.inkbar .ib.size { width: 32px; height: 32px; }
+.inkbar .ib.size i { width: var(--z); height: var(--z); border-radius: 50%; border: 1.5px solid currentColor; }
+.inkbar .ib.size[aria-pressed="true"] i { background: currentColor; }
+/* the eraser's bubble: exactly what it will rub out */
+.erasebubble { position: fixed; left: 0; top: 0; z-index: 69; pointer-events: none; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent); background: color-mix(in srgb, var(--paper) 45%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--paper) 70%, transparent); }
+.erasebubble[hidden] { display: none; }
+.paper[data-inktool="erase"].inking .ProseMirror, .paper[data-inktool="erase"].inking .pdfpage { cursor: none; }
 .inkbar .ibsep { width: 1px; height: 24px; background: var(--line, rgb(127 127 127 / .3)); margin: 0 4px; }
 @media (max-width: 600px) { .inkbar { gap: 0; padding: 4px; } .inkbar .ib { width: 36px; height: 36px; } }
 /* a phone header holds Feedback, Search, Classes and Settings; light or dark is in Settings → Appearance there */

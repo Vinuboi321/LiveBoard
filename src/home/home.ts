@@ -46,6 +46,8 @@ const fcOf = (f: Item): [string, string] => f.add ? ["var(--muted)", "#fff"] : f
 /** Where the oldest folder ends, in degrees clockwise from the pointer: about 3/4 of the way round, leaving the
  *  last quarter empty so the start and end of time never sit next to each other. */
 const ARC_END = 258;
+/** The most extra room a gap between two time bands gets when the dial has space to spare. */
+const MAX_SPREAD = 16;
 
 interface Item { b: Band; label: string; ns: Note[]; w: number; loose?: boolean; more?: boolean; custom?: Course; add?: boolean; span: number; ang: number; W: number; x: number; y: number; near: number; tilt: number }
 /** One recall session. `typed` is what the student wrote from memory for the current question; `missed` collects the ones answered "Again". */
@@ -339,10 +341,13 @@ function placeItems(maxW: number) {
   }
   if (time.length < 2) return;
   if (end > arcEnd) { const k = arcEnd / end; time.forEach(f => { f.ang *= k; }); return; }
-  const breaks = time.reduce((t, f, i) => t + (i && time[i - 1].b !== f.b ? 1 : 0), 0);
+  // Spare room widens the gaps between time bands a little, never so much that a short dial is strung out round the
+  // whole ring. New folder takes no share: it always sits right behind the last folder, wherever that ends.
+  const breaks = time.reduce((t, f, i) => t + (i && time[i - 1].b !== f.b && !f.add ? 1 : 0), 0);
   if (!breaks) return;
+  const each = Math.min(MAX_SPREAD, (arcEnd - end) / breaks);
   let shift = 0;
-  time.forEach((f, i) => { if (i && time[i - 1].b !== f.b) shift += (arcEnd - end) / breaks; f.ang += shift; });
+  time.forEach((f, i) => { if (i && time[i - 1].b !== f.b && !f.add) shift += each; f.ang += shift; });
 }
 
 function itemHTML(f: Item, i: number) {
@@ -542,6 +547,9 @@ function sizeDial() {
   // notes away from the pointer sit a little outside the ring, so they don't crowd the hub or the selected note
   G = { c, rF, hub, push: Math.max(14, Math.min(46, size * 0.06)), els: [...document.querySelectorAll<HTMLElement>("#folders .folder")], turn: [$("#hubring")!, $("#hubticks")!] };
   placeItems(maxW);
+  // New folder tucks in behind whatever folder is last in time, half hidden, so it follows the dial as it grows
+  const ai = items.findIndex(f => f.add), prev = ai > 0 ? items[ai - 1] : null;
+  if (prev && !prev.custom) items[ai].ang = prev.ang + prev.span * 0.5 + items[ai].span * 0.12;
   paintRing();
   items.forEach((f, i) => {
     const el = G.els[i];
@@ -618,7 +626,7 @@ function paint() {
     const grow = f.loose ? (open ? 1.06 : 1) : open ? Math.min(rk >= 0 ? 1.3 : 9, Math.max(1.04, f.W < 150 ? 150 / f.W : 1)) : 1;
     const sc = (0.92 + 0.08 * f.near) * grow;
     el.style.transform = `translate(${f.x}px,${f.y}px) translate(-50%,-50%)${face} rotate(${open ? 0 : f.tilt.toFixed(2)}deg) scale(${sc})`;
-    el.style.zIndex = String(i === hoverF ? 400 : open ? 250 : Math.round(100 + f.near * 50));
+    el.style.zIndex = String(i === hoverF ? 400 : open ? 250 : Math.round(100 + f.near * 50) - (f.add ? 40 : 0)); // New folder stays behind the folder it tucks under
     el.style.opacity = String(rk >= 0 ? (i === rk ? 1 : 0.28) : open || f.loose ? 1 : (0.7 + 0.3 * f.near).toFixed(2));
     el.classList.toggle("open", open);
   });

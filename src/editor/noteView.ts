@@ -1,9 +1,9 @@
 import DOMPurify from "dompurify";
+import { formatBarHTML, wireFormatBar, ClearFormat, ColorHighlight } from "./formatBar";
 import { LOST } from "./journey";
 import { Editor, generateHTML } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Placeholder } from "@tiptap/extensions";
-import Highlight from "@tiptap/extension-highlight";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
 import { Diagram, MarkerMark, MarkerOutput, Picture, Pin, repaintAll } from "./extensions";
 import { isPicture, NOTE_PICTURE_BUDGET, shrink } from "./picture";
@@ -56,27 +56,11 @@ function pickPictures() {
   inp.click();
   return true;
 }
-const TOOLS: [string, string, (e: Editor) => void, (e: Editor) => boolean][] = [
-  ["B", "Bold", e => e.chain().focus().toggleBold().run(), e => e.isActive("bold")],
-  ["I", "Italic", e => e.chain().focus().toggleItalic().run(), e => e.isActive("italic")],
-  ["U", "Underline", e => e.chain().focus().toggleUnderline().run(), e => e.isActive("underline")],
-  ["H", "Heading", e => e.chain().focus().toggleHeading({ level: 2 }).run(), e => e.isActive("heading", { level: 2 })],
-  ["h", "Subheading", e => e.chain().focus().toggleHeading({ level: 3 }).run(), e => e.isActive("heading", { level: 3 })],
-  ["•", "Bullet list", e => e.chain().focus().toggleBulletList().run(), e => e.isActive("bulletList")],
-  ["1.", "Numbered list", e => e.chain().focus().toggleOrderedList().run(), e => e.isActive("orderedList")],
-  ["☐", "Checklist", e => e.chain().focus().toggleTaskList().run(), e => e.isActive("taskList")],
-  ["❝", "Quote", e => e.chain().focus().toggleBlockquote().run(), e => e.isActive("blockquote")],
-  ["</>", "Code", e => e.chain().focus().toggleCodeBlock().run(), e => e.isActive("codeBlock")],
-  ["▮", "Highlight", e => e.chain().focus().toggleHighlight().run(), e => e.isActive("highlight")],
-  ["▣", "Picture", () => pickPictures(), () => false],
-  ["↶", "Undo", e => e.chain().focus().undo().run(), () => false],
-  ["↷", "Redo", e => e.chain().focus().redo().run(), () => false]
-];
 
 /** Everything a note's document can hold (also used to draw a note behind a page, without an editor). */
 const EXTENSIONS = [
   StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: false, trailingNode: false }),
-  Highlight, TaskList, TaskItem.configure({ nested: true }),
+  ColorHighlight, TaskList, TaskItem.configure({ nested: true }), ClearFormat,
   MarkerMark, Pin, MarkerOutput, Diagram, Picture
 ];
 
@@ -146,7 +130,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
           <button class="b3 aa ${state.meta.showTools ? "on" : ""}" id="toolsBtn" aria-pressed="${state.meta.showTools}" title="Text formatting tools"><b aria-hidden="true">Aa</b><span>Format</span></button>
         </div>
       </div>
-      <div class="toolbar" id="toolbar" ${state.meta.showTools ? "" : "hidden"}>${TOOLS.map((t, i) => `<button data-i="${i}" title="${t[1]}" aria-label="${t[1]}">${esc(t[0])}</button>`).join("")}</div>
+      <div class="toolbar" id="toolbar" role="toolbar" aria-label="Format" ${state.meta.showTools ? "" : "hidden"}>${formatBarHTML()}</div>
       <input class="ptitle" id="ptitle" value="${esc(n.title)}" aria-label="Title" maxlength="140" placeholder="Untitled note">
       <div class="pulse"><span class="pfp" id="pfp"></span><span class="mcount" id="mcount"></span></div>
       ${n.from ? `<button class="sheetx" id="sheetClose" aria-label="Close this page and go back to its marker" title="Back to the marker (Esc)">×</button>` : ""}
@@ -396,36 +380,6 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       e.preventDefault(); backToMarker();
     };
     stage.addEventListener("click", onStageClick);
-    /* Until the page has writing of its own, it suggests three places to start, faded. They aren't text in the note:
-       tapping one starts that section for real. */
-    const hints = document.createElement("div");
-    hints.className = "pagehints";
-    hints.innerHTML = [["In my words", "Explain it as if to a friend"], ["An example", "Work one through"], ["Questions I still have", "What's still fuzzy?"]]
-      .map(([h, s]) => `<button data-h="${esc(h)}"><b>${esc(h)}</b><small>${esc(s)}</small></button>`).join("");
-    $("#ewrap", stage)!.appendChild(hints);
-    const placeHints = () => {
-      if (!ed) return;
-      const own = ed.state.doc.content.content.filter(b => b.type.name !== "blockquote").some(b => b.textContent.trim() || b.type.name !== "paragraph");
-      hints.hidden = own;
-      if (own) return;
-      const wrapTop = $("#ewrap", stage)!.getBoundingClientRect().top;
-      const last = ed.view.dom.lastElementChild as HTMLElement | null;
-      hints.style.top = `${(last ? last.getBoundingClientRect().bottom : ed.view.dom.getBoundingClientRect().top) - wrapTop + 18}px`;
-    };
-    hints.addEventListener("mousedown", e => e.preventDefault());
-    hints.addEventListener("click", e => {
-      const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-h]");
-      if (!b || !ed) return;
-      inkControls()?.unlock(); // starting a section means typing, even on an iPad in pencil mode
-      const end = ed.state.doc.content.size;
-      const lastEmpty = ed.state.doc.lastChild?.type.name === "paragraph" && !ed.state.doc.lastChild.textContent;
-      ed.chain().insertContentAt(lastEmpty ? { from: end - ed.state.doc.lastChild!.nodeSize, to: end } : end, [{ type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: b.dataset.h! }] }, { type: "paragraph" }]).run();
-      ed.commands.setTextSelection(ed.state.doc.content.size - 1); // inside the empty line under the new heading
-      ed.view.focus(); // now, not on the next frame, so the first keystrokes land in the new section
-    });
-    ed?.on("update", placeHints);
-    requestAnimationFrame(placeHints);
-    cleanup.push(() => ed?.off("update", placeHints));
     addEventListener("keydown", onEsc);
     cleanup.push(() => { stage.removeEventListener("click", onStageClick); removeEventListener("keydown", onEsc); });
   }
@@ -443,10 +397,9 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     toolsBtn.classList.toggle("on", on);
     toolsBtn.setAttribute("aria-pressed", String(on));
     putMeta({ showTools: on });
+    refreshTools();
   };
-  toolbar.addEventListener("mousedown", e => e.preventDefault());
-  toolbar.querySelectorAll<HTMLButtonElement>("button").forEach(b => b.onclick = () => { if (ed) { TOOLS[+b.dataset.i!][2](ed); refreshTools(); } });
-  const refreshTools = () => { if (!ed || toolbar.hidden) return; toolbar.querySelectorAll<HTMLButtonElement>("button").forEach(b => b.classList.toggle("on", TOOLS[+b.dataset.i!][3](ed!))); };
+  const refreshTools = wireFormatBar(toolbar, () => ed, () => void pickPictures());
   ed.on("selectionUpdate", refreshTools);
   ed.on("transaction", refreshTools);
 
