@@ -85,10 +85,27 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await stroke(line(X + 90, Y - 14, X + 90, Y + 10, 8));
   await p.waitForTimeout(300);
   s = await ink();
-  ok(s.length === 2 && s.filter(x => x.tool === "pen").length === 1, "the eraser removes the stroke it touches, and only that one");
+  const first = s.filter(x => x.tool === "pen" && x.pts[1] < s.find(y => y.tool === "hl").pts[1] && x.pts.length && Math.abs(x.pts[1] - s[0].pts[1]) < 0.05);
+  const nb = await (await p.$("#ewrap")).boundingBox(), xs = st => st.pts.filter((_, i) => i % 3 === 0).map(v => nb.x + v * nb.width);
+  ok(s.length === 4 && s.filter(x => x.tool === "pen").length === 3 && s.some(x => x.tool === "hl"), `the eraser rubs out only the part it goes over: the stroke it crossed is cut in two, the others untouched (${s.length} strokes)`);
+  const cut = s.filter(x => x.tool === "pen").sort((a, b) => a.pts[1] - b.pts[1]).slice(0, 2);
+  ok(cut.every(st => xs(st).every(v => Math.abs(v - (X + 90)) > 12)) && xs(cut[0]).concat(xs(cut[1])).some(v => v < X + 70) && xs(cut[0]).concat(xs(cut[1])).some(v => v > X + 110), "what's left is either side of a gap where the bubble went " + JSON.stringify(cut.map(st => xs(st).map(v => Math.round(v - X)))));
+  ok(cut.some(st => st.id === (first[0] || cut[0]).id) && new Set(s.map(x => x.id)).size === s.length, "one piece keeps the stroke's id (so a marker on the handwriting still finds it) and every piece has its own");
+  ok(await p.isVisible(".inkbar .ibsizes") && (await p.$$(".inkbar [data-z]")).length === 3, "picking the eraser shows its three bubble sizes");
   await p.click('.inkbar [data-a="undo"]');
   await p.waitForTimeout(300);
-  ok((await ink()).length === 3, "undo brings it back");
+  ok((await ink()).length === 3, "undo brings the whole sweep back in one step");
+  await p.click('.inkbar [data-z="30"]');
+  await p.evaluate(([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 7, pointerType: "pen", clientX: x, clientY: y })), [X + 150, Y]);
+  const bub = await p.$eval(".erasebubble", e => ({ shown: !e.hidden, w: e.getBoundingClientRect().width }));
+  ok(bub.shown && Math.abs(bub.w - 60) < 2, "the bubble follows the pencil at the size picked " + JSON.stringify(bub));
+  await stroke(line(X + 150, Y - 14, X + 150, Y + 10, 8));
+  await p.waitForTimeout(300);
+  const big = (await ink()).filter(x => x.tool === "pen").sort((a, b) => a.pts[1] - b.pts[1]).slice(0, 2);
+  ok(big.length === 2 && big.every(st => xs(st).every(v => Math.abs(v - (X + 150)) > 28)), "a large bubble takes a wider bite");
+  await p.click('.inkbar [data-a="undo"]'); await p.waitForTimeout(300);
+  await p.click('.inkbar [data-z="14"]');
+  ok((await ink()).length === 3, "and undo puts that sweep back too");
 
   /* ----- a loop around handwriting puts a marker on it ----- */
   await p.click('.inkbar [data-t="lasso"]');
@@ -109,6 +126,17 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.waitForTimeout(500);
   ok(await inked("#ewrap .inkcanvas"), "it's redrawn to fit a narrower screen");
   await p.setViewportSize({ width: 1280, height: 900 });
+
+  /* ----- + Marker, then a pencil tap: that tap drops the marker, it isn't ink ----- */
+  const markers = () => p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("markers").objectStore("markers").getAll(); q.onsuccess = () => { res(q.result.filter(m => !m.deleted).length); r.result.close(); }; }; }));
+  const before = [(await ink()).length, await markers()];
+  await p.click("#dropBtn");
+  const tapAt = [X + 260, Y - 40];
+  await stroke([tapAt, tapAt]);
+  await p.evaluate(([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y })), tapAt);
+  await p.waitForTimeout(500);
+  ok((await ink()).length === before[0] && await markers() === before[1] + 1, `with + Marker on, a pencil tap drops a marker and draws nothing (${JSON.stringify(before)})`);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(200);
 
   /* ----- PDF pages keep their own ink ----- */
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lb-ink-")), pdf = path.join(dir, "Notes.pdf");

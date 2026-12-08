@@ -34,6 +34,10 @@ export const INK_COLORS = ["#1f2430", "#2f6bff", "#e5484d", "#10a37f"];
 const HL_COLOR = "#ffd43b";
 const MAX_POINTS = 40000; // keeps a note's handwriting well inside what one synced record can hold
 const REF = 800; // stroke widths are set for an 800px-wide writing area and scale with it
+/** Eraser bubble sizes: radius in screen pixels. */
+export const ERASER_SIZES = [6, 14, 30];
+const ERASER = "lb-eraser";
+const eraserSaved = () => { try { const v = +(localStorage.getItem(ERASER) || 0); return ERASER_SIZES.includes(v) ? v : ERASER_SIZES[1]; } catch { return ERASER_SIZES[1]; } };
 
 let current: { destroy: () => void; setMouseInk: (on: boolean) => void; mouseInk: () => boolean; unlock: () => void } | null = null;
 export const destroyInk = () => { current?.destroy(); current = null; };
@@ -54,7 +58,10 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     syncBar();
   };
   const undo: Stroke[][] = [];
-  const strokes = () => (note(noteId)?.ink || []) as Stroke[];
+  /* While an eraser sweep is under way, the ink being cut lives here; it's saved once, as one undo step, when the
+     sweep ends. */
+  let sweeping: Stroke[] | null = null, last: [number, number] | null = null, eraseR = eraserSaved();
+  const strokes = () => sweeping || (note(noteId)?.ink || []) as Stroke[];
 
   /* ----- surfaces: the written part, and each PDF page once it's on screen ----- */
   const writeCanvas = document.createElement("canvas");
@@ -141,7 +148,9 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   /* ----- pen input ----- */
   let live: { s: Surface; st: Stroke; pid: number; lasso?: number[] } | null = null;
   const interactive = (t: Element | null) => !!t?.closest("button, a, input, textarea, select, .pin, .pdfcard, .mws, .floatbtn, .inkbar, .pagehints, .pdfmissing, .ptop, .originbar, .toolbar, .mout");
-  const wantsInk = (e: PointerEvent) => e.pointerType === "pen" || (mouseInk && e.pointerType === "mouse" && e.button === 0);
+  /* After + Marker, the next tap on the page drops the marker there, pencil or not: it isn't ink */
+  const dropping = () => paper.classList.contains("dropping");
+  const wantsInk = (e: PointerEvent) => !dropping() && (e.pointerType === "pen" || (mouseInk && e.pointerType === "mouse" && e.button === 0));
   const point = (s: Surface, e: PointerEvent): [number, number, number] => {
     const { r, sx, sy } = unit(s);
     const pr = e.pointerType === "pen" && e.pressure > 0 ? e.pressure : 0.5;
@@ -158,14 +167,26 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     try { (e.target as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic or already released */ }
     if (e.pointerType === "pen") showBar();
     const t = tool === "pen" || tool === "hl" ? tool : null;
-    if (tool === "erase") { undo.push(strokes()); if (undo.length > 40) undo.shift(); live = { s, st: { id: "", tool: "pen", color, w: 0, pts: [] }, pid: e.pointerId }; erase(s, e); return; } // one sweep, one undo
+    if (tool === "erase") { sweeping = strokes().slice(); last = null; live = { s, st: { id: "", tool: "pen", color, w: 0, pts: [] }, pid: e.pointerId }; erase(s, e); return; } // one sweep, one undo
     live = { s, pid: e.pointerId, st: { id: uid(), tool: t || "pen", color: t === "hl" ? HL_COLOR : color, w: t === "hl" ? 16 : width, ...(s.page !== undefined ? { page: s.page } : {}), pts: point(s, e) }, lasso: tool === "lasso" ? [e.clientX, e.clientY] : undefined };
   };
-  const onHover = (e: PointerEvent) => { if (e.pointerType === "pen" && !live && !locked && pencilDevice()) lock(true); }; // a hovering pencil (newer iPads) locks before it touches
+  const onHover = (e: PointerEvent) => {
+    if (e.pointerType === "pen" && !live && !locked && pencilDevice()) lock(true); // a hovering pencil (newer iPads) locks before it touches
+    bubbleAt(e);
+  };
+  /* the eraser's bubble follows the pencil or mouse, so you can see exactly what it will take */
+  const bubble = document.createElement("div");
+  bubble.className = "erasebubble"; bubble.hidden = true; bubble.setAttribute("aria-hidden", "true");
+  document.body.appendChild(bubble);
+  function bubbleAt(e: PointerEvent) {
+    const on = tool === "erase" && !bar.hidden && (e.pointerType === "pen" || mouseInk) && !interactive(e.target as Element) && !!surfaceAt(e.target as Element);
+    bubble.hidden = !on;
+    if (on) { bubble.style.width = bubble.style.height = eraseR * 2 + "px"; bubble.style.transform = `translate(${e.clientX - eraseR}px,${e.clientY - eraseR}px)`; }
+  }
   const onMove = (e: PointerEvent) => {
     if (!live || e.pointerId !== live.pid) return;
     e.preventDefault();
-    if (tool === "erase") { erase(live.s, e); return; }
+    if (tool === "erase") { bubbleAt(e); erase(live.s, e); return; }
     const evs = (e as PointerEvent & { getCoalescedEvents?: () => PointerEvent[] }).getCoalescedEvents?.() || [e];
     for (const ce of evs.length ? evs : [e]) {
       if (live.lasso) { live.lasso.push(ce.clientX, ce.clientY); live.st.pts.push(...point(live.s, ce)); continue; }
@@ -182,7 +203,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   const onUp = (e: PointerEvent) => {
     if (!live || e.pointerId !== live.pid) return;
     const done = live; live = null;
-    if (tool === "erase") { redraw(); return; }
+    if (tool === "erase") { const before = note(noteId)?.ink || [], after = sweeping!; sweeping = null; last = null; if (changed(before, after)) void save(after); else redraw(); return; }
     if (done.lasso) { finishLasso(done); return; }
     const all = strokes(), count = all.reduce((t, s) => t + s.pts.length / 3, 0);
     if (count + done.st.pts.length / 3 > MAX_POINTS) { toast("This note is full of handwriting. Start a new page for more."); redraw(); return; }
@@ -194,12 +215,22 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     redraw();
     syncBar();
   }
+  /** Rubs out just the ink under the bubble, along the whole path the pointer moved since the last event (a quick
+   *  swipe doesn't skip), splitting strokes where it passes through them. */
   function erase(s: Surface, e: PointerEvent) {
-    const { r, sx, sy } = unit(s), x = e.clientX - r.left, y = e.clientY - r.top, R = 12;
-    const all = strokes();
-    const hit = all.filter(st => st.page === s.page && hits(st, x, y, sx, sy, R));
-    if (!hit.length) return;
-    void save(all.filter(st => !hit.includes(st)), false);
+    const { r, sx, sy } = unit(s), evs = (e as PointerEvent & { getCoalescedEvents?: () => PointerEvent[] }).getCoalescedEvents?.() || [];
+    let cut = false;
+    for (const ce of evs.length ? evs : [e]) {
+      const x = ce.clientX - r.left, y = ce.clientY - r.top;
+      const from = last || [x, y], n = Math.max(1, Math.ceil(Math.hypot(x - from[0], y - from[1]) / (eraseR / 2)));
+      for (let k = 1; k <= n; k++) {
+        const cx = from[0] + (x - from[0]) * k / n, cy = from[1] + (y - from[1]) * k / n;
+        const next = rubOut(sweeping!, s.page, cx, cy, eraseR, sx, sy);
+        if (next !== sweeping) { sweeping = next; cut = true; }
+      }
+      last = [x, y];
+    }
+    if (cut) redraw();
   }
   function finishLasso(done: NonNullable<typeof live>) {
     redraw();
@@ -215,7 +246,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   }
   // Scribble and scrolling start from touchstart: stop them for the pencil only
   const onTouch = (e: TouchEvent) => {
-    if ([...e.touches].some(t => (t as Touch & { touchType?: string }).touchType === "stylus") && !interactive(e.target as Element) && surfaceAt(e.target as Element)) e.preventDefault();
+    if (!dropping() && [...e.touches].some(t => (t as Touch & { touchType?: string }).touchType === "stylus") && !interactive(e.target as Element) && surfaceAt(e.target as Element)) e.preventDefault();
   };
   paper.addEventListener("pointerdown", onDown, true);
   paper.addEventListener("pointermove", onHover, true);
@@ -235,7 +266,8 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   bar.setAttribute("aria-label", "Ink");
   bar.innerHTML = `${INK_COLORS.map((c, i) => `<button class="ib ink" data-c="${c}" aria-label="Pen, ${["black", "blue", "red", "green"][i]}" style="--ic:${c}"><i></i></button>`).join("")}
     <button class="ib" data-t="hl" aria-label="Highlighter" title="Highlighter"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15l2-6 6-6 3 3-6 6-6 2z" fill="#ffd43b" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></button>
-    <button class="ib" data-t="erase" aria-label="Eraser" title="Eraser: touch strokes to remove them"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 13l7-7 6 6-4 4H6z M9 16h8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+    <button class="ib" data-t="erase" aria-label="Eraser" title="Eraser: rub out just the ink you go over"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 13l7-7 6 6-4 4H6z M9 16h8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+    <span class="ibsizes" role="group" aria-label="Eraser size">${ERASER_SIZES.map((z, i) => `<button class="ib size" data-z="${z}" aria-label="${["Small", "Medium", "Large"][i]} eraser" title="${["Small", "Medium", "Large"][i]} eraser"><i style="--z:${6 + i * 5}px"></i></button>`).join("")}</span>
     <button class="ib" data-t="lasso" aria-label="Mark handwriting" title="Loop around handwriting to put a marker on it"><svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="8" rx="7" ry="5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2"/><circle cx="15.5" cy="15.5" r="2.5" fill="currentColor"/></svg></button>
     <span class="ibsep"></span>
     <button class="ib mode" data-a="type" aria-label="Type instead" title="Type: unlock the text (the pencil writes ink again as soon as you use it)">Aa</button>
@@ -247,6 +279,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
     if (!b) return;
     if (b.dataset.c) { tool = "pen"; color = b.dataset.c; }
+    else if (b.dataset.z) { tool = "erase"; eraseR = +b.dataset.z; try { localStorage.setItem(ERASER, b.dataset.z); } catch { /* fine */ } }
     else if (b.dataset.t) tool = (tool === b.dataset.t ? "pen" : b.dataset.t) as Tool;
     else if (b.dataset.a === "undo") { const prev = undo.pop(); if (prev) void patchNote(noteId, { ink: prev }).then(() => { redraw(); syncBar(); }); }
     else if (b.dataset.a === "done") { setMouseInk(false); bar.hidden = true; }
@@ -257,6 +290,9 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     (bar.querySelector('[data-a="type"]') as HTMLButtonElement).hidden = !locked;
     bar.querySelectorAll<HTMLButtonElement>("[data-c]").forEach(b => b.setAttribute("aria-pressed", String(tool === "pen" && color === b.dataset.c)));
     bar.querySelectorAll<HTMLButtonElement>("[data-t]").forEach(b => b.setAttribute("aria-pressed", String(tool === b.dataset.t)));
+    (bar.querySelector(".ibsizes") as HTMLElement).hidden = tool !== "erase";
+    bar.querySelectorAll<HTMLButtonElement>("[data-z]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.z! === eraseR)));
+    if (tool !== "erase") bubble.hidden = true;
     (bar.querySelector('[data-a="undo"]') as HTMLButtonElement).disabled = !undo.length;
     paper.classList.toggle("inking", mouseInk);
     paper.dataset.inktool = tool;
@@ -287,7 +323,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       paper.removeEventListener("touchstart", onTouch, true);
       paper.removeEventListener("touchmove", onTouch, true);
       ro.disconnect(); offRemote(); offTheme?.();
-      bar.remove(); writeCanvas.remove();
+      bar.remove(); bubble.remove(); writeCanvas.remove();
       wrap.style.minHeight = "";
     }
   };
@@ -296,9 +332,49 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
 
 /* ---------- geometry ---------- */
 const round = (v: number) => Math.round(v * 10000) / 10000;
-function hits(st: Stroke, x: number, y: number, sx: number, sy: number, R: number) {
-  for (let i = 0; i < st.pts.length; i += 3) if (Math.hypot(st.pts[i] * sx - x, st.pts[i + 1] * sy - y) < R + (st.tool === "hl" ? 6 : 0)) return true;
-  return false;
+const changed = (a: Stroke[], b: Stroke[]) => a.length !== b.length || a.some((s, i) => s !== b[i]);
+/** Distance from (x, y) to the segment a-b. */
+function segDist(ax: number, ay: number, bx: number, by: number, x: number, y: number) {
+  const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)) : 0;
+  return Math.hypot(ax + t * dx - x, ay + t * dy - y);
+}
+/**
+ * The eraser bubble at (x, y) on one surface: every stroke it touches loses just the part under it and is split into
+ * the pieces either side. Strokes it misses are returned as the same objects (so nothing changes if nothing was hit).
+ * The first piece keeps the stroke's id, so a marker looped around handwriting still finds what's left of it.
+ */
+export function rubOut(all: Stroke[], page: number | undefined, x: number, y: number, R: number, sx: number, sy: number): Stroke[] {
+  let hit = false;
+  const out: Stroke[] = [];
+  for (const st of all) {
+    if (st.page !== page) { out.push(st); continue; }
+    const reach = R + (st.w * sx / REF) / 2, p = st.pts, n = p.length / 3;
+    const near = (i: number) => Math.hypot(p[i * 3] * sx - x, p[i * 3 + 1] * sy - y) < reach;
+    let touches = n === 1 ? near(0) : false;
+    for (let i = 1; i < n && !touches; i++) touches = segDist(p[i * 3 - 3] * sx, p[i * 3 - 2] * sy, p[i * 3] * sx, p[i * 3 + 1] * sy, x, y) < reach;
+    if (!touches) { out.push(st); continue; }
+    hit = true;
+    if (n === 1) continue;
+    // walk the stroke in small steps through the bubble so a long straight piece is cut where it crosses, not whole
+    const pieces: number[][] = [];
+    let cur: number[] = [];
+    const keep = (px: number, py: number, pr: number) => {
+      if (Math.hypot(px * sx - x, py * sy - y) < reach) { if (cur.length) { pieces.push(cur); cur = []; } }
+      else cur.push(round(px), round(py), pr);
+    };
+    keep(p[0], p[1], p[2]);
+    for (let i = 1; i < n; i++) {
+      const ax = p[i * 3 - 3], ay = p[i * 3 - 2], bx = p[i * 3], by = p[i * 3 + 1], pr = p[i * 3 + 2];
+      if (segDist(ax * sx, ay * sy, bx * sx, by * sy, x, y) < reach + 1) {
+        const steps = Math.min(200, Math.max(1, Math.ceil(Math.hypot((bx - ax) * sx, (by - ay) * sy) / Math.max(1.5, R / 4))));
+        for (let k = 1; k < steps; k++) keep(ax + (bx - ax) * k / steps, ay + (by - ay) * k / steps, pr);
+      }
+      keep(bx, by, pr);
+    }
+    if (cur.length) pieces.push(cur);
+    pieces.filter(pc => pc.length >= 6).forEach((pts, k) => out.push({ ...st, id: k ? st.id + "~" + uid().slice(0, 6) : st.id, pts }));
+  }
+  return hit ? out : all;
 }
 const centerX = (st: Stroke) => { let a = Infinity, b = -Infinity; for (let i = 0; i < st.pts.length; i += 3) { a = Math.min(a, st.pts[i]); b = Math.max(b, st.pts[i]); } return (a + b) / 2; };
 const centerY = (st: Stroke) => { let a = Infinity, b = -Infinity; for (let i = 1; i < st.pts.length; i += 3) { a = Math.min(a, st.pts[i]); b = Math.max(b, st.pts[i]); } return (a + b) / 2; };

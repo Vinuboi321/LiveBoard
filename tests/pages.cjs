@@ -51,7 +51,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
     const stage = document.querySelector("#stage"), sheet = document.querySelector("#paper").getBoundingClientRect(), back = document.querySelector(".sheetback .ghost");
     return stage.classList.contains("sheeting") && !!back && /Start here/.test(back.textContent) && sheet.left > 20 && sheet.right < innerWidth - 20 && sheet.width > innerWidth * 0.8;
   }), "the page opens as a sheet over most of the screen, with the note it came from still behind it at the edges");
-  ok(!!(await p.$("#sheetClose")) && !(await p.isVisible(".pagehints")), "a written page has a close button and no starting suggestions");
+  ok(!!(await p.$("#sheetClose")), "a written page has a close button");
   // markers work inside the page, and they lead back to where the page came from
   await p.evaluate(() => { const para = [...document.querySelectorAll("#editor p")].find(x => /turns a passage/.test(x.textContent)); const r = document.createRange(); r.setStart(para.firstChild, 2); r.setEnd(para.firstChild, 8); getSelection().removeAllRanges(); getSelection().addRange(r); });
   await p.waitForSelector(".floatbtn.place:not([hidden])");
@@ -94,13 +94,11 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click(".paperpick[data-paper='blank']");
   await p.waitForFunction(() => document.querySelector("#paper")?.dataset.paper === "blank");
   await p.waitForSelector("#editor .ProseMirror");
-  ok(/Markers are the only tool/.test(await p.textContent("#editor blockquote")) && !/In my words/.test(await p.textContent("#editor")) && await p.isVisible(".pagehints"), "without AI the page starts with the passage, and the places to start are faded suggestions, not text");
-  ok(await p.$eval(".pagehints button", b => +getComputedStyle(b).opacity < 0.5), "the suggestions are faded");
-  await p.click(".pagehints [data-h='An example']");
-  await p.keyboard.type("Mark a definition.");
-  await p.waitForFunction(() => /An example\s*Mark a definition/.test(document.querySelector("#editor")?.textContent || "") && document.querySelector(".pagehints")?.hidden, null, { timeout: 5000 }).catch(() => {});
-  const typed = (await p.textContent("#editor")).replace(/\s+/g, " ");
-  ok(/An example\s*Mark a definition/.test(typed) && !(await p.isVisible(".pagehints")), `tapping one starts that section for real, and the rest step aside (${typed.slice(0, 120)})`);
+  ok(/Markers are the only tool/.test(await p.textContent("#editor blockquote")) && !/In my words|An example|Questions I still have/.test(await p.textContent("#paper")) && !(await p.$(".pagehints")), "without AI the page starts with just the passage: no suggested sections, faded or otherwise");
+  await p.evaluate(() => { const ed = document.querySelector("#editor .ProseMirror"); ed.focus(); const s = getSelection(); s.selectAllChildren(ed); s.collapseToEnd(); });
+  await p.keyboard.press("Enter"); await p.keyboard.type("Mark a definition.");
+  await p.waitForFunction(() => /Mark a definition/.test(document.querySelector("#editor")?.textContent || ""), null, { timeout: 5000 }).catch(() => {});
+  ok(/Mark a definition/.test(await p.textContent("#editor")), "and you write straight onto it");
   marker = await db("markers", markerId);
   ok(marker.pages?.length === 2, "the marker now lists both pages");
 
