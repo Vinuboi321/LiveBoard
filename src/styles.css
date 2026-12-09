@@ -2528,3 +2528,55 @@ body:has(.fcback) .focuscue { display: none; }
 @media (hover: hover) { .rchip:hover { transform: translateY(-1px); box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--rc, var(--cobalt)) 60%, transparent); } }
 @media (max-width: 600px) { .mrail .rchip:nth-of-type(n+3):not(.map) { display: none; } }
 @media (prefers-reduced-motion: reduce) { .rchip.first .rdot { animation: none; } }
+
+/* the latest-marker pin on the dial (src/home/home.ts, markerPin): a pin standing out of the dial just outside the
+   ring, leaning outward. In the opening 3D swing it rises out of the hub and travels to its place. */
+.mpin { position: absolute; left: 50%; top: 50%; z-index: 30; width: 0; height: 0; padding: 0; border: 0; background: none; cursor: pointer;
+  transform: translate(var(--px, 0px), var(--py, 0px)); transform-style: preserve-3d; }
+.mpstem { position: absolute; left: 0; bottom: 0; width: 40px; height: 68px; margin-left: -20px; transform: rotate(var(--pa)); transform-origin: 50% 100%; transition: transform .25s cubic-bezier(.3, 1.4, .5, 1); }
+.mphead { position: absolute; left: 0; top: 0; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pc) 55%, #fff), var(--pc) 62%, color-mix(in srgb, var(--pc) 70%, #000));
+  box-shadow: 0 6px 14px -4px color-mix(in srgb, var(--pc) 70%, transparent), inset 0 -3px 6px rgb(0 0 0 / .18); }
+.mpcore { width: 15px; height: 15px; border-radius: 50%; background: var(--paper); border: 2.5px solid color-mix(in srgb, var(--pc) 40%, #fff); }
+.mpin[data-mastery="2"] .mpcore { background: var(--pc); border-color: #fff; }
+.mpin[data-mastery="1"] .mpcore { background: linear-gradient(90deg, var(--pc) 50%, var(--paper) 50%); }
+.mpneedle { position: absolute; left: 50%; top: 37px; width: 3px; height: 31px; margin-left: -1.5px; border-radius: 0 0 2px 2px; background: linear-gradient(90deg, #b9bcc8, #eef0f5 45%, #8d90a0); }
+.mpshadow { position: absolute; left: 50%; bottom: -3px; width: 14px; height: 6px; margin-left: -7px; border-radius: 50%; background: rgb(0 0 0 / .28); filter: blur(1.5px); }
+.mplabel { position: absolute; right: 30px; bottom: 52px; display: grid; gap: 1px; width: max-content; max-width: 200px; padding: 7px 11px; border-radius: 12px; text-align: left;
+  background: var(--paper); border: 1px solid color-mix(in srgb, var(--pc) 35%, var(--line)); box-shadow: 0 10px 24px -14px rgb(0 0 0 / .45); opacity: 0; transform: translateY(4px) scale(.96); transform-origin: 100% 100%; pointer-events: none; transition: opacity .18s, transform .18s; }
+.mplabel small { font: 700 10.5px var(--sans, system-ui); letter-spacing: .06em; text-transform: uppercase; color: color-mix(in srgb, var(--pc) 75%, var(--ink)); }
+.mplabel b { font: 600 13px/1.3 var(--sans, system-ui); color: var(--ink); white-space: normal; }
+.mpin:focus-visible .mplabel { opacity: 1; transform: none; }
+.mpin:focus-visible .mphead { outline: 2px solid var(--cobalt); outline-offset: 3px; }
+@media (hover: hover) { .mpin:hover .mplabel { opacity: 1; transform: none; } .mpin:hover .mpstem { transform: rotate(calc(var(--pa) * .6)) translateY(-4px); } }
+.mpin:active .mpstem { transform: rotate(var(--pa)) scale(.94); }
+#dial.intro3d .mpin { animation: mpinrise 1.75s cubic-bezier(.3, .05, .2, 1) both; }
+#dial.intro3d .mpstem { animation: mpinstand 1.75s cubic-bezier(.3, .05, .2, 1) both; }
+/* it waits until the dial has nearly turned to face you, then rises out of the hub, stands up, and moves to its place */
+@keyframes mpinrise {
+  0%, 46% { transform: translate(0px, 30px) translateZ(0px) scale(.3); opacity: 0; }
+  60% { transform: translate(0px, -10px) translateZ(300px) scale(1.35); opacity: 1; }
+  82% { transform: translate(calc(var(--px) * .8), calc(var(--py) * .8)) translateZ(140px) scale(1.12); }
+  100% { transform: translate(var(--px), var(--py)) translateZ(0px) scale(1); }
+}
+@keyframes mpinstand { 0%, 48% { transform: rotateX(-80deg); } 64% { transform: rotateX(0deg); } 100% { transform: rotate(var(--pa)); } }
+@media (prefers-reduced-motion: reduce) { #dial.intro3d .mpin, #dial.intro3d .mpstem { animation: none; } .mpstem { transition: none; } }
+
+/* Marker is the note's main action: a filled, glowing button in the app's colours, bigger than anything else in the
+   header, its label kept even on narrow screens. While it's waiting for a tap on the page it turns outlined. */
+.marker1 .b3.drop { height: 46px; padding: 0 22px 0 14px; gap: 10px; border: 0; color: #fff; font-size: 16px; font-weight: 700; letter-spacing: -.01em;
+  background: linear-gradient(120deg, var(--g6), var(--cobalt) 55%, var(--g5)); background-size: 160% 100%; background-position: 0 0;
+  box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--cobalt) 80%, transparent), inset 0 1px 0 rgb(255 255 255 / .25); transition: background-position .5s, transform .16s cubic-bezier(.2, .9, .25, 1.5), box-shadow .2s; }
+.marker1 .b3.drop .b3dot { width: 20px; height: 20px; color: #fff; }
+.marker1 .b3.drop .b3dot::before, .marker1 .b3.drop .b3dot::after { background: var(--cobalt); width: 10px; margin-left: -5px; }
+.marker1 .b3.drop .b3dot { box-shadow: 0 0 0 0 rgb(255 255 255 / .6); animation: dropglow 2.8s ease-out infinite; }
+@keyframes dropglow { 0% { box-shadow: 0 0 0 0 rgb(255 255 255 / .55); } 60%, 100% { box-shadow: 0 0 0 9px rgb(255 255 255 / 0); } }
+@media (hover: hover) { .marker1 .b3.drop:hover { background-position: 100% 0; transform: translateY(-2px); box-shadow: 0 14px 30px -10px color-mix(in srgb, var(--cobalt) 90%, transparent), inset 0 1px 0 rgb(255 255 255 / .3); } }
+.marker1 .b3.drop.on { background: var(--paper); color: var(--cobalt); box-shadow: inset 0 0 0 2px var(--cobalt), 0 0 0 5px color-mix(in srgb, var(--cobalt) 18%, transparent); }
+.marker1 .b3.drop.on .b3dot { color: var(--cobalt); animation: none; }
+.marker1 .b3.drop.on .b3dot::before, .marker1 .b3.drop.on .b3dot::after { background: var(--paper); }
+.marker1 .b3.mtools { height: 46px; }
+.marker1 .b3.drop { border-radius: 99px 0 0 99px; }
+@media (max-width: 720px) { .marker1 .b3.drop span { display: inline; } .marker1 .b3.drop { padding: 0 16px 0 12px; font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .marker1 .b3.drop .b3dot { animation: none; } }
+.stage.sheeting .marker1 .b3.drop, .stage.sheeting .marker1 .b3.mtools { height: 36px; font-size: 14px; }

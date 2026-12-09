@@ -14,7 +14,9 @@ import { newMarker } from "./store";
 import { renderTeacher } from "./teacher/workspace";
 import { mdToNoteHtml } from "./md";
 import { getRole, pickRole, roleFromAddress } from "./role";
-import { installDevSwitch } from "./devSwitch";
+import { FRESH, installDevSwitch } from "./devSwitch";
+import { ANON_DB } from "./store";
+import { sb } from "./sync";
 import { applyPilot, PILOT } from "./pilot";
 import { openFeedback } from "./feedback";
 import { startTour, tourDone } from "./tour";
@@ -233,11 +235,31 @@ async function takeClassNotes() {
   } finally { takingClassNotes = false; }
 }
 
+/** The dev switch's Welcome: start over as a new user on this device. Signed-out notes and this device's settings go
+ *  (the look is kept); an account's notes stay on the device and online, it's just signed out here. Then the welcome
+ *  dial, and the role picked opens with the sample notes and the tour. Development only. */
+async function freshStart(): Promise<boolean> {
+  let fresh = false;
+  try { fresh = localStorage.getItem(FRESH) === "1"; } catch { return false; }
+  if (!fresh) return false;
+  let signedIn = false;
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (/^sb-.*-auth-token$/.test(k)) signedIn = true;
+      if ((k.startsWith("lb-") && k !== "lb-theme") || /^sb-.*-auth-token$/.test(k)) localStorage.removeItem(k);
+    }
+  } catch { /* storage blocked: nothing to clear */ }
+  if (signedIn) await sb?.auth.signOut({ scope: "local" }).catch(() => {}); // this device only; the account is untouched
+  await new Promise<void>(res => { try { const r = indexedDB.deleteDatabase(ANON_DB); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch { res(); } });
+  return true;
+}
+
 async function boot() {
   // Students get the notes app, teachers the presentations side; the choice is made once per device.
   applyPilot(openFeedback);
   roleFromAddress();
   if (!PILOT) installDevSwitch(); // the dev switch is for development only (see src/devSwitch.ts); testers never see it
+  const fresh = !PILOT && await freshStart();
   let role = getRole();
   const firstRun = !role;
   if (role) document.documentElement.dataset.role = role;
@@ -252,7 +274,7 @@ async function boot() {
   await openStore(owner);
   // A signed-in account gets its starter note only once it's known to be empty, so each new device doesn't add another.
   if (!owner) await seedWelcome();
-  if (import.meta.env.VITE_ARTIFACT) await (await import("./demo")).seedDemo();
+  if (import.meta.env.VITE_ARTIFACT || (fresh && !owner)) await (await import("./demo")).seedDemo();
   installHomeListeners();
   const tb = $("#themeBtn")!, labelTheme = () => tb.setAttribute("aria-label", isDark() ? "Switch to light mode" : "Switch to dark mode");
   tb.onclick = toggleTheme; onTheme(labelTheme); labelTheme();
