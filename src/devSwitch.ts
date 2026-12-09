@@ -6,6 +6,8 @@ import { classroomShowing, leaveClassroom, openClassroom, redrawNotes } from "./
    A small "DEV" dot in the bottom-left corner of every screen. It opens three buttons that flip this device between
    Just me, Student and Teacher and take you to that side's home, plus "Welcome" to see the first-run dial again. */
 const KEY = "liveboard-role";
+/** Set by Welcome: the next launch is a fresh start (read in src/main.ts). */
+export const FRESH = "lb-dev-fresh";
 const NAMES: Record<Role, string> = { individual: "Just me", student: "Student", teacher: "Teacher", parent: "Parent" };
 
 export function installDevSwitch() {
@@ -29,7 +31,9 @@ export function installDevSwitch() {
   dot.onclick = () => dot.setAttribute("aria-expanded", String(el.classList.toggle("open")));
   el.querySelectorAll<HTMLButtonElement>("[data-dev]").forEach(b => b.onclick = () => {
     const to = b.dataset.dev!;
-    if (to === "welcome") { try { localStorage.removeItem(KEY); } catch {} if (import.meta.env.VITE_ARTIFACT) location.reload(); else location.assign(notesHome); return; }
+    // Welcome starts over as a brand-new user: the next launch clears this device's signed-out notes and settings,
+    // shows the welcome dial, and opens the role picked with the sample notes and the tour (src/main.ts, freshStart)
+    if (to === "welcome") { try { localStorage.removeItem(KEY); localStorage.setItem(FRESH, "1"); } catch {} if (import.meta.env.VITE_ARTIFACT) location.reload(); else location.assign(notesHome); return; }
     if (!isRole(to)) return;
     setRole(to);
     el.querySelectorAll<HTMLElement>("[data-dev]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.dev === to)));

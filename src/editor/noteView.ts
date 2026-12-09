@@ -400,7 +400,16 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   const toolsBtn = $("#toolsBtn", stage)!, toolbar = $("#toolbar", stage)!;
   // the Marker control's menu: the page-wide tools (Format bar, writing by hand, Focus) live with the marker
   const markTools = $("#markTools", stage)!, markMenu = $("#markMenu", stage)!;
-  const showMarkMenu = (on: boolean) => { markMenu.hidden = !on; markTools.setAttribute("aria-expanded", String(on)); if (on) markMenu.querySelector<HTMLElement>(".mmi")?.focus({ preventScroll: true }); };
+  const showMarkMenu = (on: boolean) => {
+    markMenu.hidden = !on; markTools.setAttribute("aria-expanded", String(on));
+    if (!on) return;
+    // keep it on screen: on a phone the Marker control can sit at the left, where a right-aligned menu would hang off
+    markMenu.style.translate = "";
+    const r = markMenu.getBoundingClientRect(), edge = 8;
+    if (r.left < edge) markMenu.style.translate = `${Math.round(edge - r.left)}px 0`;
+    else if (r.right > innerWidth - edge) markMenu.style.translate = `${Math.round(innerWidth - edge - r.right)}px 0`;
+    markMenu.querySelector<HTMLElement>(".mmi")?.focus({ preventScroll: true });
+  };
   markTools.onclick = e => { e.stopPropagation(); showMarkMenu(markMenu.hidden); };
   markMenu.addEventListener("click", e => { if ((e.target as Element).closest(".mmi")) showMarkMenu(false); });
   markMenu.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); showMarkMenu(false); markTools.focus(); } });

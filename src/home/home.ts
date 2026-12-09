@@ -99,6 +99,22 @@ function inScope(m: Marker) {
 const queue = () => liveMarkers().filter(m => isDue(m) && recallable(m) && inScope(m)).sort((a, b) => a.due - b.due).slice(0, 20);
 const doneToday = () => state.meta.studyDays.includes(dayKey(Date.now()));
 
+/* ---------- the latest-marker pin ----------
+   The newest marker stands up out of the dial like a pin: it rises from the hub in the opening 3D swing, then stays,
+   just outside the ring at 2π/3 (30° to the left of the newest note at the top). One tap opens that marker. */
+const PIN_DEG = -30;
+function latestMarker() {
+  return liveMarkers().filter(m => !m.closedAt && !m.detachedAt && note(m.noteId) && !note(m.noteId)!.deleted).sort((a, b) => b.createdAt - a.createdAt)[0] || null;
+}
+function markerPin() {
+  const m = latestMarker();
+  if (!m) return "";
+  const n = note(m.noteId)!, text = (m.text || n.title || "Your latest marker").replace(/\s+/g, " ").trim();
+  return `<button class="mpin" id="mPin" data-marker="${m.id}" data-mastery="${m.mastery}" style="--pa:${PIN_DEG}deg;--pc:${courseColor(n.courseId)}" aria-label="Latest marker: ${esc(text.slice(0, 80))}. Opens it in ${esc(n.title || "its note")}.">
+    <span class="mpstem" aria-hidden="true"><i class="mphead"><i class="mpcore"></i></i><i class="mpneedle"></i><i class="mpshadow"></i></span>
+    <span class="mplabel" aria-hidden="true"><small>Latest marker</small><b>${esc(text.length > 46 ? text.slice(0, 44) + "…" : text)}</b></span></button>`;
+}
+
 /* ---------- morning strip ---------- */
 /** Under the greeting, the markers that need you: the ones still unsure, newest first, one tap back into each. Then
  *  the map of everything you've marked. Markers lead the home screen; notes are where they live. */
@@ -427,7 +443,7 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
   const prevRot = rot, prevTarget = target;
   stage.innerHTML = `<div class="dialwrap"><div class="morning" id="morning"></div>
     <div id="dial" tabindex="0" role="group" aria-roledescription="dial" aria-label="Your notes, arranged by when you last opened them. Use the arrow keys to spin and Enter to open.">
-      <div class="dialgrid" aria-hidden="true"></div><div class="dialglow" aria-hidden="true"></div><div class="ringline" id="ringline"></div><div id="folders"></div>
+      <div class="dialgrid" aria-hidden="true"></div><div class="dialglow" aria-hidden="true"></div><div class="ringline" id="ringline"></div><div id="folders"></div>${markerPin()}
       <div class="hub" id="hub"><div class="hubring" id="hubring" aria-hidden="true"></div><div class="hubticks" id="hubticks" aria-hidden="true"></div><svg class="hubprog" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>
         <div class="info" id="info" aria-live="polite"></div>
         <div class="hubacts">
@@ -439,6 +455,8 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
     <section class="follow" id="follow"></section></div>`;
   $("#folders")!.innerHTML = items.map(itemHTML).join("");
   $("#hub")!.querySelectorAll<HTMLButtonElement>(".hbtn").forEach(b => b.onclick = () => (b.dataset.act === "blank" ? h.newBlank() : h.importFile()));
+  $("#mPin")?.addEventListener("click", e => { e.stopPropagation(); const m = state.markers.get((e.currentTarget as HTMLElement).dataset.marker!); if (m && note(m.noteId)) { setPendingOpen(m.id); h.openNote(m.noteId); } });
+  $("#mPin")?.addEventListener("pointerdown", e => e.stopPropagation()); // a tap on the pin isn't the start of a spin
   renderMorning();
   renderFollow();
   // every folder by subject, outside time, from the right edge (rotunda.ts)
@@ -567,6 +585,9 @@ function sizeDial() {
   const ai = items.findIndex(f => f.add), prev = ai > 0 ? items[ai - 1] : null;
   if (prev && !prev.custom) items[ai].ang = prev.ang + prev.span * 0.5 + items[ai].span * 0.12;
   paintRing();
+  // the latest-marker pin stands just outside the ring, up and to the left of the newest note (see markerPin)
+  const pin = $("#mPin");
+  if (pin) { const a = PIN_DEG * Math.PI / 180, r = rF + Math.max(6, maxW * 0.06); pin.style.setProperty("--px", (Math.sin(a) * r).toFixed(1) + "px"); pin.style.setProperty("--py", (-Math.cos(a) * r).toFixed(1) + "px"); }
   items.forEach((f, i) => {
     const el = G.els[i];
     el.style.setProperty("--W", f.W + "px");

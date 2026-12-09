@@ -56,6 +56,17 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.evaluate(() => { location.hash = ""; }); await p.waitForSelector("#dial [data-n]"); await p.waitForTimeout(600);
   const first = await p.evaluate(() => { const e = document.querySelector("#dial [data-n]"); return e?.dataset.n; });
   ok(first === other.id, `opening an older note puts it first on the dial (${other.title}; first is ${first})`);
+
+  // the dev switch's Welcome starts over as a new user: the welcome dial, then the role picked opens fresh, with the
+  // sample notes and the tour, and nothing made before (a note written above is gone)
+  await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const t = r.result.transaction("notes", "readwrite"); t.objectStore("notes").put({ id: "mine-1", courseId: "", title: "MY OWN NOTE", kind: "blank", html: "<p>x</p>", plain: "x", createdAt: Date.now(), updatedAt: Date.now(), openedAt: Date.now() }); t.oncomplete = () => { r.result.close(); res(); }; }; }));
+  await p.evaluate(() => localStorage.setItem("lb-toured", "1"));
+  await p.click("#devDot"); await p.click('#devSwitch [data-dev="welcome"]'); await p.waitForSelector(".welcome .wopt", { timeout: 20000 });
+  await p.click('.wopt:has-text("Just me")'); await p.click('.wopt:has-text("Just me")');
+  await p.waitForSelector("#dial [data-n]", { timeout: 20000 });
+  const after = await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("notes").objectStore("notes").getAll(); q.onsuccess = () => { res({ mine: q.result.some(n => n.id === "mine-1"), demo: q.result.filter(n => n.id.startsWith("demo-n-")).length }); r.result.close(); }; }; }));
+  ok(!after.mine && after.demo > 5, `Welcome, then a role, opens a fresh start with the sample notes (${JSON.stringify(after)})`);
+  ok(await p.waitForSelector("#tourGo", { timeout: 8000 }).then(() => true, () => false), "and the tour starts, as it would for a new user");
   await b.close(); server.close(); fs.rmSync(dir, { recursive: true, force: true });
   console.log(errs.length ? "\nFAILURES:\n" + errs.join("\n") : "\nALL PREVIEW CHECKS PASS");
   process.exit(errs.length ? 1 : 0);

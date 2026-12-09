@@ -643,6 +643,16 @@ const BASE = process.env.BASE || "http://localhost:4173";
       const ox = Math.min(A.right, P.right) - Math.max(A.left, P.left), oy = Math.min(A.bottom, P.bottom) - Math.max(A.top, P.top);
       return { overlap: ox > 0 && oy > 0, behind: +getComputedStyle(all[add]).zIndex < +getComputedStyle(all[add - 1]).zIndex }; });
     ok(tuck.overlap && tuck.behind, "New folder tucks in behind the last folder, wherever the dial ends, not stranded further round the ring (" + JSON.stringify(tuck) + ")");
+    // the newest marker stands out of the dial as a pin, up and to the left of the newest note (2π/3), and opens it
+    await f.waitForFunction(() => !document.querySelector("#dial.intro3d"), null, { timeout: 8000 }).catch(() => {}); await f.waitForTimeout(400);
+    const pin = await f.evaluate(() => { const p = document.querySelector("#mPin .mphead"), d = document.querySelector("#dial"); if (!p) return null; const a = p.getBoundingClientRect(), b = d.getBoundingClientRect();
+      const x = a.left + a.width / 2 - (b.left + b.width / 2), y = a.top + a.height / 2 - (b.top + b.height / 2); return { deg: Math.round(Math.atan2(x, -y) * 180 / Math.PI), out: Math.hypot(x, y) / (b.width / 2), id: document.querySelector("#mPin").dataset.marker }; });
+    ok(!!pin && pin.deg > -50 && pin.deg < -15 && pin.out > 0.6, "the latest marker stands out of the dial as a pin, left of the newest note " + JSON.stringify(pin));
+    if (pin) {
+      await f.click("#mPin .mphead"); await f.waitForSelector(".mws");
+      ok(await f.evaluate(id => document.querySelector(".mws")?.dataset.mid === id, pin.id) && /#note-/.test(f.url()), "tapping the pin opens that marker in its note");
+      await f.keyboard.press("Escape"); await f.click("#backBtn"); await f.waitForSelector("#dial"); await f.waitForTimeout(900);
+    }
     await f.click(".folder.addf .addbtn"); await f.waitForSelector(".fedit");
     await f.fill("#feNameIn", "Recipes"); await f.click('.fe-sw[data-color="#FF9F1C"]'); await f.click('.fe-bg[data-bg="dots"]'); await f.click('.fe-ic[data-icon="☕"]');
     ok(await f.$eval("#fePrev", e => e.dataset.bg) === "dots" && await f.textContent("#feName") === "Recipes" && await f.textContent("#feTabIcon") === "☕", "the folder maker shows a live preview of the name, background and mark");
