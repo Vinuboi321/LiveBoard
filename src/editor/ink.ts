@@ -2,6 +2,7 @@ import { note, patchNote, onRemote } from "../store";
 import type { Stroke } from "../types";
 import { esc, toast, uid } from "../util";
 import { isDark, onTheme } from "../theme";
+import { isDarkSheet } from "../sheets";
 
 /*
   Handwriting. The Apple Pencil always writes ink on an open note: on the written part and on PDF pages. Its touches
@@ -167,11 +168,13 @@ const TOOL_NAMES: Record<string, [string, string]> = {
 /** Tools with options in a pop-up. */
 const HAS_OPTIONS = new Set(["pen", "hl", "erase", "shape", "text", "tape", "laser"]);
 
-let current: { destroy: () => void; setMouseInk: (on: boolean) => void; mouseInk: () => boolean; unlock: () => void; refresh: () => void } | null = null;
+let current: { destroy: () => void; setMouseInk: (on: boolean) => void; mouseInk: () => boolean; unlock: () => void; refresh: () => void; repaint: () => void } | null = null;
 export const destroyInk = () => { current?.destroy(); current = null; };
 export const inkControls = () => current;
 
 export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, opts: Opts) {
+  /** Black ink shows light on a dark page: the app in dark mode, or a dark sheet (Blueprint, Chalkboard, Night). A light sheet keeps it black even in dark mode. */
+  const darkPage = () => (paper.dataset.sheet ? isDarkSheet(paper.dataset.sheet) : isDark());
   destroyInk();
   const pr0 = loadPrefs();
   let tool: Tool = "pen", prevTool: Tool = "pen", mouseInk = false, dead = false, locked = false;
@@ -261,7 +264,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     const p = st.pts, scale = sx / REF;
     if (p.length < 3) return;
     // black ink reads as light ink on a dark page (PDF pages stay white, so they keep it black)
-    const dark = isDark() && st.page === undefined;
+    const dark = darkPage() && st.page === undefined;
     st = dark && st.color === INK_COLORS[0] ? { ...st, color: "#e9e9f2" } : st;
     if (st.tool === "text") { if (st.id !== editingText) paintText(ctx, st, sx, sy); return; }
     if (st.tool === "img") { paintImg(ctx, st, sx, sy); return; }
@@ -305,7 +308,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     ctx.restore();
   }
   function paintText(ctx: CanvasRenderingContext2D, st: Stroke, sx: number, sy: number) {
-    const dark = isDark() && st.page === undefined && !st.bg, fs = st.w * sx / REF, pad = st.bg ? fs * STICKY_PAD : 0;
+    const dark = darkPage() && st.page === undefined && !st.bg, fs = st.w * sx / REF, pad = st.bg ? fs * STICKY_PAD : 0;
     ctx.save();
     if (st.bg) { // a sticky note: a little card with a soft shadow
       const b = box(st, sx, sy);
@@ -592,7 +595,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     ta.className = "inktext" + (st.bg ? " sticky" : ""); ta.value = st.text || ""; ta.rows = 1; ta.spellcheck = true;
     ta.setAttribute("aria-label", st.bg ? "Sticky note" : "Text box");
     const fs = st.w * sx / REF, pad = st.bg ? fs * STICKY_PAD : 0;
-    const dark = isDark() && st.page === undefined && !st.bg;
+    const dark = darkPage() && st.page === undefined && !st.bg;
     Object.assign(ta.style, { left: st.pts[0] * sx + "px", top: st.pts[1] * sy + "px", font: `500 ${fs}px ${TEXT_FONT}`, lineHeight: "1.3", padding: pad + "px", color: dark && st.color === INK_COLORS[0] ? "#e9e9f2" : st.color, ...(st.bg ? { background: st.bg } : {}) });
     const maxW = st.mw! * sx;
     const fit = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; if (st.bg) { ta.style.width = maxW + "px"; return; } ta.style.width = "auto"; ta.style.width = Math.min(Math.max(ta.scrollWidth + 4, fs * 4), maxW) + "px"; ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; };
@@ -992,7 +995,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     const styleB = strip.querySelector<HTMLButtonElement>('[data-a="style"]')!;
     styleB.hidden = !HAS_OPTIONS.has(tool);
     if (styleB.hidden && topPop === "style") topPop = null;
-    const ink0 = isDark() && color === INK_COLORS[0] ? "#e9e9f2" : color;
+    const ink0 = darkPage() && color === INK_COLORS[0] ? "#e9e9f2" : color;
     styleB.style.setProperty("--ssw", tool === "hl" ? (hlGrad ? `linear-gradient(90deg, ${GRADS[hlGrad].join(", ")})` : hlColor) : tool === "tape" ? tapeColor : tool === "laser" ? laserColor : tool === "erase" ? "transparent" : ink0);
     styleB.style.setProperty("--ssz", Math.round(Math.max(3, Math.min(12, tool === "hl" ? hlW / 2.6 : tool === "erase" ? eraseR / 2.6 : tool === "text" ? textSize / 2.6 : width * 1.6 + 2))) + "px");
     styleB.setAttribute("aria-expanded", String(topPop === "style"));
@@ -1118,7 +1121,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   ro.observe(wrap);
   paper.querySelectorAll(".pdfpage").forEach(p => ro.observe(p));
   const offRemote = onRemote((kind, ids) => { if (kind === "notes" && ids.includes(noteId) && !live) redraw(); });
-  const offTheme = onTheme(() => redraw());
+  const offTheme = onTheme(() => { redraw(); topKey = ""; syncBar(); });
   requestAnimationFrame(() => { if (!dead) redraw(); });
   syncBar();
   if (pencilDevice() && !scribble()) lock(true); // an iPad (or anything a pencil has written on) starts in pencil mode: ink, no Scribble
@@ -1126,6 +1129,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   current = {
     setMouseInk: (on: boolean) => setMouseInk(on), mouseInk: () => mouseInk, unlock: () => lock(false),
     refresh: () => { topKey = ""; syncBar(); },
+    repaint: () => { redraw(); topKey = ""; syncBar(); },
     destroy() {
       dead = true;
       clearTimeout(holdTimer); clearTimeout(tqTimer); cancelAnimationFrame(laserRaf);

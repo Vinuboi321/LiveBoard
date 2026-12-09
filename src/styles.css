@@ -2791,3 +2791,70 @@ body:has(.fcback) .focuscue { display: none; }
 .paper.readonly .nt[data-a="more"] { color: #fff; background: linear-gradient(135deg, var(--g5), var(--g6) 55%, var(--g7)); }
 .paper.fingerink .editorwrap { touch-action: none; }
 .ntpop > * { flex-shrink: 0; }
+
+/* ---------- app themes: a palette for the whole app, each with a light and a dark side (theme.ts PALETTES) ---------- */
+:root[data-palette="paper"] { --desk: #F4EFE6; --paper: #FFFDF8; --ink: #2B2620; --muted: #7A6F62; --line: #E6DDCF; --cobalt: #B4532A; --oncobalt: #FFFFFF; --g4: #6E8B5B; --g5: #D9822B; --g6: #B4532A; --g7: #8C3B4A; }
+:root[data-palette="paper"][data-theme="dark"] { --desk: #1C1813; --paper: #2A241D; --ink: #F3EBDD; --muted: #B9AC98; --line: #40372C; --cobalt: #E08A5A; --oncobalt: #1C1813; --g4: #8FAE7A; --g5: #D99A4E; --g6: #C8643A; --g7: #B4566C; }
+@media (prefers-color-scheme: dark) { :root[data-palette="paper"]:not([data-theme="light"]) { --desk: #1C1813; --paper: #2A241D; --ink: #F3EBDD; --muted: #B9AC98; --line: #40372C; --cobalt: #E08A5A; --oncobalt: #1C1813; --g4: #8FAE7A; --g5: #D99A4E; --g6: #C8643A; --g7: #B4566C; } }
+:root[data-palette="ocean"] { --desk: #EEF5F8; --paper: #FFFFFF; --ink: #10263A; --muted: #5B7183; --line: #D8E6EE; --cobalt: #0A7EA4; --oncobalt: #FFFFFF; --g4: #38BDF8; --g5: #1E7FE0; --g6: #0A7EA4; --g7: #0F9F90; }
+:root[data-palette="ocean"][data-theme="dark"] { --desk: #0B1A26; --paper: #12283A; --ink: #E6F3FA; --muted: #93AFC2; --line: #23415A; --cobalt: #4FC3F7; --oncobalt: #0B1A26; --g4: #38BDF8; --g5: #3B8BEB; --g6: #1A9DB5; --g7: #14A898; }
+@media (prefers-color-scheme: dark) { :root[data-palette="ocean"]:not([data-theme="light"]) { --desk: #0B1A26; --paper: #12283A; --ink: #E6F3FA; --muted: #93AFC2; --line: #23415A; --cobalt: #4FC3F7; --oncobalt: #0B1A26; --g4: #38BDF8; --g5: #3B8BEB; --g6: #1A9DB5; --g7: #14A898; } }
+:root[data-palette="forest"] { --desk: #EFF3EC; --paper: #FCFDFB; --ink: #1E2A1F; --muted: #637364; --line: #DCE5D8; --cobalt: #2F7D4F; --oncobalt: #FFFFFF; --g4: #3FA796; --g5: #4E9A4A; --g6: #2F7D4F; --g7: #7E9A2E; }
+:root[data-palette="forest"][data-theme="dark"] { --desk: #121A14; --paper: #1C2A1F; --ink: #E8F1E6; --muted: #9DB39E; --line: #2E4332; --cobalt: #6CCB8A; --oncobalt: #121A14; --g4: #4FC0AA; --g5: #5DA651; --g6: #3C9A66; --g7: #8DA436; }
+@media (prefers-color-scheme: dark) { :root[data-palette="forest"]:not([data-theme="light"]) { --desk: #121A14; --paper: #1C2A1F; --ink: #E8F1E6; --muted: #9DB39E; --line: #2E4332; --cobalt: #6CCB8A; --oncobalt: #121A14; --g4: #4FC0AA; --g5: #5DA651; --g6: #3C9A66; --g7: #8DA436; } }
+:root[data-palette="sunset"] { --desk: #FCF1EE; --paper: #FFFFFF; --ink: #2E1B24; --muted: #86606C; --line: #F1DDD8; --cobalt: #E0565B; --oncobalt: #FFFFFF; --g4: #FFB347; --g5: #F07A45; --g6: #E0565B; --g7: #C8407F; }
+:root[data-palette="sunset"][data-theme="dark"] { --desk: #1F1219; --paper: #2D1A24; --ink: #FCEDEF; --muted: #C59BA8; --line: #4A2B39; --cobalt: #FF7B7F; --oncobalt: #1F1219; --g4: #FFC266; --g5: #F0804F; --g6: #E65A60; --g7: #D0508C; }
+@media (prefers-color-scheme: dark) { :root[data-palette="sunset"]:not([data-theme="light"]) { --desk: #1F1219; --paper: #2D1A24; --ink: #FCEDEF; --muted: #C59BA8; --line: #4A2B39; --cobalt: #FF7B7F; --oncobalt: #1F1219; --g4: #FFC266; --g5: #F0804F; --g6: #E65A60; --g7: #D0508C; } }
+:root[data-palette="graphite"] { --desk: #F3F3F3; --paper: #FFFFFF; --ink: #1A1A1A; --muted: #6B6B6B; --line: #E2E2E2; --cobalt: #333333; --oncobalt: #FFFFFF; --g4: #9A9A9A; --g5: #5E5E5E; --g6: #3A3A3A; --g7: #757575; }
+:root[data-palette="graphite"][data-theme="dark"] { --desk: #121212; --paper: #1E1E1E; --ink: #EDEDED; --muted: #A0A0A0; --line: #333333; --cobalt: #D6D6D6; --oncobalt: #121212; --g4: #808080; --g5: #6B6B6B; --g6: #575757; --g7: #7A7A7A; }
+@media (prefers-color-scheme: dark) { :root[data-palette="graphite"]:not([data-theme="light"]) { --desk: #121212; --paper: #1E1E1E; --ink: #EDEDED; --muted: #A0A0A0; --line: #333333; --cobalt: #D6D6D6; --oncobalt: #121212; --g4: #808080; --g5: #6B6B6B; --g6: #575757; --g7: #7A7A7A; } }
+:root[data-palette="neon"] { --desk: #F5F3FF; --paper: #FFFFFF; --ink: #160F2E; --muted: #6A6290; --line: #E4E0F7; --cobalt: #7C3AED; --oncobalt: #FFFFFF; --g4: #22D3EE; --g5: #0891B2; --g6: #7C3AED; --g7: #DB2777; }
+:root[data-palette="neon"][data-theme="dark"] { --desk: #07060F; --paper: #12102A; --ink: #F5F3FF; --muted: #A49EC9; --line: #2A2552; --cobalt: #22D3EE; --oncobalt: #07060F; --g4: #34D399; --g5: #0EA5C6; --g6: #9333EA; --g7: #E0479A; }
+@media (prefers-color-scheme: dark) { :root[data-palette="neon"]:not([data-theme="light"]) { --desk: #07060F; --paper: #12102A; --ink: #F5F3FF; --muted: #A49EC9; --line: #2A2552; --cobalt: #22D3EE; --oncobalt: #07060F; --g4: #34D399; --g5: #0EA5C6; --g6: #9333EA; --g7: #E0479A; } }
+
+/* ---------- note themes: the colour of a note's sheet (sheets.ts). Only the sheet changes; the app around it keeps its theme. ---------- */
+.paper[data-sheet="white"] .editorwrap { --paper: #FFFFFF; --ink: #1D1B2E; --muted: #6C6A80; --line: #E4E3EC; --rule: rgb(91 75 255 / .22); --grid: rgb(91 75 255 / .22); --dot: rgb(29 27 46 / .24); color-scheme: light; }
+.paper[data-sheet="cream"] .editorwrap { --paper: #FBF5E6; --ink: #2B2620; --muted: #7A6F62; --line: #E8DCC4; --rule: rgb(150 110 60 / .28); --grid: rgb(150 110 60 / .28); --dot: rgb(90 70 40 / .3); color-scheme: light; }
+.paper[data-sheet="legal"] .editorwrap { --paper: #FFF6BF; --ink: #22221C; --muted: #6D6640; --line: #E8DC8A; --rule: rgb(60 120 200 / .38); --grid: rgb(60 120 200 / .38); --dot: rgb(60 90 140 / .35); color-scheme: light; }
+.paper[data-sheet="rose"] .editorwrap { --paper: #FDEEF1; --ink: #3A1F29; --muted: #8A5F6C; --line: #F2D3DA; --rule: rgb(210 90 120 / .28); --grid: rgb(210 90 120 / .28); --dot: rgb(140 60 85 / .3); color-scheme: light; }
+.paper[data-sheet="mint"] .editorwrap { --paper: #E9F6EF; --ink: #1C2E25; --muted: #557263; --line: #CDE8D9; --rule: rgb(40 140 90 / .28); --grid: rgb(40 140 90 / .28); --dot: rgb(30 90 60 / .3); color-scheme: light; }
+.paper[data-sheet="sky"] .editorwrap { --paper: #EAF3FD; --ink: #13263D; --muted: #557089; --line: #D2E3F7; --rule: rgb(40 110 210 / .28); --grid: rgb(40 110 210 / .28); --dot: rgb(30 70 130 / .3); color-scheme: light; }
+.paper[data-sheet="kraft"] .editorwrap { --paper: #D9BC91; --ink: #2E2112; --muted: #6E5638; --line: #C6A577; --rule: rgb(70 45 15 / .3); --grid: rgb(70 45 15 / .3); --dot: rgb(60 40 15 / .38); color-scheme: light; }
+.paper[data-sheet="blueprint"] .editorwrap { --paper: #1F4F8A; --ink: #EAF2FF; --muted: #A8C3E8; --line: #3A6AA6; --rule: rgb(255 255 255 / .2); --grid: rgb(255 255 255 / .2); --dot: rgb(255 255 255 / .35); color-scheme: dark; }
+.paper[data-sheet="chalk"] .editorwrap { --paper: #22392E; --ink: #EEF3EA; --muted: #A9BBA9; --line: #3A5446; --rule: rgb(255 255 255 / .15); --grid: rgb(255 255 255 / .15); --dot: rgb(255 255 255 / .3); color-scheme: dark; }
+.paper[data-sheet="night"] .editorwrap { --paper: #16161F; --ink: #E8E8F0; --muted: #9C9CB0; --line: #2E2E3E; --rule: rgb(255 255 255 / .13); --grid: rgb(255 255 255 / .13); --dot: rgb(255 255 255 / .26); color-scheme: dark; }
+.paper[data-sheet] .editorwrap { color: var(--ink); --sheet-edge: color-mix(in srgb, var(--ink) 18%, var(--paper)); }
+.paper[data-sheet] .editorwrap .body :is(code, pre) { background: color-mix(in srgb, var(--ink) 8%, var(--paper)); }
+.paper.sheeted[data-sheet] .editorwrap, .paper.sheeted.paged[data-sheet] .pg { border-color: color-mix(in srgb, var(--ink) 16%, var(--paper)); }
+.paper.sheeted[data-sheet="kraft"]:not(.paged) .editorwrap { background-image: radial-gradient(rgb(90 60 20 / .08) 1px, transparent 1.4px); background-size: 7px 7px; }
+.paper[data-sheet="chalk"] .editorwrap { box-shadow: inset 0 0 60px rgb(0 0 0 / .28), 0 10px 28px -14px rgb(0 0 0 / .3); }
+.paper[data-sheet="blueprint"] .pg[data-paper="blank"] { background-image: linear-gradient(rgb(255 255 255 / .06) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .06) 1px, transparent 1px); background-size: 22px 22px; background-position: center 0; }
+
+/* the Sheet colour swatches in the Page menu */
+.pgsheets { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.pgsheet { position: relative; aspect-ratio: 1; border-radius: 9px; border: 1px solid var(--line); background: var(--sb); cursor: pointer; padding: 0; box-shadow: inset 0 -6px 10px -8px rgb(0 0 0 / .25); transition: transform .12s; }
+.pgsheet.auto { background: linear-gradient(135deg, var(--paper) 50%, var(--desk) 50%); }
+.pgsheet.auto i::before { content: "A"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 12px var(--display); color: var(--muted); }
+.pgsheet[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--g6); }
+@media (hover: hover) { .pgsheet:hover { transform: translateY(-1px) scale(1.05); } }
+
+/* ---------- choosing a theme: cards drawn in each theme's own colours (themePicker.ts) ---------- */
+.themepop { position: fixed; z-index: 90; width: min(360px, calc(100vw - 16px)); max-height: calc(100dvh - 80px); overflow: auto; padding: 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); box-shadow: 0 18px 50px -18px rgb(0 0 0 / .45); display: flex; flex-direction: column; gap: 10px; animation: thpop .16s ease-out; }
+@keyframes thpop { from { opacity: 0; transform: translateY(-4px); } }
+.themepop h5 { margin: 0; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.themepop .pophint { margin: 0; font: 12px var(--display); color: var(--muted); }
+.themepop .seg { align-self: flex-start; }
+.thgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.themepop .thgrid { margin: 0; }
+.thcard { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 6px 6px 8px; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--ink); text-align: left; cursor: pointer; transition: transform .12s, border-color .12s; }
+.thcard small { font: 11px/1.25 var(--display); color: var(--muted); }
+.thname { font: 600 12.5px var(--display); padding: 0 2px; }
+.thcard small { padding: 0 2px; }
+.thprev { position: relative; display: block; height: 52px; border-radius: 8px; background: var(--td); overflow: hidden; margin-bottom: 3px; box-shadow: inset 0 0 0 1px rgb(127 127 127 / .18); }
+.thprev i { position: absolute; left: 14%; right: 14%; top: 10px; bottom: -4px; border-radius: 5px 5px 0 0; background: var(--tp); box-shadow: 0 2px 8px -3px rgb(0 0 0 / .35); }
+.thprev b { position: absolute; left: 14%; right: 14%; top: 10px; height: 4px; border-radius: 5px 5px 0 0; background: linear-gradient(90deg, var(--ta), color-mix(in srgb, var(--ta) 45%, #ff4fa3)); }
+.thprev u { position: absolute; left: 24%; right: 30%; top: 22px; height: 14px; background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--ta) 45%, transparent) 0 2px, transparent 2px 7px); border-radius: 1px; }
+.thcard[aria-pressed="true"] { border-color: transparent; box-shadow: 0 0 0 2px var(--g6); }
+@media (hover: hover) { .thcard:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--g6) 45%, var(--line)); } }
+.palettebtn[aria-expanded="true"] { background: color-mix(in srgb, var(--g6) 16%, transparent); }
+html.themefade, html.themefade *, html.themefade *::before, html.themefade *::after { transition: background-color .4s ease, color .4s ease, border-color .4s ease, fill .4s ease !important; }

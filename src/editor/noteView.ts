@@ -19,6 +19,7 @@ import { bindNoteMenu } from "./noteMenu";
 import { destroyPdf, mountPdf } from "./pdfPages";
 import { destroyInk, inkControls, mountInk } from "./ink";
 import { mountPages, PAGE_SIZES } from "./pageLayout";
+import { SHEETS } from "../sheets";
 import { pickPaper } from "../paperPicker";
 import { pdfPlain } from "../store";
 
@@ -101,7 +102,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   const courses = liveCourses();
   const backlinks = liveMarkers().filter(m => m.type === "link" && m.linkNoteId === id && m.noteId !== id);
   stage.innerHTML = `
-    <article class="paper" id="paper" data-paper="${n.paper || ""}">
+    <article class="paper" id="paper" data-paper="${n.paper || ""}"${n.sheet ? ` data-sheet="${esc(n.sheet)}"` : ""}>
       <div class="ptop">
         <div class="pleft">
           <button class="stream" id="backBtn" aria-label="Return to dial">
@@ -332,6 +333,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       const shown = manual ? pages.papers()[cur] : note(id)?.paper || "blank";
       const modes: [string, string, string][] = [["", "One long page", "Scrolls on as far as you write"], ["auto", "Split into pages", "A new page starts when you fill one"], ["manual", "Add pages myself", "Each new page asks for its paper"]];
       return `<h5>Paper${manual && cnt > 1 ? ` · page ${cur + 1}` : ""}</h5><div class="pgpapers">${PAPERS.map(([k, l]) => `<button type="button" class="pgpaper" data-p="${k}" aria-pressed="${shown === k}"><span class="sw ${k}" aria-hidden="true"></span>${l}</button>`).join("")}</div>
+        <h5>Sheet colour</h5><div class="pgsheets" role="group" aria-label="Sheet colour">${SHEETS.map(s => `<button type="button" class="pgsheet${s.id ? "" : " auto"}" data-sheet="${s.id}" aria-pressed="${(note(id)?.sheet || "") === s.id}" title="${s.name}" aria-label="${s.name} sheet" style="--sb:${s.bg}"><i aria-hidden="true"></i></button>`).join("")}</div>
         <h5>Pages</h5><div class="popcol">${modes.map(([k, l, d]) => `<button type="button" class="popbtn lmode" data-lm="${k}" aria-pressed="${(L?.mode || "") === k}"><b>${l}</b><small>${d}</small></button>`).join("")}</div>
         <h5>Page size</h5><span class="segc">${(Object.keys(PAGE_SIZES) as (keyof typeof PAGE_SIZES)[]).map(k => `<button type="button" data-ls="${k}" aria-pressed="${(L?.size || "letter") === k}" ${L ? "" : "disabled"}>${PAGE_SIZES[k][0]}</button>`).join("")}</span>
         ${L && cnt > 1 ? `<h5>Go to page</h5><div class="pgjump">${Array.from({ length: cnt }, (_, i) => `<button type="button" class="szb" data-goto="${i}" aria-pressed="${i === cur}" aria-label="Go to page ${i + 1}">${i + 1}</button>`).join("")}</div>` : ""}
@@ -340,6 +342,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     act(b) {
       const d = b.dataset, L = note(id)?.layout, size = L?.size || "letter";
       if (d.p) { void setPaper(d.p as Paper); return false; }
+      if (d.sheet !== undefined) { void setSheet(d.sheet); return false; }
       if (d.lm !== undefined) {
         if (!d.lm) void setLayout(null);
         else if (d.lm === "auto") void setLayout({ mode: "auto", size });
@@ -361,6 +364,12 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     paper0.dataset.paper = p;
     await patch({ paper: p });
     pages.render(); syncLayout();
+  }
+  /** The note's theme: the colour of its sheet. Unset follows the app. */
+  async function setSheet(s: string) {
+    if (s) paper0.dataset.sheet = s; else delete paper0.dataset.sheet;
+    await patch({ sheet: s || null });
+    inkControls()?.repaint(); syncLayout();
   }
   /** Add page: pick the new page's paper (the last page's first), then go to it. */
   async function addPage() {

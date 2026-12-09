@@ -39,6 +39,8 @@ export interface Note {
   ink?: Stroke[] | null;
   /** The paper the page is drawn on. Unset means the usual plain page. */
   paper?: Paper | null;
+  /** The colour of the note's sheet (sheets.ts SHEETS). Unset follows the app's theme. */
+  sheet?: string | null;
   /** Pages of a set size instead of one long page: split as you write (auto), or added with Add page (manual).
       `papers` are the papers of page 2 onwards (page 1 is `paper`). Unset means one long page. */
   layout?: PageLayout | null;

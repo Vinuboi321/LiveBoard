@@ -325,6 +325,51 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await closePops();
   await p.click('.inkbar [data-a="done"]').catch(() => {});
 
+  /* ----- themes: one for the whole app (header → Themes, or Settings), and a sheet colour for each note (Page menu) ----- */
+  await p.click("#paletteBtn");
+  await p.waitForSelector(".themepop");
+  ok((await p.$$(".themepop .thcard")).length === 7 && await p.isVisible('.themepop .thcard[data-palette-pick="violet"][aria-pressed="true"]'), "Themes in the header shows seven app themes, each drawn in its own colours, with the current one picked");
+  const cobalt = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--cobalt").trim());
+  const was = await cobalt();
+  await p.click('.themepop [data-palette-pick="ocean"]');
+  await p.waitForTimeout(500);
+  ok(await p.evaluate(() => document.documentElement.dataset.palette === "ocean" && localStorage.getItem("lb-palette") === "ocean") && (await cobalt()) !== was && await p.isVisible('.themepop .thcard[data-palette-pick="ocean"][aria-pressed="true"]'), "tapping Ocean recolours the app at once and the pop-up stays open to try another");
+  await p.click('.themepop [data-theme-pick="dark"]');
+  await p.waitForTimeout(500);
+  ok(await p.evaluate(() => document.documentElement.dataset.theme === "dark" && getComputedStyle(document.documentElement).getPropertyValue("--desk").trim().toUpperCase() === "#0B1A26"), "every app theme has a dark side too");
+  await p.keyboard.press("Escape");
+  ok(!(await p.$(".themepop")), "Esc closes Themes");
+  await tool("pen");
+  await p.click('.notetools [data-a="style"]');
+  await p.click('.ntpop [data-c="#1f2430"]');
+  await p.click('.notetools [data-a="page"]');
+  ok((await p.$$(".ntpop .pgsheet")).length === 11 && await p.isVisible('.ntpop .pgsheet[data-sheet=""][aria-pressed="true"]'), "the Page menu has sheet colours for this note, starting with Match app");
+  await p.click('.ntpop .pgsheet[data-sheet="cream"]');
+  await p.waitForTimeout(400);
+  const sheetLook = () => p.evaluate(() => { const w = document.querySelector("#ewrap"), paged = !!document.querySelector("#paper.paged"); return { sheet: document.querySelector("#paper").dataset.sheet, bg: getComputedStyle(paged ? document.querySelector(".pg") : w).backgroundColor, ink: getComputedStyle(document.querySelector('.notetools [data-a="style"]')).getPropertyValue("--ssw").trim().toLowerCase() }; });
+  let look = await sheetLook();
+  ok((await ink()).sheet === "cream" && look.sheet === "cream" && look.bg === "rgb(251, 245, 230)", `picking Cream puts this note on a cream sheet, even with the app dark (${JSON.stringify(look)})`);
+  ok(look.ink !== "#e9e9f2", `on a light sheet black ink stays dark, even with the app dark (${look.ink})`);
+  await p.click('.ntpop .pgsheet[data-sheet="chalk"]');
+  await p.waitForTimeout(400);
+  look = await sheetLook();
+  ok(look.sheet === "chalk" && look.ink === "#e9e9f2", `on a Chalkboard sheet black ink shows light (${look.ink})`);
+  await p.reload();
+  await p.waitForSelector("#editor .ProseMirror");
+  ok(await p.evaluate(() => document.querySelector("#paper").dataset.sheet === "chalk" && document.documentElement.dataset.palette === "ocean"), "the note's sheet colour and the app theme both stick after a reload");
+  await p.click('.notetools [data-a="page"]');
+  await p.click('.ntpop .pgsheet[data-sheet=""]');
+  await p.waitForTimeout(300);
+  ok(!(await ink()).sheet && !(await p.$eval("#paper", e => e.dataset.sheet)), "Match app takes the note back to the app's theme");
+  await closePops();
+  await p.click("#settingsBtn");
+  await p.waitForSelector("#sPalette .thcard");
+  await p.click('#sPalette [data-palette-pick="violet"]');
+  await p.waitForTimeout(400);
+  ok((await p.$$("#sPalette .thcard")).length === 7 && await p.evaluate(() => !document.documentElement.dataset.palette), "Settings → Appearance has the same theme cards; LiveBoard goes back to the usual look");
+  await p.click('#sTheme [data-theme-pick="system"]');
+  await p.click("#sClose");
+
   /* ----- a note with only handwriting is kept when you leave it ----- */
   const id = await p.evaluate(() => location.hash);
   await p.click("#backBtn"); await p.waitForSelector("#dial"); await p.waitForTimeout(600);

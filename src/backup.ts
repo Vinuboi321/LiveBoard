@@ -1,3 +1,4 @@
+import { SHEET_IDS } from "./sheets";
 import DOMPurify from "dompurify";
 import { PIC_SRC } from "./editor/picture";
 import { course, note, state } from "./store";
@@ -108,6 +109,7 @@ export function validateBackup(text: string): ValidBackup {
       createdAt: num(n.createdAt, `${where}'s date`, Date.now()), updatedAt: num(n.updatedAt, `${where}'s date`, Date.now()), openedAt: num(n.openedAt, `${where}'s date`, Date.now()),
       ...(n.pdf !== undefined && n.pdf !== null ? { pdf: checkPdf(n.pdf, where) } : {}),
       ...(["ruled", "blank", "graph", "dotted"].includes(String(n.paper)) ? { paper: n.paper as Note["paper"] } : {}),
+      ...(typeof n.sheet === "string" && SHEET_IDS.includes(n.sheet) ? { sheet: n.sheet } : {}),
       ...(Array.isArray(n.ink) ? { ink: checkInk(n.ink) } : {}),
       ...(checkLayout(n.layout) ? { layout: checkLayout(n.layout) } : {}),
       ...(isObj(n.from) && typeof n.from.marker === "string" && ID.test(n.from.marker) && typeof n.from.note === "string" && ID.test(n.from.note) ? { from: { marker: n.from.marker, note: n.from.note } } : {}),

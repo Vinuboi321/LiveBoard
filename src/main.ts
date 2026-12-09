@@ -1,5 +1,6 @@
 import "./styles.css";
 import { initTheme, isDark, onTheme, toggleTheme } from "./theme";
+import { closeThemePicker, toggleThemePicker } from "./themePicker";
 import { initSession } from "./session";
 initTheme(); // before anything renders, so there is no flash of the other theme
 import { cardFor, destroyHome, diveInto, queueRecall, takeSwipe, installHomeListeners, renderHome, setFocusNote, homeAlive, inRecall } from "./home/home";
@@ -249,6 +250,8 @@ async function boot() {
   installHomeListeners();
   const tb = $("#themeBtn")!, labelTheme = () => tb.setAttribute("aria-label", isDark() ? "Switch to light mode" : "Switch to dark mode");
   tb.onclick = toggleTheme; onTheme(labelTheme); labelTheme();
+  const pb = $("#paletteBtn"); if (pb) pb.onclick = () => toggleThemePicker(pb);
+  addEventListener("hashchange", closeThemePicker);
   const join = $("#discussionJoin") as HTMLAnchorElement;
   const pres = $("#presentationsLink") as HTMLAnchorElement;
   join.href = "#classes"; pres.href = classroomUrl("teacher");
