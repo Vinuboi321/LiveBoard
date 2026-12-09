@@ -1211,7 +1211,7 @@ begin
   if auth.uid() is null then raise exception 'sign in required'; end if;
   delete from public.parent_links l where l.student = auth.uid() and l.status = 'open';
   loop
-    v_code := upper(translate(substr(encode(gen_random_bytes(8), 'base64'), 1, 8), '+/=01OIl', 'XYZ23456'));
+    v_code := upper(translate(substr(encode(decode(replace(gen_random_uuid()::text, '-', ''), 'hex'), 'base64'), 1, 8), '+/=01OIl', 'XYZ23456')); -- built in, unlike pgcrypto, which Supabase keeps outside public
     exit when not exists (select 1 from public.parent_links l where l.code = v_code);
   end loop;
   insert into public.parent_links (student, code, status, started_by, expires_at) values (auth.uid(), v_code, 'open', 'student', v_exp);

@@ -1,5 +1,7 @@
 -- Minimal stand-in for Supabase's auth schema, so supabase/schema.sql can be tested on plain Postgres.
-create extension if not exists pgcrypto;
+-- like Supabase, pgcrypto lives in its own schema, so nothing in public can quietly rely on it
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 create schema if not exists auth;
