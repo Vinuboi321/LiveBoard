@@ -137,7 +137,11 @@ export interface Meta {
   gen?: number; // the account's server data generation this device last synced with (it changes when the online data is deleted)
   erasedAt?: number | null; // when this device found the account's online data had been deleted elsewhere
   focusLog?: FocusEntry[]; // finished Focus sessions, kept on this device (not uploaded)
+  /** Per day: recall answers marked Got it and Again, and Focus minutes. Synced (a parent who's allowed sees these
+   *  counts, nothing else). Merged across devices by keeping the larger count of each. */
+  progress?: Record<string, DayProgress>;
 }
+export interface DayProgress { got: number; again: number; mins: number }
 
 export interface AIResult {
   sources?: SourceQuote[];

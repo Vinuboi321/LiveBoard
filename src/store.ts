@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import type { Course, Marker, Meta, Note, NotePdf, PdfFile } from "./types";
+import type { Course, DayProgress, Marker, Meta, Note, NotePdf, PdfFile } from "./types";
 import { COURSE_COLORS, DAY, uid } from "./util";
 import { getRole } from "./role";
 
@@ -67,7 +67,7 @@ export const state = {
 };
 
 const defaultMeta = (): Meta => ({ key: "meta", studyDays: [], points: 0, scope: "due", showTools: false, lastPull: 0, displayName: "", updatedAt: Date.now(), seeded: false });
-const SYNCED_META: (keyof Meta)[] = ["studyDays", "points", "displayName", "deadlines"];
+const SYNCED_META: (keyof Meta)[] = ["studyDays", "points", "displayName", "deadlines", "progress"];
 
 /** Open the database for this owner (null = signed out) and load it. Nothing renders before this resolves. */
 export async function openStore(owner: string | null) {
@@ -197,6 +197,15 @@ export async function putMeta(patch: Partial<Meta>) {
   emit("meta");
 }
 /** Local-only settings (cursors, view choices): never queued for upload. */
+/** Adds to today's counts (recall answers, Focus minutes). Keeps the last 120 days. */
+export async function tallyDay(add: Partial<DayProgress>, at = Date.now()) {
+  const d = new Date(at), key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const p = { ...(state.meta.progress || {}) }, cur = p[key] || { got: 0, again: 0, mins: 0 };
+  p[key] = { got: cur.got + (add.got || 0), again: cur.again + (add.again || 0), mins: Math.min(1440, cur.mins + (add.mins || 0)) };
+  const keep = Object.keys(p).sort().slice(-120);
+  await putMeta({ progress: Object.fromEntries(keep.map(k => [k, p[k]])) });
+}
+
 export async function putLocalMeta(patch: Partial<Meta>) {
   state.meta = { ...state.meta, ...patch };
   await db.meta.put(state.meta);

@@ -488,4 +488,63 @@ reset role;
 select count(*) = 3000 as capped from public.room_quiz_answers where room = :'qrid' \gset
 \if :capped \else \echo 'FAIL a room caps its answers' \quit \endif
 
+-- ===== parents: progress only, and only once the student allows it =====
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000c1', 'kid@example.com'), ('00000000-0000-0000-0000-0000000000d1', 'mom@example.com'), ('00000000-0000-0000-0000-0000000000e1', 'other@example.com');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select public.push_profile('{"displayName":"Sam","studyDays":["2026-12-01","bad"],"progress":{"2026-12-08":{"got":4,"again":1,"mins":25},"nope":{"got":1},"2026-12-07":{"got":"x","mins":99999}}}', 0)->>'status' = 'ok' as kid_prof \gset
+\if :kid_prof \else \echo 'FAIL student profile' \quit \endif
+select public.push_rows('courses', '[{"id":"pc1","base_rev":0,"data":{"name":"Biology","color":"#2fa36b"},"updated_at":1}]', 0) is not null as kc \gset
+select public.push_rows('notes', '[{"id":"pn1","base_rev":0,"data":{"title":"Cells SECRETTITLE","courseId":"pc1"},"updated_at":1}]', 0) is not null as kn \gset
+select public.push_rows('markers', '[{"id":"pm1","base_rev":0,"data":{"noteId":"pn1","text":"SECRETPASSAGE","recallQ":"SECRETQ","mastery":2,"createdAt":1700000000000},"updated_at":1},{"id":"pm2","base_rev":0,"data":{"noteId":"pn1","text":"x","mastery":0,"createdAt":1700000001000.5},"updated_at":1},{"id":"pm3","base_rev":0,"data":{"noteId":"nowhere","mastery":"weird"},"updated_at":1}]', 0) is not null as km \gset
+select code as pcode from public.parent_invite() \gset
+select length(:'pcode') = 8 as code_ok \gset
+\if :code_ok \else \echo 'FAIL invite code' \quit \endif
+\set ON_ERROR_STOP 0
+\echo '(expected) a student can''t enter their own code:'
+select public.parent_redeem(:'pcode', 'Me');
+\set ON_ERROR_STOP 1
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+select public.parent_redeem(lower(:'pcode'), 'Mom') = 'asked' as redeemed \gset
+\if :redeemed \else \echo 'FAIL parent enters the code' \quit \endif
+select id as plink from public.my_students() \gset
+select (select status = 'asked' and name = '' from public.my_students()) as waiting \gset
+\if :waiting \else \echo 'FAIL before the student allows it, the parent sees only that they are waiting' \quit \endif
+select set_config('lb.link', :'plink', false) is not null as s1 \gset
+do $$ begin perform public.parent_progress(current_setting('lb.link')::uuid); raise exception 'FAIL a parent saw progress before the student allowed it';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select (select parent_email = 'mom@example.com' and parent_name = 'Mom' and status = 'asked' from public.my_parents() where id = :'plink') as kid_sees \gset
+\if :kid_sees \else \echo 'FAIL the student sees who is asking, with their account email' \quit \endif
+select public.parent_answer(:'plink', true) is null as allowed \gset
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+select public.parent_progress(:'plink') as prog \gset
+select :'prog'::jsonb->>'name' = 'Sam' and (:'prog'::jsonb->'days'->'2026-12-08'->>'got')::int = 4 and (:'prog'::jsonb->'days'->'2026-12-07'->>'mins')::int = 1440
+   and (:'prog'::jsonb->'days'->'2026-12-07'->>'got')::int = 0 and not (:'prog'::jsonb->'days' ? 'nope') and :'prog'::jsonb->'studyDays' = '["2026-12-01"]'::jsonb as prog_days \gset
+\if :prog_days \else \echo 'FAIL progress days are counts only, cleaned and capped' :prog \quit \endif
+select :'prog'::jsonb->'subjects' @> '[{"name":"Biology","color":"#2fa36b","mastered":1,"unsure":1,"total":2}]'::jsonb and jsonb_array_length(:'prog'::jsonb->'stars') = 3 as prog_subj \gset
+\if :prog_subj \else \echo 'FAIL markers are counted per subject, and every marker is a star' :prog \quit \endif
+select position('SECRET' in :'prog') = 0 and position('pn1' in :'prog') = 0 and position('pm1' in :'prog') = 0 as no_text \gset
+\if :no_text \else \echo 'FAIL a parent sees no note titles, passages, questions or ids' \quit \endif
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
+do $$ begin perform public.parent_progress(current_setting('lb.link')::uuid); raise exception 'FAIL someone else used the parent''s link';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end $$;
+select public.parent_request('KID@example.com', 'Stranger') = 'sent' and public.parent_request('nobody@example.com', 'Stranger') = 'sent' as same_answer \gset
+\if :same_answer \else \echo 'FAIL asking by email answers the same whether or not the account exists' \quit \endif
+select (select count(*) from public.parent_links) = 0 as closed \gset
+\if :closed \else \echo 'FAIL the links table is closed to clients' \quit \endif
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select id as elink from public.my_parents() where parent_name = 'Stranger' \gset
+select public.parent_answer(:'elink', false) is null as declined \gset
+select (select count(*) from public.my_parents()) = 1 as one_left \gset
+\if :one_left \else \echo 'FAIL saying no removes the request' \quit \endif
+select public.parent_unlink(:'plink') is null as unlinked \gset
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+do $$ begin perform public.parent_progress(current_setting('lb.link')::uuid); raise exception 'FAIL a parent still saw progress after the student stopped sharing';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end $$;
+select (select count(*) from public.my_students()) = 0 as gone \gset
+\if :gone \else \echo 'FAIL stopping sharing ends it for the parent too' \quit \endif
+reset role;
+
 \echo 'ALL SQL CHECKS PASS'
