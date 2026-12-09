@@ -100,6 +100,16 @@ const queue = () => liveMarkers().filter(m => isDue(m) && recallable(m) && inSco
 const doneToday = () => state.meta.studyDays.includes(dayKey(Date.now()));
 
 /* ---------- morning strip ---------- */
+/** Under the greeting, the markers that need you: the ones still unsure, newest first, one tap back into each. Then
+ *  the map of everything you've marked. Markers lead the home screen; notes are where they live. */
+function markerRail() {
+  const all = liveMarkers().filter(m => !m.closedAt && !m.detachedAt);
+  const unsure = all.filter(m => m.mastery === 0).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4);
+  const label = (m: Marker) => { const t = (m.text || note(m.noteId)?.title || "A marker").replace(/\s+/g, " ").trim(); return t.length > 34 ? t.slice(0, 32) + "…" : t; };
+  if (!all.length) return `<div class="mrail" aria-label="Your markers"><button class="rchip first" id="railFirst"><i class="rdot" aria-hidden="true"></i>Mark your first passage<span aria-hidden="true">→</span></button></div>`;
+  return `<div class="mrail" aria-label="Your markers">${unsure.length ? `<span class="rlabel">Still unsure</span>${unsure.map(m => `<button class="rchip" data-rail="${m.id}" style="--rc:${courseColor(note(m.noteId)?.courseId)}" title="Open this marker in ${esc(note(m.noteId)?.title || "its note")}"><i class="rdot" aria-hidden="true"></i>${esc(label(m))}</button>`).join("")}`
+    : `<span class="rlabel">Nothing unsure right now</span>`}<button class="rchip map" id="railMap" title="Every marker, as a map"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.500l1.600 4.200 4.400.3-3.400 2.800 1.100 4.300L8 10.700l-3.700 2.400 1.100-4.300L2 6l4.400-.3z"/></svg>${all.length} marker${all.length === 1 ? "" : "s"} · map</button></div>`;
+}
 const ring = (pct: number, color: string, cls = "") => `<span class="ering ${cls}" style="--p:${pct};--c:${color}"></span>`;
 const inDays = (d: number) => (d === 0 ? "today" : d === 1 ? "tomorrow" : `in ${d} days`);
 
@@ -128,7 +138,7 @@ async function renderMorning() {
         <div class="fcbars">${fc.map((d, i) => `<div class="fcd ${i === 0 ? "today" : ""}" title="${d.n} marker${d.n === 1 ? "" : "s"} due ${i === 0 ? "today" : d.day.toLocaleDateString(undefined, { weekday: "long" })}"><b>${d.n || ""}</b><i style="height:${d.n ? Math.max(8, Math.round(56 * d.n / fcMax)) : 3}px"></i><small>${i === 0 ? "Today" : d.day.toLocaleDateString(undefined, { weekday: "narrow" })}</small></div>`).join("")}</div>
         <div class="note">${studiedOn(Date.now()) ? "Today is done. " : ""}Each time you get one right, it comes back later: a day, then a few days, then a week.</div></div></div></div>
     <div class="mhead"><h1 class="greet">${esc(greet)}</h1>
-      <div class="msub"><span class="mline">${line}</span></div></div>
+      <div class="msub"><span class="mline">${line}</span></div>${markerRail()}</div>
     <div class="mside right">${calendarChip()}${exams.map((x, xi) => {
       const left = x.counts[0] + x.counts[1];
       return `<div class="lbwrap ${xi ? "later" : ""}"><button class="chip examchip" data-popbtn="exam:${x.courseId}" aria-expanded="${pop === "exam:" + x.courseId}" title="${esc(x.name)} exam ${inDays(x.days)} · ${x.pct}% ready">${ring(x.pct, x.color)}<b>${x.days === 0 ? "Today" : x.days + "d"}</b><small>${esc(x.name)}</small></button>
@@ -143,6 +153,12 @@ async function renderMorning() {
       : `<button class="chip lbchip" id="lbJoin" title="Join your class to see its leaderboard"><span class="lbico" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.4" fill="currentColor"/><path d="M1.6 13c.3-2.5 2-3.9 4.4-3.9s4.1 1.4 4.4 3.9z" fill="currentColor"/><circle cx="11.6" cy="6.2" r="1.8" fill="currentColor" opacity=".6"/><path d="M11 9.4c2 .1 3.2 1.3 3.5 3.6h-2.6" fill="currentColor" opacity=".6"/></svg></span><small>Classes</small><svg class="lbgo" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}</div>`}</div>`;
   el.querySelectorAll<HTMLButtonElement>(".scope button").forEach(b => b.onclick = async e => { e.stopPropagation(); pop = null; await putLocalMeta({ scope: b.dataset.s as "due" }); renderMorning(); });
   renderSlip(q.length, overdue);
+  el.querySelectorAll<HTMLButtonElement>("[data-rail]").forEach(b => b.onclick = () => {
+    const m = state.markers.get(b.dataset.rail!);
+    if (m && note(m.noteId)) { setPendingOpen(m.id); handlers?.openNote(m.noteId); }
+  });
+  el.querySelector<HTMLButtonElement>("#railFirst")?.addEventListener("click", () => { const n = [...liveNotes()].sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))[0]; if (n) handlers?.openNote(n.id); else handlers?.newBlank(); });
+  el.querySelector<HTMLButtonElement>("#railMap")?.addEventListener("click", () => $("#follow")?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }));
   el.querySelectorAll<HTMLButtonElement>("[data-popbtn]").forEach(b => b.onclick = e => {
     e.stopPropagation(); setPop(b.dataset.popbtn!);
     if (pop === "cal") void renderMorning(); // drawn fresh each time it opens: a deadline may have arrived from another device

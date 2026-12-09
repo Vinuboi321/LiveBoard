@@ -32,7 +32,7 @@ async function welcome(p, pick) {
     const { ctx, p } = await page(w, h);
     await p.goto(BASE); await welcome(p, "student");
     await p.waitForSelector("#tourGo");
-    ok(/Markers, in one minute/.test(await title(p)), `the tour starts right after the welcome ${tag}`);
+    ok(/Markers, in two minutes/.test(await title(p)), `the tour starts right after the welcome ${tag}`);
     await p.click("#tourGo"); await p.waitForSelector("#editor .ProseMirror");
     ok(/Try it: osmosis/.test(await p.inputValue("#ptitle")), `it makes a practice note for a student ${tag}`);
     await until(p, /Select a sentence/);
@@ -53,10 +53,17 @@ async function welcome(p, pick) {
     await p.click("#tourRemind"); await until(p, /Saved with/);
     const m = await p.evaluate(() => [...document.querySelectorAll("#editor [data-pin]")].length);
     ok(m === 1, `the marker is real, placed on the note ${tag}`);
+    await p.click("#tourNext"); await until(p, /Every tool is in the marker/);
+    ok(await p.evaluate(() => !!document.querySelector(".mws .toolarc") && !document.querySelector("#tour").classList.contains("nohole")), `it shows the marker's tool arc ${tag}`);
+    await p.click("#tourArc"); await p.waitForTimeout(400);
+    ok(await p.getAttribute('.mws .toolarc [data-tab="draw"]', "aria-selected") === "true", `"Spin to Draw" turns the arc to Draw ${tag}`);
+    await p.click("#tourNext"); await until(p, /How well you know it/);
     await p.click("#tourNext"); await until(p, /dot/);
-    ok(!(await p.$(".mws")), `Next closes the marker box ${tag}`);
+    ok(await p.waitForSelector(".mws", { state: "detached", timeout: 2000 }).then(() => true, () => false), `Next closes the marker box ${tag}`);
+    await p.click("#tourNext"); await until(p, /One button for the page/);
     await p.click("#tourNext"); await until(p, /Back to the dial/);
-    await p.click("#tourHome"); await until(p, /Recall/);
+    await p.click("#tourHome"); await until(p, /Your markers lead|Recall/);
+    if (/Your markers lead/.test(await title(p))) { ok(await p.isVisible(".mrail"), `back home, it shows the markers leading the home screen ${tag}`); await p.click("#tourNext"); await until(p, /Recall/); }
     ok(await p.isVisible("#recallSlip"), `it reaches Recall on the home screen ${tag}`);
     // then a stop for each part of the home screen; what isn't on this screen is skipped
     const seen = [];
@@ -65,8 +72,7 @@ async function welcome(p, pick) {
       seen.push([await p.textContent("#tourTitle"), await p.evaluate(() => !document.querySelector("#tour").classList.contains("nohole"))]);
     }
     const titles = seen.map(x => x[0]);
-    ok(["The dial is time", "Your learning map", "Search everything", "Settings"].every(t => titles.includes(t)), `it goes on through the dial, the learning map, Search and Settings (${titles.join(" / ")}) ${tag}`);
-    ok(w > 700 ? titles.includes("Your notebooks") && titles.includes("Focus") : true, `on a wide screen it shows the notebook wheel and Focus too ${tag}`);
+    ok(["Your learning map", "The dial is time", "Settings"].every(t => titles.includes(t)) && titles.length <= 4, `then a few stops: the learning map, the dial and Settings (${titles.join(" / ")}) ${tag}`);
     ok(seen.every(([, hole]) => hole), `every stop spotlights what it's about ${tag}`);
     await p.click("#tourFinish"); await p.waitForSelector("#tour", { state: "detached" });
     ok(await p.evaluate(() => localStorage.getItem("lb-toured")) === "1", `finishing marks it done ${tag}`);

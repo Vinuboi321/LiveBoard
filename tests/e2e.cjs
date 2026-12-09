@@ -160,7 +160,10 @@ const quizAsks = [];
 
     // classic tools hidden by default
     check(!(await p.isVisible("#toolbar")), "classic tools are hidden by default");
+    await p.click("#markTools"); await p.waitForSelector("#markMenu:not([hidden])");
+    check(await p.isVisible("#toolsBtn") && await p.isVisible("#mmPen") && await p.isVisible("#mmFocus"), "the Marker control's menu holds the Format bar, writing by hand and Focus");
     await p.click("#toolsBtn");
+    check(await p.isHidden("#markMenu"), "and closes once one is picked");
     check(await p.isVisible("#toolbar"), "Aa shows classic tools");
     // the Format bar: Google Docs order, every tool named with its shortcut, and they do what they say
     const names = await p.$$eval("#toolbar [data-tip]", e => e.map(x => x.dataset.tip));

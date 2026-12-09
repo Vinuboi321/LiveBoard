@@ -201,6 +201,8 @@ function summary(done: Run, entry: FocusEntry, ids: string[], early: boolean) {
 }
 
 /* ---------- the sheet ---------- */
+/** Opens the Focus timer (from the header, or from a marker's Focus tool). */
+export function openFocus() { openSheet(); }
 function openSheet() {
   closeSheet(true);
   const back = document.createElement("div");

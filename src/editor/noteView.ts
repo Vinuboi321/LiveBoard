@@ -1,4 +1,5 @@
 import DOMPurify from "dompurify";
+import { openFocus } from "../session";
 import { formatBarHTML, wireFormatBar, ClearFormat, ColorHighlight } from "./formatBar";
 import { LOST } from "./journey";
 import { Editor, generateHTML } from "@tiptap/core";
@@ -125,9 +126,15 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
         </div>
         <span class="spacer"></span>
         <button class="tbtn test" id="testBtn" aria-pressed="false" title="Leave Test me" hidden>Test me</button>
-        <div class="big3" role="group" aria-label="Note tools">
-          <button class="b3 drop" id="dropBtn" aria-pressed="false" title="Drop a marker anywhere on the page"><i class="b3dot" aria-hidden="true"></i><span>Marker</span></button>
-          <button class="b3 aa ${state.meta.showTools ? "on" : ""}" id="toolsBtn" aria-pressed="${state.meta.showTools}" title="Text formatting tools"><b aria-hidden="true">Aa</b><span>Format</span></button>
+        <div class="big3 marker1" role="group" aria-label="Marker">
+          <button class="b3 drop" id="dropBtn" aria-pressed="false" title="Drop a marker anywhere on the page (or select words first)"><i class="b3dot" aria-hidden="true"></i><span>Marker</span></button>
+          <button class="b3 mtools ${state.meta.showTools ? "on" : ""}" id="markTools" aria-haspopup="true" aria-expanded="false" aria-controls="markMenu" title="Format, writing by hand and Focus"><b aria-hidden="true">Aa</b><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3"/></svg><span class="vh">More tools</span></button>
+          <div class="markmenu" id="markMenu" role="menu" hidden>
+            <p class="mmhint">Select words, then <b>Marker</b>, to explain, draw, calculate or quiz yourself on them. For the whole page:</p>
+            <button role="menuitemcheckbox" class="mmi" id="toolsBtn" aria-checked="${state.meta.showTools}" aria-pressed="${state.meta.showTools}"><b class="mmic serif" aria-hidden="true">Aa</b><span><b>Format bar</b><small>Headings, lists, highlight colours</small></span></button>
+            <button role="menuitem" class="mmi" id="mmPen"><b class="mmic" aria-hidden="true">✎</b><span><b>Write by hand</b><small>Pen, highlighter, eraser${matchMedia("(pointer: coarse)").matches ? ". An Apple Pencil always writes" : ""}</small></span></button>
+            <button role="menuitem" class="mmi" id="mmFocus"><b class="mmic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="7"/><path d="M12 9.500V13l2.500 1.500M10 3h4"/></svg></b><span><b>Focus</b><small>A study timer, then a quiz on what you marked</small></span></button>
+          </div>
         </div>
       </div>
       <div class="toolbar" id="toolbar" role="toolbar" aria-label="Format" ${state.meta.showTools ? "" : "hidden"}>${formatBarHTML()}</div>
@@ -391,11 +398,24 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   });
 
   const toolsBtn = $("#toolsBtn", stage)!, toolbar = $("#toolbar", stage)!;
+  // the Marker control's menu: the page-wide tools (Format bar, writing by hand, Focus) live with the marker
+  const markTools = $("#markTools", stage)!, markMenu = $("#markMenu", stage)!;
+  const showMarkMenu = (on: boolean) => { markMenu.hidden = !on; markTools.setAttribute("aria-expanded", String(on)); if (on) markMenu.querySelector<HTMLElement>(".mmi")?.focus({ preventScroll: true }); };
+  markTools.onclick = e => { e.stopPropagation(); showMarkMenu(markMenu.hidden); };
+  markMenu.addEventListener("click", e => { if ((e.target as Element).closest(".mmi")) showMarkMenu(false); });
+  markMenu.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); showMarkMenu(false); markTools.focus(); } });
+  const offMenu = (e: PointerEvent) => {
+    if (!markMenu.isConnected) { document.removeEventListener("pointerdown", offMenu); return; } // this note was closed
+    if (!markMenu.hidden && !(e.target as Element).closest?.(".marker1")) showMarkMenu(false);
+  };
+  document.addEventListener("pointerdown", offMenu);
+  $("#mmPen", stage)!.onclick = () => { const b = $("#penBtn", stage)!; if (b.getAttribute("aria-pressed") !== "true") b.click(); };
+  $("#mmFocus", stage)!.onclick = () => openFocus();
   toolsBtn.onclick = () => {
     const on = toolbar.hidden;
     toolbar.hidden = !on;
-    toolsBtn.classList.toggle("on", on);
-    toolsBtn.setAttribute("aria-pressed", String(on));
+    toolsBtn.classList.toggle("on", on); markTools.classList.toggle("on", on);
+    toolsBtn.setAttribute("aria-pressed", String(on)); toolsBtn.setAttribute("aria-checked", String(on));
     putMeta({ showTools: on });
     refreshTools();
   };
