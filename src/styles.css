@@ -2738,3 +2738,56 @@ body:has(.fcback) .focuscue { display: none; }
 .npopt.same { box-shadow: 0 0 0 2px var(--g6); }
 .nt.ntstyle { display: inline-flex; align-items: center; }
 @media (max-width: 600px) { .inkbar > .ibsep, .inkbar .iopts > .ibsep:last-child { display: none; } }
+
+/* ---------- the sheet: the writing sits on one even sheet of paper, like a page in Goodnotes or Notability ----------
+   The note card around it is the desk. The sheet has the same margin on both sides, one soft edge all the way round,
+   and its pattern (lines, grid or dots) runs edge to edge, centred so both sides match. Ink, text boxes and markers
+   stay inside the sheet. Pages of a set size are separate sheets with a gap between them. */
+.paper.sheeted { --sheet-edge: color-mix(in srgb, var(--ink) 13%, var(--line)); --sheetpad: 30px; background: color-mix(in srgb, var(--ink) 3%, var(--desk)); border: 1px solid var(--line); }
+.stage.sheeting > .paper.sheeted { border: 1px solid var(--line); }
+.paper.sheeted .editorwrap { padding: 26px var(--sheetpad); background: var(--paper); border: 1px solid var(--sheet-edge); border-radius: 12px; isolation: isolate;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 10px 28px -14px rgb(0 0 0 / .22); }
+.paper.sheeted .editorwrap::before, .paper.sheeted .editorwrap::after { display: none; }
+.paper.sheeted .body { background: none !important; overflow-wrap: anywhere; }
+.paper.sheeted .body :is(img, video, iframe, table) { max-width: 100%; }
+.paper.sheeted .rail { right: 6px; width: 18px; z-index: 4; }
+.paper.sheeted .pglayer { top: 0; left: 0; right: 0; bottom: 0; border-radius: inherit; }
+.paper.sheeted .pg { border-radius: 11px; }
+/* patterns, centred */
+.paper.sheeted .pg[data-paper="ruled"] { padding: 0; background-origin: padding-box;
+  background-image: linear-gradient(90deg, transparent calc(var(--sheetpad) - 9px), color-mix(in srgb, #e5484d 55%, transparent) calc(var(--sheetpad) - 9px) calc(var(--sheetpad) - 7.5px), transparent calc(var(--sheetpad) - 7.5px)),
+    linear-gradient(to bottom, transparent 29px, var(--rule) 29px);
+  background-size: 100% 100%, 100% 30px; background-position: 0 0, 0 var(--rl, 0px); background-repeat: no-repeat, repeat; }
+.paper.sheeted .pg[data-paper="graph"] { background-position: center var(--rl, 0px); }
+.paper.sheeted .pg[data-paper="dotted"] { background-image: radial-gradient(circle at 50% 50%, var(--dot) 1.15px, transparent 1.6px); background-position: center var(--rl, 0px); }
+/* pages of a set size: each one its own sheet, the desk showing between them */
+.paper.sheeted.paged .editorwrap { background: none; border-color: transparent; box-shadow: none; padding-top: 26px; padding-bottom: 26px; }
+.paper.sheeted.paged .editorwrap > #editor { min-height: calc(var(--pages-h, 52px) - 52px); }
+.paper.sheeted.paged .pg { background-color: var(--paper); border: 1px solid var(--sheet-edge); box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 10px 28px -14px rgb(0 0 0 / .22); }
+.paper.sheeted .pg + .pg::before { display: none; }
+.paper.sheeted .pgno { top: auto; bottom: 8px; right: auto; left: 50%; transform: translateX(-50%); font-size: 10px; opacity: .65; }
+.paper.sheeted .tapzone { margin-top: 10px; }
+.paper.dropping.sheeted .editorwrap { outline-offset: 4px; border-radius: 12px; }
+@media (max-width: 760px) { .paper.sheeted { --sheetpad: 24px; } .paper.sheeted .rail { right: 3px; } }
+@media print { .paper.sheeted, .paper.sheeted .editorwrap { background: none; border: 0; box-shadow: none; } }
+
+/* ---------- the Page menu and the More menu on the top bar ---------- */
+.ntpop.pagemenu { width: 290px; }
+.pgpapers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pgpaper { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 2px 6px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--ink); font: 600 11.5px var(--display); cursor: pointer; }
+.pgpaper .sw { width: 26px; height: 32px; }
+.pgpaper[aria-pressed="true"] { border-color: transparent; box-shadow: 0 0 0 2px var(--g6); background: color-mix(in srgb, var(--g6) 10%, transparent); }
+@media (hover: hover) { .pgpaper:hover { border-color: color-mix(in srgb, var(--g6) 50%, var(--line)); } }
+.pgjump { display: flex; flex-wrap: wrap; gap: 4px; max-height: 120px; overflow: auto; }
+.pgjump .szb { width: 32px; height: 30px; font: 600 12px var(--display); }
+.pgjump .szb[aria-pressed="true"] { color: #fff; background: linear-gradient(135deg, var(--g5), var(--g6) 55%, var(--g7)); }
+.kbdlist { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; margin: 0; align-items: center; font: 12.5px var(--display); }
+.kbdlist dt { margin: 0; }
+.kbdlist dd { margin: 0; color: var(--muted); }
+.kbdlist kbd { display: inline-block; min-width: 20px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line); border-bottom-width: 2px; background: var(--paper); font: 600 11px var(--mono); text-align: center; color: var(--ink); }
+.nt.ntmore svg { width: 18px; height: 18px; }
+/* Read only: the page can be read and scrolled but not marked */
+.paper.readonly .editorwrap { cursor: default; }
+.paper.readonly .nt[data-a="more"] { color: #fff; background: linear-gradient(135deg, var(--g5), var(--g6) 55%, var(--g7)); }
+.paper.fingerink .editorwrap { touch-action: none; }
+.ntpop > * { flex-shrink: 0; }
