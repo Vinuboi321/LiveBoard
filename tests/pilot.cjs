@@ -63,7 +63,7 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     await p.click("#backBtn").catch(() => {}); await p.waitForSelector("#dial"); await p.waitForTimeout(800);
     await p.click("#settingsBtn"); await p.waitForSelector("#sRole");
     const roles = await p.$$eval("#sRole button", bs => bs.map(x => x.textContent.trim()));
-    ok(roles.join(",") === "Just me,Student,Teacher", `Settings offers every role (${roles.join(", ")}) ${tag}`);
+    ok(roles.join(",") === "Just me,Student,Parent,Teacher", `Settings offers every role (${roles.join(", ")}) ${tag}`);
     await p.keyboard.press("Escape"); await p.waitForTimeout(400);
 
     // ?full=1 turns the testing extras off on this device, ?full=0 back on

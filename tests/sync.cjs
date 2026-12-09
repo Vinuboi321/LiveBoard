@@ -340,6 +340,26 @@ const U1 = "11111111-1111-4111-8111-111111111111", U2 = "22222222-2222-4222-8222
     ok(!(await D1.$('.crow:has-text("From the laptop")')) && await D1.isVisible('.crow:has-text("From the iPad")'), "deleting a deadline on one device removes it on the other, and nothing else");
   }
 
+  // day counts (recall answers, Focus minutes) that a parent may see: each device counts its own, and the larger count
+  // of each wins, so nothing one device counted is lost and nothing is counted twice
+  {
+    const U8 = "88888888-8888-4888-8888-888888888888";
+    const D1 = await device(), D2 = await device();
+    await signInAs(D1, U8); await signInAs(D2, U8);
+    const meta = p => p.evaluate(async () => { const name = (await indexedDB.databases()).find(x => /^liveboard-u-/.test(x.name)).name;
+      return new Promise(res => { const r = indexedDB.open(name); r.onsuccess = () => { r.result.transaction("meta").objectStore("meta").get("meta").onsuccess = e => { res(e.target.result.progress || {}); r.result.close(); }; }; }); });
+    const prof = fake.profiles.get(U8) || {};
+    fake.profiles.set(U8, { ...prof, progress: { "2026-01-05": { got: 3, again: 1, mins: 10 }, "2026-01-06": { got: 1, again: 0, mins: 0 }, "bad-day": { got: 99 } } });
+    await D1.reload(); await D1.waitForSelector("#dial"); await D1.waitForTimeout(2500);
+    const m1 = await meta(D1);
+    ok(m1["2026-01-05"]?.got === 3 && m1["2026-01-05"]?.mins === 10 && !m1["bad-day"], "a device picks up the day counts other devices made, and drops anything malformed");
+    await D2.evaluate(async () => { const name = (await indexedDB.databases()).find(x => /^liveboard-u-/.test(x.name)).name;
+      await new Promise(res => { const r = indexedDB.open(name); r.onsuccess = () => { const t = r.result.transaction("meta", "readwrite"), st = t.objectStore("meta"); st.get("meta").onsuccess = e => st.put({ ...e.target.result, progress: { "2026-01-06": { got: 4, again: 2, mins: 25 } } }); t.oncomplete = () => { r.result.close(); res(); }; }; }); });
+    await D2.reload(); await D2.waitForSelector("#dial"); await D2.waitForTimeout(3500);
+    const server = (fake.profiles.get(U8) || {}).progress || {};
+    ok(server["2026-01-05"]?.got === 3 && server["2026-01-06"]?.got === 4 && server["2026-01-06"]?.mins === 25 && server["2026-01-06"]?.again === 2, "when a device counted more, its counts go up, and the other days are kept " + JSON.stringify(server));
+  }
+
   await b.close();
   console.log(errs.length ? "\nFAILURES:\n" + errs.join("\n") : "\nALL SYNC CHECKS PASS");
   process.exit(errs.length ? 1 : 0);

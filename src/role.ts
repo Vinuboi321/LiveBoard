@@ -4,10 +4,11 @@ import { esc } from "./util";
      individual  the notes app for anyone: no classes, exams or leaderboards; notebooks and a calendar
      student     the notes app with classes, exam countdowns, cram and live lessons
      teacher     the classroom: presentations, live classes, worksheets
+     parent      follows how their student is doing (src/parents): progress only, once the student allows it
    Kept per device until accounts carry it. A link with ?as=individual|student|teacher sets it (the classroom uses
    that to send someone back to the notes side). */
-export type Role = "individual" | "student" | "teacher";
-const ROLES: Role[] = ["individual", "student", "teacher"];
+export type Role = "individual" | "student" | "teacher" | "parent";
+const ROLES: Role[] = ["individual", "student", "teacher", "parent"];
 const KEY = "liveboard-role";
 let memo: Role | null = null; // used when storage is blocked, so the choice still holds for this visit
 
@@ -57,14 +58,16 @@ const ICON = {
   me: `<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-4 3.6-6 7.5-6s6.700 2 7.500 6"/>`,
   edu: `<path d="M2.500 9.500 12 5l9.500 4.500L12 14z"/><path d="M6.500 12v4.200c1.500 1.500 3.300 2.300 5.500 2.300s4-.8 5.500-2.300V12"/><path d="M21.500 9.500v5"/>`,
   student: `<path d="M5 4.500h11a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/><path d="M9 8.500h6"/>`,
+  parent: `<circle cx="8.500" cy="7.500" r="3"/><circle cx="16.500" cy="10" r="2.300"/><path d="M3 19.500c.5-3.500 2.700-5.500 5.500-5.500s5 2 5.500 5.500"/><path d="M14 19.500c.3-2.300 1.400-3.800 3-3.800s2.700 1.500 3 3.800"/>`,
   teacher: `<rect x="3" y="4.500" width="18" height="12" rx="2"/><path d="M12 16.500V20M8 20h8"/><path d="M7.500 12l3-3 2.500 2 3.500-3.500"/>`
 };
 const TOP: Choice[] = [
   { id: "individual", label: "Just me", blurb: "Notes for work, projects and life.", points: ["Markers that explain, tidy and calculate", "Notebooks instead of folders", "A calendar for deadlines and reminders"], color: "var(--g5)", icon: ICON.me },
-  { id: "education", label: "Education", blurb: "For a class: learning in one, or teaching one.", points: ["Students: lecture notes, recall, exam countdowns", "Teachers: presentations and live classes"], color: "var(--g7)", icon: ICON.edu }
+  { id: "education", label: "Education", blurb: "For school: a student, a parent, or a teacher.", points: ["Students: lecture notes, recall, exam countdowns", "Parents: see how your student is doing, without grades", "Teachers: presentations and live classes"], color: "var(--g7)", icon: ICON.edu }
 ];
 const EDU: Choice[] = [
   { id: "student", label: "Student", blurb: "Notes that quiz you on what you marked.", points: ["Import a lecture or start a blank page", "Morning recall, streaks and cram for exams", "Join your teacher's live lessons by code"], color: "var(--g4)", icon: ICON.student },
+  { id: "parent", label: "Parent", blurb: "See how your student is doing, without grades.", points: ["Recall done each day, and how it went", "Streak, study time and what's mastered, per subject", "Their learning map. Never their notes: they choose to share"], color: "var(--g6)", icon: ICON.parent },
   { id: "teacher", label: "Teacher", blurb: "Teach from slides your students can mark.", points: ["Presentations and a slide editor", "Live classes students join by code", "Worksheets from your PDFs"], color: "var(--g2)", icon: ICON.teacher }
 ];
 
@@ -108,7 +111,7 @@ export function pickRole(): Promise<Role> {
     const build = () => {
       ring.innerHTML = set.map((c, i) => `<button class="wopt" data-i="${i}" style="--oc:${c.color}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${c.icon}</svg><span>${esc(c.label)}</span></button>`).join("");
       back.hidden = set === top;
-      step.textContent = set === top ? "Just for you, or for a class?" : "Learning in a class, or teaching one?";
+      step.textContent = set === top ? "Just for you, or for school?" : "A student, a parent, or a teacher?";
     };
     /** Turns choice i to the pointer and lights it. */
     const select = (i: number) => { sel = Math.max(0, Math.min(set.length - 1, i)); turn = -at(sel); paint(); };

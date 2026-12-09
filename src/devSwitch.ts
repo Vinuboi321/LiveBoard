@@ -6,7 +6,7 @@ import { classroomShowing, leaveClassroom, openClassroom, redrawNotes } from "./
    A small "DEV" dot in the bottom-left corner of every screen. It opens three buttons that flip this device between
    Just me, Student and Teacher and take you to that side's home, plus "Welcome" to see the first-run dial again. */
 const KEY = "liveboard-role";
-const NAMES: Record<Role, string> = { individual: "Just me", student: "Student", teacher: "Teacher" };
+const NAMES: Record<Role, string> = { individual: "Just me", student: "Student", teacher: "Teacher", parent: "Parent" };
 
 export function installDevSwitch() {
   if (import.meta.env.VITE_DEV_SWITCH === "0" || document.getElementById("devSwitch")) return;

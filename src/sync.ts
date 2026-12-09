@@ -2,7 +2,7 @@ import { createClient, type Session, type SupabaseClient } from "@supabase/supab
 import Dexie from "dexie";
 import { cleanDeadlines, mergeDeadlines, sameDeadlines } from "./deadlines";
 import { ack, ANON_DB, applyRemote, applyRemoteMeta, block, blockAll, blockedCount, db, dbNameFor, type Kind, openDb, outboxRows, pendingCount, putCourse, putLocalMeta, putMarker, putMeta, putNote, requeueAll, setWriteHook, state, deleteLocalDb } from "./store";
-import type { Course, Marker, Meta, Note, ThreadMsg } from "./types";
+import type { DayProgress, Course, Marker, Meta, Note, ThreadMsg } from "./types";
 import { $, deviceId, uid } from "./util";
 
 /*
@@ -181,7 +181,7 @@ async function doPush(): Promise<boolean> {
     const meta = rows.find(r => r.kind === "meta");
     if (meta && !suspended) {
       const m = state.meta;
-      const { data, error } = await sb!.rpc("push_profile", { p_data: { studyDays: m.studyDays, points: m.points, displayName: m.displayName, deadlines: m.deadlines || [] }, p_gen: m.gen });
+      const { data, error } = await sb!.rpc("push_profile", { p_data: { studyDays: m.studyDays, points: m.points, displayName: m.displayName, deadlines: m.deadlines || [], progress: m.progress || {} }, p_gen: m.gen });
       if (error) throw error;
       if ((data as { status?: string } | null)?.status === "erased") { await accountErased(); return false; }
       if ((data as { status?: string } | null)?.status === "ok") await ack("meta", "meta", meta.ver);
@@ -267,6 +267,29 @@ async function conflictCopy(src: Note, label: string) {
   const t = Date.now();
   await putNote({ ...src, id: uid(), title: `${src.title} (${label})`.slice(0, 140), doc: stripMarkers(src.doc), html: src.doc ? null : src.html, conflictOf: src.id, rev: undefined, createdAt: t, openedAt: t, updatedAt: t, deleted: false });
 }
+/** Day counts from the server, kept only if they look right (a day key, three whole numbers). */
+export function cleanProgress(v: unknown): Record<string, DayProgress> {
+  const out: Record<string, DayProgress> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  const n = (x: unknown, cap: number) => typeof x === "number" && isFinite(x) ? Math.max(0, Math.min(cap, Math.floor(x))) : 0;
+  for (const [k, d] of Object.entries(v as Record<string, unknown>)) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(k) || !d || typeof d !== "object") continue;
+    const o = d as Record<string, unknown>;
+    out[k] = { got: n(o.got, 999), again: n(o.again, 999), mins: n(o.mins, 1440) };
+  }
+  return out;
+}
+export function mergeProgress(mine: Record<string, DayProgress> | undefined, theirs: unknown): Record<string, DayProgress> {
+  const a = cleanProgress(mine), b = cleanProgress(theirs), out: Record<string, DayProgress> = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const x = a[k] || { got: 0, again: 0, mins: 0 }, y = b[k] || { got: 0, again: 0, mins: 0 };
+    out[k] = { got: Math.max(x.got, y.got), again: Math.max(x.again, y.again), mins: Math.max(x.mins, y.mins) };
+  }
+  const keep = Object.keys(out).sort().slice(-120);
+  return Object.fromEntries(keep.map(k => [k, out[k]]));
+}
+const sameProgress = (a: Record<string, DayProgress>, b: Record<string, DayProgress>) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+
 export function stripMarkers(doc: unknown): unknown {
   if (!doc || typeof doc !== "object") return doc;
   const walk = (n: { type?: string; content?: unknown[]; marks?: { type: string }[] }): unknown[] => {
@@ -324,7 +347,7 @@ export async function pull(): Promise<boolean> {
     }
     const { data: prof } = await sb!.from("profiles").select("data").maybeSingle();
     if (prof?.data) {
-      const d = prof.data as { studyDays?: unknown; points?: unknown; displayName?: unknown; deadlines?: unknown };
+      const d = prof.data as { studyDays?: unknown; points?: unknown; displayName?: unknown; deadlines?: unknown; progress?: unknown };
       // deadlines merge one by one (newest copy of each wins); if this device holds anything newer, it goes back up
       const mine = state.meta.deadlines || [], theirs = mergeDeadlines([], cleanDeadlines(d.deadlines)), merged = mergeDeadlines(mine, theirs);
       if (!sameDeadlines(merged, theirs)) await putMeta({ deadlines: merged });
@@ -334,6 +357,10 @@ export async function pull(): Promise<boolean> {
         points: Math.max(state.meta.points, Number(d.points) || 0),
         displayName: state.meta.displayName || (typeof d.displayName === "string" ? d.displayName.slice(0, 40) : "")
       });
+      // the day counts: each device adds its own, so the larger of each count wins; if this device knows more, it goes up
+      const days = mergeProgress(state.meta.progress, d.progress);
+      if (!sameProgress(days, cleanProgress(d.progress))) await putMeta({ progress: days });
+      else if (!sameProgress(days, state.meta.progress || {})) await applyRemoteMeta({ progress: days });
     }
     setStatus(statusLine());
     return true;
@@ -552,3 +579,24 @@ export async function logRecall(classId: string | null | undefined, markerId: st
   const { error } = await sb.rpc("log_recall", { p_class: classId, p_marker: markerId, p_got: got });
   if (error) console.warn(error);
 }
+
+/* ---------- parents (supabase/schema.sql, "Parents") ----------
+   A student allows a parent to follow their progress: counts and days only, never notes, marker text or grades. */
+export type ParentLink = { id: string; parent_name: string; parent_email: string | null; status: "open" | "asked" | "active"; started_by: "student" | "parent"; code: string | null; expires_at: string | null };
+export type ChildLink = { id: string; name: string; status: "asked" | "active" };
+export type ParentProgress = { name: string; studyDays: string[]; days: Record<string, DayProgress>; subjects: { name: string; color: string; unsure: number; getting: number; mastered: number; total: number }[]; stars: { s: number; m: number; at: number }[] };
+const call = async <T>(fn: string, args: Record<string, unknown> = {}): Promise<T> => {
+  if (!sb) throw new Error("This needs an account, which isn't set up in this version.");
+  const { data, error } = await sb.rpc(fn, args);
+  // the database hasn't had this version's schema run yet: say so plainly instead of a server error
+  if (error) throw new Error(error.code === "PGRST202" || /Could not find the function/i.test(error.message) ? "Parents aren't switched on for this server yet. Try again soon." : error.message);
+  return data as T;
+};
+export const parentInvite = async () => ((await call<{ code: string; expires_at: string }[]>("parent_invite")) || [])[0];
+export const myParents = () => call<ParentLink[]>("my_parents").then(r => r || []);
+export const parentAnswer = (id: string, allow: boolean) => call<null>("parent_answer", { p_id: id, p_allow: allow });
+export const parentUnlink = (id: string) => call<null>("parent_unlink", { p_id: id });
+export const parentRedeem = (code: string, name: string) => call<string>("parent_redeem", { p_code: code, p_name: name });
+export const parentRequest = (email: string, name: string) => call<string>("parent_request", { p_email: email, p_name: name });
+export const myStudents = () => call<ChildLink[]>("my_students").then(r => r || []);
+export const parentProgress = (id: string) => call<ParentProgress>("parent_progress", { p_id: id });

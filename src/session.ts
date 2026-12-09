@@ -1,4 +1,4 @@
-import { liveMarkers, liveNotes, note, putLocalMeta, state } from "./store";
+import { liveMarkers, liveNotes, note, putLocalMeta, state, tallyDay } from "./store";
 import { recallable } from "./study";
 import { getRole } from "./role";
 import { $, DAY, dayKey, esc, reducedMotion } from "./util";
@@ -128,7 +128,7 @@ function finish(early: boolean, quietly = false) {
   const ids = placed(done.start).map(m => m.id), mins = Math.round(done.focusMs / 60000);
   const rounds = done.mode === "cycles" ? done.round : 1;
   const entry: FocusEntry = { at: now(), mins, markers: ids.length, rounds, ...(done.goal ? { goal: done.goal, met: null } : {}) };
-  if (mins >= 1) void putLocalMeta({ focusLog: [...(state.meta.focusLog || []), entry].slice(-400) });
+  if (mins >= 1) void putLocalMeta({ focusLog: [...(state.meta.focusLog || []), entry].slice(-400) }).then(() => tallyDay({ mins }));
   if (!quietly && done.chime && !early) chime("done");
   summary(done, entry, ids, early);
 }

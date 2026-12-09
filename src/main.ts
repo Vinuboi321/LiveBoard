@@ -20,6 +20,8 @@ import { openFeedback } from "./feedback";
 import { startTour, tourDone } from "./tour";
 import { classroomShowing, onClassroomLeave, openClassroom } from "./classroom/open";
 import { renderClasses } from "./home/classes";
+import { renderParents } from "./parents/parents";
+import { noticeParentAsks } from "./parents/studentSide";
 import { check as checkLive, startLiveNotices } from "./home/liveNotice";
 
 const stage = () => $("#stage")!;
@@ -37,6 +39,15 @@ async function route() {
   if (!teacher && !location.hash && getRole() === "teacher" && toPresentations()) return;
   document.querySelector('#teacherLink')?.setAttribute('aria-current', teacher ? 'page' : 'false');
   document.querySelector('#discussionJoin')?.setAttribute('aria-current', location.hash === "#classes" ? 'page' : 'false');
+  // a parent's LiveBoard is the parent side: how their student is doing (src/parents)
+  if (getRole() === "parent") {
+    destroyHome();
+    await leaveNote();
+    if (revision !== routeRevision) return;
+    stage().scrollTop = 0;
+    closeTeacher = renderParents(stage(), { openSettings: (sec?: string) => openSettings(sec, () => { void route(); }) });
+    return;
+  }
   if (location.hash === "#classes") {
     destroyHome();
     await leaveNote();
@@ -267,7 +278,9 @@ async function boot() {
   // the marker tour: once, right after the welcome, for the notes side (src/tour.ts); Settings → Help replays it
   const tour = () => startTour({ openNote, goHome });
   addEventListener("lb-start-tour", () => { if (location.hash) goHome(); setTimeout(tour, 350); });
-  if (firstRun && role !== "teacher" && !tourDone()) setTimeout(tour, 900);
+  if (firstRun && role !== "teacher" && role !== "parent" && !tourDone()) setTimeout(tour, 900);
+  // a parent asked to follow this student's progress: say so on the home screen
+  if (role === "student") void noticeParentAsks(() => openSettings("parents", refresh));
   startLiveNotices();
   installUpdates();
   onChange(k => { if (k !== "meta") refresh(); });

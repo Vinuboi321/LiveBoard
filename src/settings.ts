@@ -8,6 +8,7 @@ import { $, armButton, esc, toast } from "./util";
 import { setTheme, themeChoice, type ThemeChoice } from "./theme";
 import { classroomUrl, getRole, setRole, type Role } from "./role";
 import { openClassroom } from "./classroom/open";
+import { parentsSectionHTML, wireParentsSection } from "./parents/studentSide";
 
 export { classroomUrl };
 
@@ -32,31 +33,33 @@ export async function openSettings(section?: string, onChanged?: () => void) {
   if (!panel) return;
   const user = currentUser();
   const courses = liveCourses();
-  const role: Role = getRole() || "student", school = role !== "individual"; // class sharing, exam dates and leaderboards are school things
+  const role: Role = getRole() || "student", school = role !== "individual" && role !== "parent"; // class sharing, exam dates and leaderboards are school things
+  const parent = role === "parent"; // a parent has no notes here: just their account, the look, help
   $("#sBody", panel)!.innerHTML = `
     <section id="account"><h3>Account</h3>
-      <p class="muted classroom-row">You're using LiveBoard ${{ individual: "for <b>yourself</b>: notes, notebooks and a calendar, with no class features.", student: `as a <b>student</b>. In class, <a class="classroom-link" id="studentDiscussion" href="${esc(classroomUrl("student"))}">join a live lesson</a> with your teacher's code.`, teacher: `as a <b>teacher</b>: <a class="classroom-link" id="teacherPresentation" href="${esc(classroomUrl("teacher"))}">Presentations</a> and live classes, plus <a class="classroom-link" href="#teacher">Worksheets</a> from your PDFs.` }[role]}</p>
-      <div class="seg roleseg" id="sRole" role="radiogroup" aria-label="Use LiveBoard as">${(["individual", "student", "teacher"] as const).map(r => `<button role="radio" data-to="${r}" aria-checked="${role === r}">${{ individual: "Just me", student: "Student", teacher: "Teacher" }[r]}</button>`).join("")}</div>
+      <p class="muted classroom-row">You're using LiveBoard ${{ individual: "for <b>yourself</b>: notes, notebooks and a calendar, with no class features.", student: `as a <b>student</b>. In class, <a class="classroom-link" id="studentDiscussion" href="${esc(classroomUrl("student"))}">join a live lesson</a> with your teacher's code.`, teacher: `as a <b>teacher</b>: <a class="classroom-link" id="teacherPresentation" href="${esc(classroomUrl("teacher"))}">Presentations</a> and live classes, plus <a class="classroom-link" href="#teacher">Worksheets</a> from your PDFs.`, parent: "as a <b>parent</b>: you follow how your student is doing, once they allow it." }[role]}</p>
+      <div class="seg roleseg" id="sRole" role="radiogroup" aria-label="Use LiveBoard as">${(["individual", "student", "parent", "teacher"] as const).map(r => `<button role="radio" data-to="${r}" aria-checked="${role === r}">${{ individual: "Just me", student: "Student", teacher: "Teacher", parent: "Parent" }[r]}</button>`).join("")}</div>
       ${!syncConfigured() ? `<p class="muted">Notes are saved on this device only. Export a backup to move them.</p>`
         : user ? `<p>Signed in as <b>${esc(user.email)}</b>. Notes sync across your devices.${pendingCount() ? ` <span class="muted">${pendingCount()} change${pendingCount() === 1 ? "" : "s"} waiting to upload.</span>` : ""}</p>
           <div class="row"><button class="btn" id="sOut">Sign out</button><button class="btn" id="sOutRemove" title="Also delete this account's notes from this device once they're uploaded">Sign out and remove from this device</button></div>
           <p class="muted small">Signing out keeps a copy on this device for next time, unless you remove it. Someone else signing in here never sees it.</p>`
         : !ACCOUNTS ? `<p class="muted">In this test version your notes are saved on this device. Export a backup below to keep a copy.</p>`
-        : `<p class="muted">Sign in to sync notes across devices, use AI markers and join a class.</p><form class="row" id="sIn"><input type="email" id="sEmail" required placeholder="Your email" autocomplete="email"><button class="btn primary">Email me a sign-in link</button></form>
+        : `<p class="muted">${parent ? "Sign in to connect to your student." : "Sign in to sync notes across devices, use AI markers and join a class."}</p><form class="row" id="sIn"><input type="email" id="sEmail" required placeholder="Your email" autocomplete="email"><button class="btn primary">Email me a sign-in link</button></form>
           <form class="row" id="sCode" hidden><input id="sCodeIn" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code from the email" aria-label="Code from the email"><button class="btn primary">Sign in</button></form>
           <p class="muted small" id="sCodeHint" hidden>Tap the link in the email, or type the code from it here. On iPad, use the code if you added LiveBoard to your home screen.</p>`}
       ${user && state.meta.erasedAt ? `<div class="restorebox" role="alert"><p><b>This account's online notes were deleted</b> from another device. The notes on this device weren't uploaded again, and they stay here only.</p><div class="row"><button class="btn" data-export>Download a backup</button><button class="btn" id="sReupload">Upload them again as my account's notes</button></div></div>` : ""}
       ${user && !state.meta.erasedAt && blockedCount() ? `<div class="restorebox" role="alert"><p><b>${blockedCount()} item${blockedCount() === 1 ? "" : "s"} couldn't upload.</b> ${blockedReasons()} They are kept on this device and aren't counted as saved, so this device's copy can't be removed until they're fixed.</p><div class="row"><button class="btn" data-export>Download a backup</button>${[...state.blocked.values()].includes("refused") ? `<button class="btn" id="sRekey">Upload them as new copies</button>` : ""}</div></div>` : ""}
-      <label class="field">Your name${role === "individual" ? "" : " (shown on class leaderboards)"}<input id="sName" maxlength="40" value="${esc(state.meta.displayName)}" placeholder="First name"></label>
+      ${parent ? "" : `<label class="field">Your name${role === "individual" ? "" : " (shown on class leaderboards and to a parent you connect)"}<input id="sName" maxlength="40" value="${esc(state.meta.displayName)}" placeholder="First name"></label>`}
     </section>
+    ${role === "student" ? parentsSectionHTML() : ""}
     <section><h3>Appearance</h3>
       <div class="seg themeseg" id="sTheme" role="radiogroup" aria-label="Theme">${(["system", "light", "dark"] as const).map(t => `<button role="radio" data-theme-pick="${t}" aria-checked="${themeChoice() === t}">${t === "system" ? "Match device" : t === "light" ? "Light" : "Dark"}</button>`).join("")}</div>
       <p class="muted">Saved on this device only.</p>
     </section>
     <section><h3>Help</h3>
-      <div class="row">${role !== "teacher" ? `<button class="btn" id="sTour">Take the marker tour</button>` : ""}<button class="btn" id="sFeedback">Send feedback</button></div>
+      <div class="row">${role !== "teacher" && !parent ? `<button class="btn" id="sTour">Take the marker tour</button>` : ""}<button class="btn" id="sFeedback">Send feedback</button></div>
     </section>
-    <section><h3>AI markers</h3>
+    ${parent ? "" : `<section><h3>AI markers</h3>
       <p class="${ai.ai ? "" : "muted"}">${ai.ai ? `Connected${ai.model ? ` · ${esc(ai.model)}` : ""}.` : "Not available. Math, formatting, links and reminders still work."}</p>
     </section>
     <section id="classes" class="${school ? "" : "noclass"}"><h3>${school ? "Courses and classes" : "Notebooks"}</h3>
@@ -66,7 +69,7 @@ export async function openSettings(section?: string, onChanged?: () => void) {
         ${c.classCode ? `<span class="code" title="Class code">${esc(c.classCode)}</span>` : `<button class="btn small" data-share="${c.id}" ${user ? "" : "disabled title='Sign in first'"}>Share as class</button>`}</div>`).join("")}</div>
       ${school ? `<p class="row pilothide"><a class="btn" id="sJoin" href="#classes">Join a class with a code</a><span class="muted small">Your classes, and any live lesson, are under Classes.</span></p>` : ""}
       ${user ? "" : `<p class="muted small pilothide">${syncConfigured() ? "Sign in to share a course as a class." : "Classes need an account."}</p>`}
-    </section>
+    </section>`}
     <section><h3>Backup</h3>
       ${import.meta.env.VITE_ARTIFACT ? `<p class="muted small">This is a preview filled with sample notes. Backups download from the installed app.</p><button class="btn" id="sDemo">Remove sample notes</button>` : `<div class="row"><button class="btn" id="sExport">Download backup</button><label class="btn" for="sImport">Restore backup</label><input type="file" id="sImport" accept="application/json,.json" hidden></div>`}
       <button class="btn danger" id="sWipe">Delete everything on this device</button>
@@ -88,8 +91,9 @@ export async function openSettings(section?: string, onChanged?: () => void) {
     if (to === "teacher") void openClassroom("teacher");
     else if (location.hash) location.hash = ""; else onChanged?.();
   });
-  const name = $("#sName", panel) as HTMLInputElement;
-  name.onchange = () => putMeta({ displayName: name.value.trim() });
+  const name = $("#sName", panel) as HTMLInputElement | null;
+  if (name) name.onchange = () => putMeta({ displayName: name.value.trim() });
+  void wireParentsSection(panel);
   const out = async (removeDeviceCopy: boolean) => {
     try {
       const r = await signOut({ removeDeviceCopy });

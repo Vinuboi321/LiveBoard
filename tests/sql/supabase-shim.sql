@@ -8,3 +8,4 @@ create or replace function auth.uid() returns uuid language sql stable as $$ sel
 grant usage on schema auth to authenticated, anon;
 grant execute on function auth.uid() to authenticated, anon;
 grant usage on schema public to authenticated, anon;
+alter table auth.users add column if not exists email text;

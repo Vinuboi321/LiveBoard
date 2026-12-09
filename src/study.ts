@@ -1,4 +1,4 @@
-import { course, liveCourses, liveMarkers, note, putMarker, putMeta, state } from "./store";
+import { course, liveCourses, liveMarkers, note, putMarker, putMeta, state, tallyDay } from "./store";
 import { logRecall } from "./sync";
 import type { Marker } from "./types";
 import { DAY, dayKey, esc } from "./util";
@@ -20,6 +20,7 @@ export async function gradeMarker(m0: Marker, good: boolean) {
   const mastery = (good ? Math.min(2, m.mastery + 1) : Math.max(0, m.mastery - 1)) as Marker["mastery"];
   await putMarker({ ...m, ivl, mastery, due: Date.now() + (good ? ivl * DAY : 10 * 60 * 1000), type: m.type === "reminder" ? "question" : m.type, remindAt: m.type === "reminder" ? null : m.remindAt });
   await putMeta({ points: state.meta.points + (good ? 10 : 3) });
+  await tallyDay(good ? { got: 1 } : { again: 1 });
   logRecall(course(note(m.noteId)?.courseId)?.classId, m.id, good);
 }
 
