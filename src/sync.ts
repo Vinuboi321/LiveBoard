@@ -588,7 +588,8 @@ export type ParentProgress = { name: string; studyDays: string[]; days: Record<s
 const call = async <T>(fn: string, args: Record<string, unknown> = {}): Promise<T> => {
   if (!sb) throw new Error("This needs an account, which isn't set up in this version.");
   const { data, error } = await sb.rpc(fn, args);
-  if (error) throw new Error(error.message);
+  // the database hasn't had this version's schema run yet: say so plainly instead of a server error
+  if (error) throw new Error(error.code === "PGRST202" || /Could not find the function/i.test(error.message) ? "Parents aren't switched on for this server yet. Try again soon." : error.message);
   return data as T;
 };
 export const parentInvite = async () => ((await call<{ code: string; expires_at: string }[]>("parent_invite")) || [])[0];
