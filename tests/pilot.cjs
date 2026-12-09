@@ -30,7 +30,7 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     await p.waitForSelector("#dial");
     ok(await p.evaluate(() => localStorage.getItem("liveboard-role")) === "student", `picking Student makes a student account ${tag}`);
     await p.waitForSelector("#tourGo");
-    ok((await p.$$(".tourdots i")).length === 16, `the marker tour starts after the welcome: the marker, then every part of the home screen, ending on the Feedback button (${(await p.$$(".tourdots i")).length} steps) ${tag}`);
+    ok((await p.$$(".tourdots i")).length === 16, `the marker tour starts after the welcome: mostly markers, then a few home stops, ending on the Feedback button (${(await p.$$(".tourdots i")).length} steps) ${tag}`);
     await p.click("#tourSkip"); await p.waitForSelector("#tour", { state: "detached" }); await p.waitForTimeout(600);
 
     // the core is there

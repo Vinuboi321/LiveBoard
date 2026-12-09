@@ -202,6 +202,19 @@ const BASE = process.env.BASE || "http://localhost:4173";
   await p.fill("#wDraft", "");
   await p.click('.wstabs [data-tab="recall"]');
   ok(await p.evaluate(() => !!document.querySelector(".wstabs .tabink") && document.querySelector('.wstabs [aria-selected="true"]').dataset.tab === "recall"), "switching tabs moves the highlight to the new tab");
+  // the marker is the toolbox: every tool on one arc, the one in use turned to the middle
+  const tools = await p.$$eval(".mws .toolarc [data-tab]", bs => bs.map(b => b.textContent.trim()));
+  ok(["Ask", "Write", "New page", "Calculate", "Draw", "Format", "Quiz me", "Link", "Focus", "Journey"].every(t => tools.includes(t)), "a marker carries every tool: " + tools.join(", "));
+  await p.click('.mws .toolarc [data-tab="focus"]'); await p.waitForTimeout(700);
+  const centred = await p.evaluate(() => { const n = document.querySelector(".mws .toolarc"), b = n.querySelector('[aria-selected="true"]'), nr = n.getBoundingClientRect(), br = b.getBoundingClientRect(); return Math.abs((br.left + br.width / 2) - (nr.left + nr.width / 2)); });
+  ok(centred < 12, `the tool in use turns to the middle of the arc (${Math.round(centred)}px off)`);
+  await p.click('.mws .toolarc [data-tab="format"]'); await p.waitForTimeout(500);
+  const enabled = await p.$$eval(".fmtgrid [data-fmt]:not([disabled])", bs => bs.length);
+  if (enabled) {
+    await p.click('.fmtgrid [data-fmt="heading"]'); await p.waitForTimeout(300);
+    ok(await p.evaluate(() => { const id = document.querySelector(".mws")?.dataset.mid, pin = document.querySelector(`#editor [data-pin="${id}"]`); return !!pin?.closest("h1, h2, h3"); }), "Format → Heading turns the marked passage into a heading");
+    await p.click('.fmtgrid [data-fmt="plain"]'); await p.waitForTimeout(200);
+  } else ok(true, "Format is off for a marker that isn't on a passage");
   await p.keyboard.press("Escape");
 
   // Under the dial: resting on a marker card peeks inside it, and the peek opens the marker.
@@ -370,9 +383,9 @@ const BASE = process.env.BASE || "http://localhost:4173";
   ok((await p.$$("#editor img")).length === 1 && !(await p.$("#editor img:not([src^='data:image/'])")), "pasting a web page keeps its words but never an image that loads from the web");
 
   // The note header: three tools on the page, everything else in the menu, which always opens fully on screen.
-  ok((await p.$$(".big3 > .b3")).length === 2 && /Return to dial/.test((await p.textContent("#backBtn")).replace(/\u00a0/g, " ")) && (await p.$$("#moreBtn .bars u")).length === 3 && !(await p.isVisible("#delNote")), "the header has Return to dial and a three-bar Menu on the left, Marker and Format on the right; Delete lives in the menu");
-  const aa = await p.evaluate(() => { const r = document.createRange(), b = document.querySelector("#toolsBtn b"), sp = document.querySelector("#toolsBtn span"); const base = el => { r.selectNodeContents(el); const rc = r.getBoundingClientRect(), fs = parseFloat(getComputedStyle(el).fontSize); return rc.bottom - (rc.height - fs) / 2; }; return Math.abs(base(b) - base(sp)); });
-  ok(aa < 2.5, `"Aa" and "Format" sit on one line (${aa.toFixed(1)}px apart)`);
+  ok((await p.$$(".big3 > .b3")).length === 2 && await p.isVisible("#dropBtn") && await p.isVisible("#markTools") && !(await p.isVisible("#toolsBtn")) && /Return to dial/.test((await p.textContent("#backBtn")).replace(/\u00a0/g, " ")) && (await p.$$("#moreBtn .bars u")).length === 3 && !(await p.isVisible("#delNote")), "the header has Return to dial and a three-bar Menu on the left, and one Marker control on the right (its menu holds Format); Delete lives in the menu");
+  const joined = await p.evaluate(() => { const a = document.querySelector("#dropBtn").getBoundingClientRect(), b = document.querySelector("#markTools").getBoundingClientRect(); return Math.abs(a.right - b.left) < 3 && Math.abs(a.top - b.top) < 2; });
+  ok(joined, "Marker and its tools menu read as one control");
   for (const w of [1280, 700, 520, 380]) {
     await p.setViewportSize({ width: w, height: 760 });
     const orbAt = await p.evaluate(() => Math.round(document.querySelector("#moreBtn").getBoundingClientRect().left));

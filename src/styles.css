@@ -2477,3 +2477,54 @@ body:has(.fcback) .focuscue { display: none; }
 @media (max-width: 600px) { .inkbar { gap: 0; padding: 4px; } .inkbar .ib { width: 36px; height: 36px; } }
 /* a phone header holds Feedback, Search, Classes and Settings; light or dark is in Settings → Appearance there */
 @media (max-width: 430px) { .top #themeBtn { display: none; } }
+
+/* the marker's tool arc (src/editor/markerBox.ts): a slice of a dial, the tool in use turned to the middle */
+.mws .wstabs.toolarc { display: flex; gap: 0; padding: 8px calc(50% - 34px) 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent); mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent); }
+.mws .wstabs.toolarc button { flex: 0 0 68px; display: grid; justify-items: center; gap: 4px; padding: 2px 0 0; border: 0; border-radius: 0; background: none; font-size: 12px; font-weight: 600; color: var(--muted); scroll-snap-align: center; transform-origin: 50% 0; transition: transform .2s ease-out, opacity .2s; }
+.mws .wstabs.toolarc .tic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 5%, var(--paper)); border: 1px solid var(--line); transition: background .2s, color .2s, box-shadow .2s, transform .2s; }
+.mws .wstabs.toolarc .tic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mws .wstabs.toolarc button[aria-selected="true"] { color: var(--tc); }
+.mws .wstabs.toolarc button[aria-selected="true"] .tic { background: var(--tc); color: #fff; border-color: var(--tc); box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--tc) 70%, transparent); transform: scale(1.12); }
+@media (hover: hover) { .mws .wstabs.toolarc button:not([aria-selected="true"]):hover .tic { background: color-mix(in srgb, var(--tc) 12%, var(--paper)); color: var(--tc); } }
+.mws .wstabs.toolarc .tabink { display: none; }
+@media (prefers-reduced-motion: reduce) { .mws .wstabs.toolarc button, .mws .wstabs.toolarc .tic { transition: none; } }
+.fmtgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 6px; }
+.fmtgrid button { display: grid; justify-items: center; gap: 4px; padding: 12px 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); font-size: 12.5px; cursor: pointer; }
+.fmtgrid button b { font-size: 18px; line-height: 1; }
+.fmtgrid .g-subheading { font-size: 14px; } .fmtgrid .g-highlight { color: var(--g3); } .fmtgrid .g-quote { font-family: Georgia, serif; }
+.fmtgrid button:disabled { opacity: .4; cursor: default; }
+@media (hover: hover) { .fmtgrid button:not(:disabled):hover { border-color: var(--tc); color: var(--tc); } }
+
+/* the note's one header control: Marker, with the page-wide tools folded into it */
+.marker1 { position: relative; gap: 0; }
+.marker1 .b3.drop { border-radius: 99px 0 0 99px; padding-right: 14px; }
+.marker1 .b3.mtools { border-radius: 0 99px 99px 0; margin-left: -1.5px; padding: 0 12px 0 10px; gap: 4px; border-color: color-mix(in srgb, var(--cobalt) 55%, var(--line)); color: var(--cobalt); background: color-mix(in srgb, var(--cobalt) 4%, var(--paper)); }
+.marker1 .b3.mtools b { font: 700 15px var(--serif); letter-spacing: -.02em; }
+.marker1 .b3.mtools svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.marker1 .b3.mtools.on b { text-decoration: underline 2px; text-underline-offset: 4px; }
+.marker1 .b3.mtools[aria-expanded="true"] { background: color-mix(in srgb, var(--cobalt) 14%, var(--paper)); }
+.vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.markmenu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; width: min(320px, calc(100vw - 24px)); padding: 8px; border-radius: 16px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 22px 44px -20px rgb(0 0 0 / .45); display: grid; gap: 2px; }
+.markmenu[hidden] { display: none; }
+.mmhint { margin: 4px 8px 8px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.mmi { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border: 0; border-radius: 11px; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.mmi > span { display: grid; gap: 1px; } .mmi small { color: var(--muted); font-size: 12px; }
+.mmic { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 10px; background: color-mix(in srgb, var(--cobalt) 9%, var(--paper)); color: var(--cobalt); font-size: 16px; }
+.mmic.serif { font: 700 16px var(--serif); }
+.mmi[aria-checked="true"] .mmic { background: var(--cobalt); color: var(--oncobalt); }
+@media (hover: hover) { .mmi:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); } }
+.mmi:focus-visible { outline: 2px solid var(--cobalt); outline-offset: -2px; }
+
+/* the marker rail under the greeting: what you marked and still don't know, one tap back into each */
+.mrail { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 8px; max-width: 760px; }
+.mrail .rlabel { font: 600 12px var(--sans, system-ui); color: var(--muted); margin-right: 2px; }
+.rchip { display: inline-flex; align-items: center; gap: 7px; max-width: 260px; padding: 5px 12px 5px 9px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--rc, var(--cobalt)) 35%, var(--line)); background: color-mix(in srgb, var(--rc, var(--cobalt)) 7%, var(--paper)); color: var(--ink); font: 500 13px var(--sans, system-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: transform .15s, box-shadow .15s; }
+.rchip .rdot { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 2px solid var(--rc, var(--cobalt)); background: var(--paper); }
+.rchip.first .rdot { animation: rpulse 1.8s ease-in-out infinite; }
+@keyframes rpulse { 50% { opacity: .35; } }
+.rchip.map { --rc: var(--g6); font-weight: 600; }
+.rchip.map svg { width: 13px; height: 13px; fill: var(--g6); }
+@media (hover: hover) { .rchip:hover { transform: translateY(-1px); box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--rc, var(--cobalt)) 60%, transparent); } }
+@media (max-width: 600px) { .mrail .rchip:nth-of-type(n+3):not(.map) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .rchip.first .rdot { animation: none; } }

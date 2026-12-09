@@ -18,6 +18,7 @@ const markDone = () => { try { localStorage.setItem(DONE, "1"); } catch { /* it 
 
 type H = { openNote: (id: string) => void; goHome: () => void };
 type Step = {
+  key: string;
   target?: () => Element | null;
   title: string;
   body: string;
@@ -60,52 +61,59 @@ function selectFirstSentence() {
   document.dispatchEvent(new Event("selectionchange"));
 }
 
+/** The step with this key (steps move around as the tour changes; keys don't). */
+const step = (key: string) => Math.max(0, steps.findIndex(s => s.key === key));
+/** The practice marker's card, opened again if something closed it (a reminder closes the card once it's set). */
+const reopen = () => { if (!document.querySelector(".mws")) openPractice()?.click(); };
+const openPractice = () => { const m = practiceMarker(); return m ? document.querySelector(`#editor [data-pin="${m.id}"]`) as HTMLElement | null : null; };
+
+/* The tour is about markers: making one, everything it can do, how it comes back in recall and on the map. The rest
+   of the app gets a stop or two at the end. */
 function build(h: H): Step[] {
   return [
-    { title: "Markers, in one minute", body: "Everything in LiveBoard starts with a marker: a note you pin to the words that matter. Let's make one on a practice note.",
-      actions: [{ id: "tourGo", label: "Start", primary: true, run: async () => { noteId = await practiceNote(); h.openNote(noteId); go(1); } }] },
-    { target: firstPara, title: "Select a sentence", body: "Drag across the first sentence. On a phone or iPad, press and hold a word, then drag.",
+    { key: "intro", title: "Markers, in two minutes", body: "In LiveBoard you don't hunt through toolbars. You mark the words that matter, and the marker does the rest: explains, draws, calculates, formats, and quizzes you on it later. Let's make one on a practice note.",
+      actions: [{ id: "tourGo", label: "Start", primary: true, run: async () => { noteId = await practiceNote(); h.openNote(noteId); go(step("select")); } }] },
+    { key: "select", target: firstPara, title: "Select a sentence", body: "Drag across the first sentence. On a phone or iPad, press and hold a word, then drag.",
       actions: [{ id: "tourSelect", label: "Select it for me", run: selectFirstSentence }],
       done: () => visible(document.querySelector(".floatbtn.place")) },
-    { target: () => document.querySelector(".floatbtn.place"), title: "Place a marker", body: "Tap <b>Place marker</b>.",
+    { key: "place", target: () => document.querySelector(".floatbtn.place"), title: "Place a marker", body: "Tap <b>Place marker</b>.",
       done: () => !!document.querySelector(".mws") && !!practiceMarker(),
-      lost: () => (visible(document.querySelector(".floatbtn.place")) || document.querySelector(".mws") ? null : 1) },
-    { target: () => document.querySelector(".mws"), title: "Tell it what you want", body: "Type what you want in plain words: explain it, give an example, calculate, make it a list. Try asking it to bring this back tomorrow.",
+      lost: () => (visible(document.querySelector(".floatbtn.place")) || document.querySelector(".mws") ? null : step("select")) },
+    { key: "tell", target: () => document.querySelector(".mws"), title: "Tell it what you want", body: "Type what you want in plain words: explain it, give an example, calculate, make it a list. Try asking it to bring this back tomorrow.",
       actions: [{ id: "tourRemind", label: "Type “remind me tomorrow”", primary: true, run: () => {
         const ta = document.querySelector<HTMLTextAreaElement>("#mIn"), form = document.querySelector<HTMLFormElement>("#aForm");
         if (!ta || !form) return;
         ta.value = "remind me tomorrow"; ta.dispatchEvent(new Event("input", { bubbles: true })); form.requestSubmit();
       } }],
       done: () => { const m = practiceMarker(); return !!m && (m.type === "reminder" || m.thread.length > 0); },
-      lost: () => (document.querySelector(".mws") ? null : practiceMarker() ? 4 : 1) },
-    { target: () => document.querySelector(".mws"), title: "Saved with your note", body: "The marker keeps every question, answer and calculation, so the page itself stays clean.",
-      actions: [{ id: "tourNext", label: "Next", primary: true, run: () => { (document.querySelector("#mClose") as HTMLElement | null)?.click(); go(5); } }] },
-    { target: () => { const m = practiceMarker(); return m ? document.querySelector(`#editor [data-pin="${m.id}"]`) : null; }, title: "Markers hide behind a dot",
-      body: "Your sentence keeps a faint highlight and a small dot. Tap the dot any time to open the marker again.",
-      actions: [{ id: "tourNext", label: "Next", primary: true, run: () => go(6) }] },
-    { target: () => document.querySelector("#backBtn"), title: "Back to the dial", body: "Tap <b>Return to dial</b>. Your notes live around it, newest at the top.",
+      lost: () => (document.querySelector(".mws") ? null : practiceMarker() ? step("saved") : step("select")) },
+    { key: "saved", before: reopen, target: () => document.querySelector(".mws"), title: "Saved with your note", body: "The marker keeps every question, answer and calculation, so the page itself stays clean.",
+      actions: [next()], lost: () => (document.querySelector(".mws") ? null : step("dot")) },
+    { key: "arc", before: reopen, target: () => document.querySelector(".mws .toolarc"), title: "Every tool is in the marker", body: "Spin this arc: <b>Write</b>, <b>New page</b>, <b>Calculate</b>, <b>Draw</b>, <b>Format</b>, <b>Quiz me</b>, <b>Link</b>, <b>Focus</b>. Whatever you want to do with these words starts here.",
+      actions: [{ id: "tourArc", label: "Spin to Draw", run: () => document.querySelector<HTMLElement>('.mws .toolarc [data-tab="draw"]')?.click() }, next()],
+      lost: () => (document.querySelector(".mws") ? null : step("dot")) },
+    { key: "know", before: reopen, target: () => document.querySelector(".mws #mMast"), title: "How well you know it", body: "Every marker is <b>Unsure</b>, <b>Getting it</b> or <b>Mastered</b>. Recall moves it along as you get it right, or set it yourself. A mastered marker can be closed out.",
+      actions: [{ id: "tourNext", label: "Next", primary: true, run: () => { (document.querySelector("#mClose") as HTMLElement | null)?.click(); go(step("dot")); } }],
+      lost: () => (document.querySelector(".mws") ? null : step("dot")) },
+    { key: "dot", target: openPractice, title: "Markers hide behind a dot",
+      body: "Your sentence keeps a faint highlight and a small dot. Tap the dot any time to open the marker again.", actions: [next()] },
+    { key: "control", target: () => document.querySelector(".marker1"), title: "One button for the page", body: "<b>Marker</b> drops a marker anywhere you tap, even on an empty spot. Its menu holds the rest of the page: the Format bar, writing by hand, and Focus.", actions: [next()] },
+    { key: "home", target: () => document.querySelector("#backBtn"), title: "Back to the dial", body: "Tap <b>Return to dial</b>. Your notes live around it, newest at the top.",
       actions: [{ id: "tourHome", label: "Take me there", run: () => h.goHome() }],
       done: () => !!document.querySelector("#dial") },
-    { target: () => document.querySelector("#recallSlip"), title: "Every morning: Recall", body: "Recall, on the left edge, quizzes you on what you marked. Your practice marker comes back tomorrow morning. Answering keeps your streak going.",
+    { key: "rail", target: () => document.querySelector(".mrail"), title: "Your markers lead", body: "Under the greeting: the markers you're still unsure of, one tap back into each, and the map of everything you've marked.",
+      before: () => topOfHome(), skip: () => !visible(document.querySelector(".mrail")), actions: [next()] },
+    { key: "recall", target: () => document.querySelector("#recallSlip"), title: "Every morning: Recall", body: "Recall, on the left edge, quizzes you on what you marked. Your practice marker comes back tomorrow morning. Answering keeps your streak going and moves markers toward mastered.",
       actions: [next()] },
-    // the rest of the home screen, one stop each; a stop that isn't on this screen (a phone, an individual) is skipped
-    { target: () => document.querySelector("#dial"), title: "The dial is time", body: "Spin it by dragging, scrolling or with the arrow keys. What you opened last sits at the top; older weeks and months fold into coloured folders. Tap one to peek inside.",
-      before: () => topOfHome(), actions: [next()] },
-    { target: () => document.querySelector("#rotunda"), title: "Your notebooks", body: "The wheel of tabs on the right edge is every course and folder. Turn it, or tap it to open one subject's notes, whenever you want them by subject instead of by time.",
-      skip: () => !visible(document.querySelector("#rotunda")), actions: [next()] },
-    { target: () => document.querySelector("#follow"), title: "Your learning map", body: "Scroll down from the dial: your latest markers, and a sky where every marker is a star, brighter as you master it. <b>Open your map</b> shows all of it over time.",
+    { key: "map", target: () => document.querySelector("#follow"), title: "Your learning map", body: "Scroll down from the dial: your latest markers, and a sky where every marker is a star, brighter as you master it. <b>Open your map</b> shows all of it over time.",
       before: () => document.querySelector("#follow")?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" }),
       skip: () => !document.querySelector("#follow"), actions: [next()] },
-    { target: () => document.querySelector("#focusBtn"), title: "Focus", body: "A study timer with breaks. Pick a length and a note to open, and the rest of the screen goes quiet until it's done. Background sound is built in.",
-      before: () => topOfHome(), skip: () => !visible(document.querySelector("#focusBtn")), actions: [next()] },
-    { target: () => document.querySelector("#searchBtn"), title: "Search everything", body: "Every note, PDF page and marker, including questions and answers. <b>⌘K</b> or <b>/</b> opens it from anywhere.",
+    { key: "dial", target: () => document.querySelector("#dial"), title: "The dial is time", body: "Notes sit around the dial by when you last opened them. Spin it to go back in time; older weeks fold into coloured folders. The wheel on the right edge has them by subject.",
       before: () => topOfHome(), actions: [next()] },
-    { target: () => document.querySelector("#discussionJoin"), title: "Your class", body: "When your teacher gives you a class code, join here. You'll get live lessons and pop quizzes, and you choose what your teacher sees.",
-      skip: () => getRole() !== "student" || !visible(document.querySelector("#discussionJoin")), actions: [next()] },
-    { target: () => document.querySelector("#settingsBtn"), title: "Settings", body: "Sign in to keep your notes on every device, switch between student and personal, change the look, save a backup, and replay this tour from <b>Help</b>.",
+    { key: "settings", target: () => document.querySelector("#settingsBtn"), title: "Settings", body: `Sign in to keep your notes on every device, ${getRole() === "student" ? "let a parent follow your progress (<b>Parents</b>), " : ""}change the look, and replay this tour from <b>Help</b>.`,
       actions: [PILOT ? next() : { id: "tourFinish", label: "Got it", primary: true, run: () => finish(true) }] },
     // the test build ends on the Feedback button
-    ...(PILOT ? [{ target: () => document.querySelector("#feedbackBtn"), title: "Tell us what you think", body: "Use LiveBoard for a few days, then tap <b>Feedback</b> up here. It takes about two minutes, and honest beats nice.",
+    ...(PILOT ? [{ key: "feedback", target: () => document.querySelector("#feedbackBtn"), title: "Tell us what you think", body: "Use LiveBoard for a few days, then tap <b>Feedback</b> up here. It takes about two minutes, and honest beats nice.",
       actions: [{ id: "tourFinish", label: "Got it", primary: true, run: () => finish(true) }] }] : [])
   ];
 }

@@ -7,7 +7,8 @@ import type { Marker, MarkerType, Mastery, Note, Paper, ThreadMsg } from "../typ
 import { $, agoLong, armButton, DAY, debounce, esc, toast } from "../util";
 import { repaintAll } from "./extensions";
 import { getRole } from "../role";
-import { applyFormat, contextAround, insertOutput, pdfLayer, removeMarkerFromDoc, reattachAtEnd, restoreOutput, scrollToOutput } from "./ops";
+import { openFocus } from "../session";
+import { applyFormat, type Fmt, contextAround, insertOutput, pdfLayer, removeMarkerFromDoc, reattachAtEnd, restoreOutput, scrollToOutput } from "./ops";
 
 /* The marker workspace: everything a marker can do, in one large panel anchored to its passage.
    Write · Ask · Expand · Calculate · Related · Recall. Ask also takes plain-word commands. */
@@ -21,8 +22,23 @@ export const TYPE_INFO: Record<MarkerType, { label: string; hint: string }> = {
   link: { label: "Link", hint: "Connected to other points" },
   reminder: { label: "Reminder", hint: "Comes back for review" }
 };
-type Tab = "journey" | "write" | "ask" | "expand" | "calc" | "related" | "recall";
-const TABS: [Tab, string][] = [["write", "Write"], ["ask", "Ask"], ["expand", "Expand"], ["calc", "Calculate"], ["related", "Related"], ["recall", "Recall"], ["journey", "Journey"]];
+type Tab = "journey" | "write" | "ask" | "expand" | "calc" | "related" | "recall" | "format" | "draw" | "focus";
+/* Everything a marker can do sits on its tool arc, a slice of a dial like the home screen's: the tool in use turns to
+   the middle, and the arc can be spun (scrolled or swiped) to reach the rest. */
+const TABS: [Tab, string][] = [["ask", "Ask"], ["write", "Write"], ["expand", "New page"], ["calc", "Calculate"], ["draw", "Draw"], ["format", "Format"], ["recall", "Quiz me"], ["related", "Link"], ["focus", "Focus"], ["journey", "Journey"]];
+const svgI = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const TOOL_ICON: Record<Tab, string> = {
+  ask: svgI('<path d="M5 5h14a1 1 0 011 1v9a1 1 0 01-1 1h-7l-4 3.500V16H5a1 1 0 01-1-1V6a1 1 0 011-1z"/><path d="M10 9.200a2 2 0 113 1.700c-.7.400-1 .800-1 1.500"/><circle cx="12" cy="14" r=".6" fill="currentColor"/>'),
+  write: svgI('<path d="M4 20l1.300-4.700L15.600 5a2 2 0 012.800 0l.6.600a2 2 0 010 2.800L8.700 18.700z"/><path d="M13.500 7l3.500 3.500"/>'),
+  expand: svgI('<path d="M7 3.500h7l4.500 4.500V20a.5.5 0 01-.5.500H7a.5.5 0 01-.5-.500V4a.5.5 0 01.5-.500z"/><path d="M14 3.500V8h4.500M12.500 11v6M9.500 14h6"/>'),
+  calc: svgI('<rect x="5" y="3.500" width="14" height="17" rx="2"/><path d="M8 7.500h8M8.500 12h1M12 12h0M15.500 12h0M8.500 16h1M12 16h0M15.500 16h0" stroke-width="2.200"/>'),
+  draw: svgI('<circle cx="6.500" cy="6.500" r="2.500"/><rect x="14" y="14" width="6" height="6" rx="1"/><path d="M9 7.500h6.500a2 2 0 012 2V14M6.500 9v6.500a2 2 0 002 2H14"/>'),
+  format: svgI('<path d="M5 19l5-14h1l5 14M7 14h7"/><path d="M17 9h3M17 13h3"/>'),
+  recall: svgI('<path d="M12 4a8 8 0 108 8"/><path d="M20 4v5h-5"/><path d="M9.500 10a2.500 2.500 0 113.500 2.300c-.7.300-1 .700-1 1.400"/><circle cx="12" cy="16.500" r=".6" fill="currentColor"/>'),
+  related: svgI('<path d="M10 14a4 4 0 005.700 0l3-3a4 4 0 00-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1-1"/>'),
+  focus: svgI('<circle cx="12" cy="13" r="7"/><path d="M12 9.500V13l2.500 1.500M10 3h4"/>'),
+  journey: svgI('<path d="M4 19c3-1 4-5 7-5s3 3 6 3 3-6 3-10"/><circle cx="4" cy="19" r="1.400"/><circle cx="20" cy="7" r="1.400"/>')
+};
 const MASTERY = ["Unsure", "Getting it", "Mastered"];
 
 let ws: HTMLElement | null = null;
@@ -247,6 +263,7 @@ function render() {
   const from = was ? { tab: was.dataset.tab as Tab, left: was.offsetLeft, width: was.offsetWidth } : null;
   const grew = same && m.thread.length > Number(ws.dataset.tl || 0);
   const scrollWas = same && from?.tab === tab ? ($("#wsBody", ws)?.scrollTop ?? 0) : 0;
+  const arcWas = same ? ws.querySelector<HTMLElement>(".toolarc")?.scrollLeft ?? null : null;
   ws.dataset.mid = m.id; ws.dataset.tl = String(m.thread.length);
   const n = note(m.noteId);
   const linkCount = (m.links || []).length + (m.linkNoteId ? 1 : 0);
@@ -267,7 +284,7 @@ function render() {
         ? `<span class="mastpick" role="radiogroup" aria-label="How well you know this">${MASTERY.map((l, i) => `<button role="radio" data-mast="${i}" data-mastery="${i}" aria-checked="${i === m.mastery}"><i></i>${l}</button>`).join("")}</span>`
         : `<button class="chipm status" id="mMast" data-mastery="${m.mastery}" aria-haspopup="true" aria-expanded="false" title="Change how well you know this"><i></i>${MASTERY[m.mastery]}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}${m.recallOff ? `<span class="chipm off">Not in recall</span>` : `<span class="chipm">Review ${m.due <= Date.now() ? "due now" : new Date(m.due).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>`}${linkCount ? `<span class="chipm">${linkCount} link${linkCount > 1 ? "s" : ""}</span>` : ""}</div>
     </div>
-    <nav class="wstabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${l}</button>`).join("")}</nav>
+    <nav class="wstabs toolarc" role="tablist" aria-label="Marker tools">${TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}"><i class="tic">${TOOL_ICON[k]}</i><span>${l}</span></button>`).join("")}</nav>
     <div class="wsbody" id="wsBody" role="tabpanel">${body()}</div>
     <div class="wsfoot">
       <span class="saved"><i></i>Saved</span>
@@ -281,6 +298,7 @@ function render() {
     </div>`;
   bindCommon();
   bindTab();
+  spinArc(arcWas);
   // the tab underline slides from where it was; a new tab's content steps in from the side you moved toward
   const now = ws.querySelector<HTMLElement>('.wstabs [aria-selected="true"]'), tabs = ws.querySelector<HTMLElement>(".wstabs"), bodyEl = $("#wsBody", ws);
   if (now && tabs) {
@@ -372,6 +390,27 @@ function body(): string {
   const aiBanner = (on: string, off: string) => `<div class="wsnote ${aiOn ? "" : "off"}">${aiOn ? on : off}</div>`;
   switch (tab) {
     case "journey": return journeyHTML(m);
+    case "format": {
+      const can = !!m.text && !m.pdf && !m.ink?.length && !m.detachedAt;
+      const F: [Fmt, string, string][] = [["heading", "Heading", "H"], ["subheading", "Subheading", "h"], ["list", "Bulleted list", "•"], ["numbered", "Numbered list", "1."], ["checklist", "Checklist", "☐"], ["bold", "Bold", "B"], ["highlight", "Highlight", "▮"], ["quote", "Quote", "❝"], ["plain", "Plain text", "¶"]];
+      return `<h3>Format this passage</h3><p class="sub">${can ? "One tap restyles the marked words in your note." : m.pdf || m.ink?.length ? "This marker sits on a PDF page or handwriting, which keep their own look." : "This marker is on a point, not a passage. Write something first, then format it."}</p>
+        <div class="fmtgrid" role="group" aria-label="Format the marked passage">${F.map(([k, l, g]) => `<button data-fmt="${k}" ${can ? "" : "disabled"}><b class="g-${k}">${g}</b><span>${l}</span></button>`).join("")}</div>
+        <h3 class="sec2">The rest of the page</h3>
+        <div class="cards">
+          <button class="card" id="fBar"><span class="ic">Aa</span><span><b>Format bar</b><small>Headings, lists, colours and more for the whole note</small></span><span class="go">↗</span></button>
+          <button class="card" id="fPen"><span class="ic">✎</span><span><b>Write by hand</b><small>Pen, highlighter and eraser on the page${matchMedia("(pointer: coarse)").matches ? " (an Apple Pencil always writes)" : ""}</small></span><span class="go">↗</span></button>
+        </div>`;
+    }
+    case "draw": {
+      const D: [string, string, string][] = [["Draw a diagram of how this works", "How it works", "The parts and how they connect"], ["Draw this as a flowchart of the steps", "Flowchart", "Step by step, with decisions"], ["Draw this as a timeline", "Timeline", "What happened when"], ["Draw a mind map of this and what it connects to", "Mind map", "This idea in the middle, related ones around it"]];
+      return `<h3>Draw it</h3><p class="sub">${aiOn ? "A diagram from this passage, drawn into your note under it." : "Drawing a diagram needs AI, which isn't available right now. You can sketch it by hand instead."}</p>
+        <div class="cards">${D.map(([q, t, s]) => `<button class="card" data-draw="${esc(q)}" ${aiOn && !busy ? "" : "disabled"}><span class="ic">◇</span><span><b>${t}</b><small>${s}</small></span><span class="go">↗</span></button>`).join("")}
+          <button class="card" id="dPen"><span class="ic">✎</span><span><b>Sketch it by hand</b><small>Draw on the page, then loop it to put it on a marker</small></span><span class="go">↗</span></button></div>`;
+    }
+    case "focus": {
+      return `<h3>Focus on this</h3><p class="sub">A study timer with breaks. Anything you mark while it runs comes back as a short quiz at the end.</p>
+        <div class="cards"><button class="card" id="foGo"><span class="ic">◔</span><span><b>Start Focus</b><small>Pick a length; this note stays open</small></span><span class="go">↗</span></button></div>`;
+    }
     case "write": {
       const kept = m.thread.map((t, i) => [t, i] as [ThreadMsg, number]).filter(([t]) => t.role === "self" && t.text.startsWith("✎"));
       return `<h3>Draft</h3>
@@ -591,10 +630,43 @@ const TEMPLATES: Record<string, string> = {
   def: "**Term:** \n**Means:** \n**Not to confuse with:** "
 };
 
+/** Turns on writing by hand with a mouse or trackpad (a pencil always writes). */
+const penOn = () => { const b = document.querySelector<HTMLButtonElement>("#penBtn"); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); };
+
+/** The tool arc: the tool in use turns to the middle; the others bend away along the curve as it's spun. */
+function spinArc(was: number | null) {
+  const nav = ws?.querySelector<HTMLElement>(".toolarc");
+  if (!nav) return;
+  const bend = () => {
+    const mid = nav.scrollLeft + nav.clientWidth / 2, half = Math.max(1, nav.clientWidth / 2);
+    nav.querySelectorAll<HTMLElement>("button").forEach(b => {
+      const d = Math.max(-1.4, Math.min(1.4, (b.offsetLeft + b.offsetWidth / 2 - mid) / half));
+      b.style.transform = `translateY(${(d * d * 13).toFixed(1)}px) rotate(${(d * 8).toFixed(1)}deg)`;
+      b.style.opacity = String(1 - Math.min(.55, Math.abs(d) * .42));
+    });
+  };
+  nav.addEventListener("scroll", () => requestAnimationFrame(bend), { passive: true });
+  const sel = nav.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (was !== null) nav.scrollLeft = was;
+  bend();
+  if (sel) nav.scrollTo({ left: sel.offsetLeft + sel.offsetWidth / 2 - nav.clientWidth / 2, behavior: was !== null && !still() ? "smooth" : "auto" });
+  requestAnimationFrame(bend);
+}
+
 function bindTab() {
   if (!ws || !current) return;
   const m = current;
   if (tab === "journey") bindJourney(ws, m, (patch, rerender) => updateMarker(m.id, patch, rerender));
+  if (tab === "format") {
+    ws.querySelectorAll<HTMLButtonElement>("[data-fmt]").forEach(b => b.onclick = () => { applyFormat(m.id, b.dataset.fmt as Fmt); toast("Formatted."); });
+    $("#fBar", ws)!.onclick = () => { const t = document.querySelector<HTMLButtonElement>("#toolsBtn"); if (t && t.getAttribute("aria-pressed") !== "true") t.click(); closeBox(); document.querySelector("#toolbar")?.scrollIntoView({ block: "nearest" }); };
+    $("#fPen", ws)!.onclick = () => { closeBox(); penOn(); };
+  }
+  if (tab === "draw") {
+    ws.querySelectorAll<HTMLButtonElement>("[data-draw]").forEach(b => b.onclick = () => { tab = "ask"; render(); void run(b.dataset.draw!); });
+    $("#dPen", ws)!.onclick = () => { closeBox(); penOn(); };
+  }
+  if (tab === "focus") $("#foGo", ws)!.onclick = () => { closeBox(); openFocus(); };
   if (tab === "write") {
     const ta = $("#wDraft", ws) as HTMLTextAreaElement, mood = $("#wMood", ws)!, count = $("#wCount", ws)!;
     let lastWords = -1;
@@ -934,7 +1006,7 @@ async function run(said: string) {
 document.addEventListener("pointerdown", e => {
   if (!ws || moved) return; // a card the student has dragged into place stays until closed
   const t = e.target as Element;
-  if (ws.contains(t) || t.closest(".pin, .mk, .rail, .mout, .floatbtn")) return;
+  if (ws.contains(t) || t.closest(".pin, .mk, .rail, .mout, .floatbtn, #tour")) return; // the tour's card talks about the marker; tapping it isn't leaving
   closeBox();
 });
 document.addEventListener("keydown", e => {
