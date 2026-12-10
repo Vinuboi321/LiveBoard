@@ -37,7 +37,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   await p.waitForTimeout(600);
 
   /* 1. A marker-only note survives leaving it */
-  await p.click(".hbtn[data-act='blank']");
+  await p.click(".hbtn[data-act='blank']"); await p.click("[data-newpaper='blank']");
   await p.waitForSelector("#editor .ProseMirror");
   await p.click("#dropBtn");
   const wb = await p.locator("#ewrap").boundingBox();
@@ -59,7 +59,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
 
   /* Set up a lecture-style note with two text markers */
   await home();
-  await p.click(".hbtn[data-act='blank']");
+  await p.click(".hbtn[data-act='blank']"); await p.click("[data-newpaper='blank']");
   await p.waitForSelector("#editor .ProseMirror");
   await p.fill("#ptitle", "Regression lecture");
   await p.click("#editor .ProseMirror");
@@ -233,7 +233,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
 
   // Capture confusion without leaving the lecture; keep a correction and compare across markers.
   await home();
-  await p.click(".hbtn[data-act='blank']");
+  await p.click(".hbtn[data-act='blank']"); await p.click("[data-newpaper='blank']");
   await p.waitForSelector("#editor .ProseMirror");
   await p.click("#editor .ProseMirror");
   await p.keyboard.type("Velocity and acceleration are not the same.");
@@ -303,7 +303,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   await p.goto(BASE); await p.waitForSelector("#focusBtn"); await p.waitForTimeout(2300);
   await p.click("#focusBtn"); await p.click('[data-min="15"]'); await p.click("#fStart");
   ok(/^1[45]:\d\d$/.test((await p.textContent("#focusBtn .fbt")).trim()), "starting a study session shows the countdown in the header");
-  await p.click(".hbtn[data-act='blank']");
+  await p.click(".hbtn[data-act='blank']"); await p.click("[data-newpaper='blank']");
   await p.waitForSelector("#editor .ProseMirror");
   await p.fill("#ptitle", "Session note");
   await p.click("#editor .ProseMirror");
@@ -357,7 +357,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
 
   // Pictures: an image file becomes an inline picture in the note, shrunk on the device, resizable, captioned, and kept across a reload.
   await p.goto(BASE); await p.waitForSelector(".hbtn[data-act='blank']"); await p.waitForTimeout(2200);
-  await p.click(".hbtn[data-act='blank']"); await p.waitForSelector("#ptitle");
+  await p.click(".hbtn[data-act='blank']"); await p.click("[data-newpaper='blank']"); await p.waitForSelector("#ptitle");
   await p.fill("#ptitle", "Picture note");
   await p.click("#editor .ProseMirror"); await p.keyboard.type("Slide 4:");
   const png = await p.evaluate(async () => { const c = document.createElement("canvas"); c.width = 2400; c.height = 1500; const g = c.getContext("2d"); for (let i = 0; i < 400; i++) { g.fillStyle = `hsl(${i * 7},70%,${30 + (i % 5) * 10}%)`; g.fillRect((i * 97) % 2400, (i * 61) % 1500, 260, 180); } return c.toDataURL("image/png").split(",")[1]; });
@@ -411,7 +411,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
 
   // A marker's status is changed from its head, and a finished marker can be closed out instead of deleted.
   await p.goto(BASE); await p.waitForSelector(".hbtn[data-act='blank']"); await p.waitForTimeout(2200);
-  await p.click(".hbtn[data-act='blank']"); await p.waitForSelector("#ptitle");
+  await p.click(".hbtn[data-act='blank']"); await p.click("[data-newpaper='blank']"); await p.waitForSelector("#ptitle");
   await p.fill("#ptitle", "Closing note");
   await p.click("#editor .ProseMirror"); await p.keyboard.type("The four phases are prophase, metaphase, anaphase and quokkaphase.");
   await p.keyboard.down("Shift"); for (let i = 0; i < 30; i++) await p.keyboard.press("ArrowLeft"); await p.keyboard.up("Shift");
@@ -455,7 +455,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     await q.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await q.route("**/api/marker", r => { if (r.request().method() === "GET") return r.fulfill({ json: { ai: false } }); posts++; return r.fulfill({ status: 501, json: { error: "off" } }); });
     await q.goto(BASE); await q.waitForSelector(".hbtn[data-act='blank']"); await q.waitForTimeout(2300);
-    await q.click(".hbtn[data-act='blank']"); await q.waitForSelector("#editor .ProseMirror");
+    await q.click(".hbtn[data-act='blank']"); await q.click("[data-newpaper='blank']"); await q.waitForSelector("#editor .ProseMirror");
     await q.fill("#ptitle", "Membranes");
     await q.click("#editor .ProseMirror");
     await q.keyboard.type("Osmosis moves water across a membrane toward the side with more dissolved solute. Diffusion spreads molecules from crowded regions into emptier regions without any energy. Active transport pushes molecules against their gradient and therefore spends energy from ATP. Aquaporins are channel proteins that let water cross the membrane quickly.");
@@ -677,7 +677,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     ok(mine.name === "Recipes" && mine.bg === "dots" && mine.icon === "☕" && /ff9f1c/i.test(mine.color), "a new folder appears on the dial with its name, colour, background and mark (" + JSON.stringify(mine) + ")");
     const where = await f.evaluate(() => { const d = document.querySelector("#dial").getBoundingClientRect(), r = document.querySelector(".folder.mine").getBoundingClientRect(); return { mid: Math.abs(r.left + r.width / 2 - (d.left + d.width / 2)) < 12, top: r.top + r.height / 2 < d.top + d.height / 3 }; });
     ok(where.mid && where.top && /Empty/.test(await f.textContent("#info")), "the dial turns to the new folder under the pointer, and the hub says it is empty");
-    await f.click("#hubNewIn"); await f.waitForSelector(".ProseMirror"); await f.waitForTimeout(300);
+    await f.click("#hubNewIn"); await f.click("[data-newpaper='blank']"); await f.waitForSelector(".ProseMirror"); await f.waitForTimeout(300);
     await f.keyboard.type("Pancakes"); await f.waitForTimeout(500);
     ok(/RECIPES/.test(await f.$eval("#courseSel", e => e.options[e.selectedIndex].text)), "New note here starts the note inside the folder");
     await f.click("#backBtn"); await f.waitForSelector(".folder.mine"); await f.waitForTimeout(1200);

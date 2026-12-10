@@ -53,7 +53,7 @@ const U1 = "11111111-1111-4111-8111-111111111111", U2 = "22222222-2222-4222-8222
     r.onerror = () => res(null);
   }), dbName);
   const newNote = async (p, title, text) => {
-    await p.click(".hbtn[data-act='blank']");
+    await p.click(".hbtn[data-act='blank']"); await p.click("[data-newpaper='blank']");
     await p.waitForSelector("#editor .ProseMirror");
     await p.fill("#ptitle", title);
     await p.click("#editor .ProseMirror");
@@ -254,7 +254,7 @@ const U1 = "11111111-1111-4111-8111-111111111111", U2 = "22222222-2222-4222-8222
 
   // a note too large for the server is blocked before sending, and also never counted as saved
   await home(E);
-  await E.click(".hbtn[data-act='blank']"); await E.waitForSelector("#editor .ProseMirror");
+  await E.click(".hbtn[data-act='blank']"); await E.click("[data-newpaper='blank']"); await E.waitForSelector("#editor .ProseMirror");
   await E.fill("#ptitle", "Huge note");
   await E.click("#editor .ProseMirror");
   await E.evaluate(() => { const dt = new DataTransfer(); dt.setData("text/html", Array.from({ length: 2600 }, (_, i) => `<p>${i} ${"x".repeat(900)}</p>`).join("")); document.querySelector("#editor .ProseMirror").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });

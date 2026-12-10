@@ -83,7 +83,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(/can read your notes and markers in/.test(await s.textContent(".bfoot")), "which says plainly what the teacher can see");
 
   // the student takes a note in the class, which syncs
-  await s.click("#bNew"); await s.waitForSelector("#editor .ProseMirror");
+  await s.click("#bNew"); await s.click("[data-newpaper='blank']"); await s.waitForSelector("#editor .ProseMirror");
   await s.fill("#ptitle", "Krebs cycle");
   await s.click("#editor .ProseMirror"); await s.keyboard.type("Acetyl-CoA joins oxaloacetate to make citrate.");
   for (let i = 0; i < 40 && !fake.all("notes", STUDENT).some(n => n.data.title === "Krebs cycle" && /citrate/.test(n.data.plain || "")); i++) await s.waitForTimeout(250);

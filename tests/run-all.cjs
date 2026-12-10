@@ -20,7 +20,7 @@ const wait = async url => { for (let i = 0; i < 60; i++) { try { const r = await
   await wait("http://localhost:4173");
   await wait("http://localhost:4174");
   await wait("http://localhost:4175");
-  const suites = ["tests/teacher-model.cjs", "tests/anchors.cjs", "tests/voice.cjs", "tests/notetools-model.cjs", "tests/store-races.cjs", "tests/api.cjs", "tests/e2e.cjs", "tests/regressions.cjs", "tests/voice-ui.cjs", "tests/calendar.cjs", "tests/folders.cjs", "tests/focus.cjs", "tests/pilot.cjs", "tests/tour.cjs", "tests/pdf.cjs", "tests/pages.cjs", "tests/ink.cjs", "tests/sw.cjs", "tests/feedback.cjs", "tests/safety.cjs", "tests/sync.cjs", "tests/classroom.cjs", "tests/classes.cjs", "tests/parents.cjs", "tests/duels.cjs", "tests/preview.cjs"];
+  const suites = ["tests/teacher-model.cjs", "tests/anchors.cjs", "tests/voice.cjs", "tests/notetools-model.cjs", "tests/store-races.cjs", "tests/api.cjs", "tests/e2e.cjs", "tests/regressions.cjs", "tests/voice-ui.cjs", "tests/calendar.cjs", "tests/folders.cjs", "tests/focus.cjs", "tests/pilot.cjs", "tests/tour.cjs", "tests/pdf.cjs", "tests/pages.cjs", "tests/ink.cjs", "tests/notebook.cjs", "tests/sw.cjs", "tests/feedback.cjs", "tests/safety.cjs", "tests/sync.cjs", "tests/classroom.cjs", "tests/classes.cjs", "tests/parents.cjs", "tests/duels.cjs", "tests/preview.cjs"];
   const failed = suites.filter(s => { console.log(`\n=== ${s} ===`); return !run("node", [s]); });
   if (spawnSync("createdb", ["--version"]).status === 0) { console.log("\n=== tests/sql/run.sh ==="); if (!run("bash", ["tests/sql/run.sh"])) failed.push("tests/sql/run.sh"); }
   else console.log("\n(skipping SQL checks: no local Postgres)");

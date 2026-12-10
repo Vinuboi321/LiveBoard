@@ -1,5 +1,6 @@
 import "./styles.css";
 import { initTheme, isDark, onTheme, toggleTheme } from "./theme";
+import { closeThemePicker, toggleThemePicker } from "./themePicker";
 import { initSession } from "./session";
 initTheme(); // before anything renders, so there is no flash of the other theme
 import { cardFor, destroyHome, diveInto, queueRecall, takeSwipe, installHomeListeners, renderHome, setFocusNote, homeAlive, inRecall } from "./home/home";
@@ -10,6 +11,7 @@ import { openSearch } from "./search";
 import { course, ensureStarterCourse, liveCourses, liveNotes, markersOf, newNote, note, onChange, openStore, putFile, putMarker, putMeta, putNote, state, deleteNote } from "./store";
 import { bootOwner, claimSignedOutNotes, initSync, migrateLegacyShared, push, signedOutNotes } from "./sync";
 import { $, debounce, esc, reducedMotion, toast } from "./util";
+import { pickPaper } from "./paperPicker";
 import { newMarker } from "./store";
 import { renderTeacher } from "./teacher/workspace";
 import { mdToNoteHtml } from "./md";
@@ -117,8 +119,9 @@ async function leaveNote() {
   if (!currentNote) return;
   destroyNote();
   const n = note(currentNote);
-  // A blank note left empty and untitled isn't worth keeping, unless it holds markers (their writing lives in the marker, not the page text).
-  const empty = n && !n.deleted && n.title === "Untitled note" && !n.plain.trim() && !(n.html || "").trim() && markersOf(n.id).length === 0 && ![...state.markers.values()].some(m => m.noteId === n.id && !m.deleted);
+  // A blank note left empty and untitled isn't worth keeping, unless it holds markers (their writing lives in the marker, not the page text)
+  // or handwriting, shapes and text boxes (they live in its ink, not its text).
+  const empty = n && !n.deleted && n.title === "Untitled note" && !n.plain.trim() && !(n.html || "").trim() && !n.ink?.length && markersOf(n.id).length === 0 && ![...state.markers.values()].some(m => m.noteId === n.id && !m.deleted);
   if (empty) await deleteNote(n!.id);
   setFocusNote(n && !n.deleted ? n.id : null);
   currentNote = null;
@@ -156,8 +159,10 @@ function currentCourseId() {
 }
 
 async function newBlank(courseId?: string) {
+  const paper = await pickPaper(); // Blank, Lined, Graph or Dotted, like opening a new notebook
+  if (!paper) return;
   await ensureStarterCourse();
-  const n = await newNote(courseId && course(courseId) && !course(courseId)!.deleted ? courseId : currentCourseId(), "Untitled note", "blank");
+  const n = await newNote(courseId && course(courseId) && !course(courseId)!.deleted ? courseId : currentCourseId(), "Untitled note", "blank", null, null, { paper });
   openNote(n.id);
 }
 
@@ -279,6 +284,8 @@ async function boot() {
   installHomeListeners();
   const tb = $("#themeBtn")!, labelTheme = () => tb.setAttribute("aria-label", isDark() ? "Switch to light mode" : "Switch to dark mode");
   tb.onclick = toggleTheme; onTheme(labelTheme); labelTheme();
+  const pb = $("#paletteBtn"); if (pb) pb.onclick = () => toggleThemePicker(pb);
+  addEventListener("hashchange", closeThemePicker);
   const join = $("#discussionJoin") as HTMLAnchorElement;
   const pres = $("#presentationsLink") as HTMLAnchorElement;
   join.href = "#classes"; pres.href = classroomUrl("teacher");

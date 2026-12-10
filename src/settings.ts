@@ -6,6 +6,7 @@ import { createClass, currentUser, deleteAccountData, reuploadAfterErase, signIn
 import { MAX_BACKUP_BYTES, validateBackup } from "./backup";
 import { $, armButton, esc, toast } from "./util";
 import { setTheme, themeChoice, type ThemeChoice } from "./theme";
+import { themeCardsHTML, wireThemeCards } from "./themePicker";
 import { classroomUrl, getRole, setRole, type Role } from "./role";
 import { openClassroom } from "./classroom/open";
 import { parentsSectionHTML, wireParentsSection } from "./parents/studentSide";
@@ -53,8 +54,9 @@ export async function openSettings(section?: string, onChanged?: () => void) {
     </section>
     ${role === "student" ? parentsSectionHTML() : ""}
     <section><h3>Appearance</h3>
+      <div class="thgrid" id="sPalette" role="group" aria-label="App theme">${themeCardsHTML()}</div>
       <div class="seg themeseg" id="sTheme" role="radiogroup" aria-label="Theme">${(["system", "light", "dark"] as const).map(t => `<button role="radio" data-theme-pick="${t}" aria-checked="${themeChoice() === t}">${t === "system" ? "Match device" : t === "light" ? "Light" : "Dark"}</button>`).join("")}</div>
-      <p class="muted">Saved on this device only.</p>
+      <p class="muted">Saved on this device only. Each note can have its own sheet colour too: open a note, then Page → Sheet colour.</p>
     </section>
     <section><h3>Help</h3>
       <div class="row">${role !== "teacher" && !parent ? `<button class="btn" id="sTour">Take the marker tour</button>` : ""}<button class="btn" id="sFeedback">Send feedback</button></div>
@@ -82,7 +84,10 @@ export async function openSettings(section?: string, onChanged?: () => void) {
   panel.querySelectorAll<HTMLElement>("[data-theme-pick]").forEach(b => b.onclick = () => {
     setTheme(b.dataset.themePick as ThemeChoice);
     panel!.querySelectorAll("[data-theme-pick]").forEach(x => x.setAttribute("aria-checked", String(x === b)));
+    $("#sPalette", panel!)!.innerHTML = themeCardsHTML();
   });
+  const pal = $("#sPalette", panel)!;
+  wireThemeCards(pal, () => { pal.innerHTML = themeCardsHTML(); }, false);
   $("#sRole", panel)!.addEventListener("click", e => {
     const to = (e.target as HTMLElement).closest<HTMLElement>("[data-to]")?.dataset.to as Role | undefined;
     if (!to || to === role) return;

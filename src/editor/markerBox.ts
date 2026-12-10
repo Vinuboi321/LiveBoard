@@ -847,7 +847,7 @@ async function addToNote(i: number) {
   await update({ thread: current.thread.map((x, j) => (j === i ? { ...x, inserted: true } : x)) });
 }
 
-const PAPERS: [Paper, string][] = [["ruled", "Ruled"], ["blank", "Blank"], ["graph", "Graph"]];
+const PAPERS: [Paper, string][] = [["ruled", "Lined"], ["blank", "Blank"], ["graph", "Graph"], ["dotted", "Dotted"]];
 /** Expand → a new page on the chosen paper, attached to this marker (it lists the page; the page links back). With AI,
     the page is written in full from the passage and the note around it; without, it starts from the passage. */
 async function expandToPage(paper: Paper) {

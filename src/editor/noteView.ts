@@ -11,7 +11,7 @@ import { isPicture, NOTE_PICTURE_BUDGET, shrink } from "./picture";
 import { aiAvailable, closeBox, contextActions, openBox, runIntent, setOpenNote, setPendingOpen, takePendingOpen, TYPE_INFO } from "./markerBox";
 import { dropFreeMarker, giveOutputIds, markRange, moveFreeMarker, outputsInDoc, pdfLayer, pinIds, setEditor } from "./ops";
 import { courseColor, deleteNote, liveCourses, liveMarkers, markersOf, newCourse, newMarker, note, onChange, onRemote, patchNote, putMarker, putMeta, putNote, recordOpened, reconcilePins, state } from "../store";
-import type { Marker, Note } from "../types";
+import type { Marker, Note, Paper } from "../types";
 import { fingerprint, gradeMarker } from "../study";
 import { findCandidates, type Candidate } from "./suggest";
 import { $, armButton, debounce, esc, toast, uid } from "../util";
@@ -19,6 +19,9 @@ import { stripMarkers } from "../sync";
 import { bindNoteMenu } from "./noteMenu";
 import { destroyPdf, mountPdf } from "./pdfPages";
 import { destroyInk, inkControls, mountInk } from "./ink";
+import { mountPages, PAGE_SIZES } from "./pageLayout";
+import { SHEETS } from "../sheets";
+import { pickPaper } from "../paperPicker";
 import { pdfPlain } from "../store";
 
 let ed: Editor | null = null;
@@ -66,14 +69,13 @@ const EXTENSIONS = [
 ];
 
 /** The strip at the top of a page expanded from a marker: where it came from, and which paper it's on. */
+const PAPERS: [Paper, string][] = [["blank", "Blank"], ["ruled", "Lined"], ["graph", "Graph"], ["dotted", "Dotted"]];
 function originBar(n: Note) {
-  if (!n.from && !n.paper) return "";
-  const src = n.from ? note(n.from.note) : null, m = n.from ? state.markers.get(n.from.marker) : null;
+  if (!n.from) return "";
+  const src = note(n.from.note), m = state.markers.get(n.from.marker);
   const passage = (m?.text || "").replace(/\s+/g, " ").trim();
-  const papers: [string, string][] = [["ruled", "Ruled"], ["blank", "Blank"], ["graph", "Graph"]];
   return `<div class="originbar">
-    ${n.from ? `<button class="originback" id="originBack" title="Open the marker this page came from"><i class="pindot" aria-hidden="true"></i><span>Expanded from ${src && !src.deleted ? `<b>${esc(src.title)}</b>` : "a deleted note"}${passage ? `: “${esc(passage.length > 90 ? passage.slice(0, 90) + "…" : passage)}”` : ""}</span><span class="go">Back to the marker ↗</span></button>` : ""}
-    <span class="paperpick2" id="paperPick" role="group" aria-label="Paper">${papers.map(([k, l]) => `<button data-p="${k}" aria-pressed="${(n.paper || "blank") === k}" title="${l} paper"><span class="sw ${k}" aria-hidden="true"></span>${l}</button>`).join("")}</span>
+    <button class="originback" id="originBack" title="Open the marker this page came from"><i class="pindot" aria-hidden="true"></i><span>Expanded from ${src && !src.deleted ? `<b>${esc(src.title)}</b>` : "a deleted note"}${passage ? `: “${esc(passage.length > 90 ? passage.slice(0, 90) + "…" : passage)}”` : ""}</span><span class="go">Back to the marker ↗</span></button>
   </div>`;
 }
 
@@ -92,15 +94,16 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   /** Test me: marked passages are covered until tapped. The note can't be edited while it's on. */
   let testing = false;
   /** Pencil mode (src/editor/ink.ts): while the Apple Pencil is in use the text is locked, so Scribble can't take it. */
-  let penLocked = false;
-  const applyEditable = () => ed?.setEditable(!testing && !penLocked, false);
+  let penLocked = false, readOnly = false;
+  let pageMenu: { label: () => string; html: () => string; act: (b: HTMLElement) => boolean } | null = null;
+  const applyEditable = () => ed?.setEditable(!testing && !penLocked && !readOnly, false);
   const shown = new Set<string>();
   const patch = (p: Partial<Note>) => { const done = patchNote(id, p); n = state.notes.get(id) || n; baseAt = n.updatedAt; return done; };
 
   const courses = liveCourses();
   const backlinks = liveMarkers().filter(m => m.type === "link" && m.linkNoteId === id && m.noteId !== id);
   stage.innerHTML = `
-    <article class="paper" id="paper" data-paper="${n.paper || ""}">
+    <article class="paper" id="paper" data-paper="${n.paper || ""}"${n.sheet ? ` data-sheet="${esc(n.sheet)}"` : ""}>
       <div class="ptop">
         <div class="pleft">
           <button class="stream" id="backBtn" aria-label="Return to dial">
@@ -119,9 +122,11 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
               <div id="noteMenuDyn"></div>
               <div class="nmdanger"><button id="delNote">Delete note</button></div>
             </div></span>
-            <label class="coursesel"><span class="dot" id="cdot" style="background:${courseColor(n.courseId)}"></span>
-              <select id="courseSel" aria-label="Course">${courses.map(c => `<option value="${c.id}" ${c.id === n.courseId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}<option value="__new">+ New course…</option></select>
-              <input id="newCourse" placeholder="Course name" hidden maxlength="32"></label>
+            <div class="coursesel" id="courseWrap"><span class="dot" id="cdot" style="background:${courseColor(n.courseId)}"></span>
+              <button type="button" class="cbtn" id="courseBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="courseList" aria-label="Course"><span id="courseName">${esc(courses.find(c => c.id === n.courseId)?.name || "Course")}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <ul class="clist" id="courseList" role="listbox" aria-label="Course" hidden></ul>
+              <select id="courseSel" class="csel" aria-hidden="true" tabindex="-1">${courses.map(c => `<option value="${c.id}" ${c.id === n.courseId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}<option value="__new">+ New course…</option></select>
+              <input id="newCourse" placeholder="Course name" hidden maxlength="32"></div>
           </div>
         </div>
         <span class="spacer"></span>
@@ -137,9 +142,9 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
           </div>
         </div>
       </div>
-      <div class="toolbar" id="toolbar" role="toolbar" aria-label="Format" ${state.meta.showTools ? "" : "hidden"}>${formatBarHTML()}</div>
       <input class="ptitle" id="ptitle" value="${esc(n.title)}" aria-label="Title" maxlength="140" placeholder="Untitled note">
       <div class="pulse"><span class="pfp" id="pfp"></span><span class="mcount" id="mcount"></span></div>
+      <div class="toolbar" id="toolbar" role="toolbar" aria-label="Format" ${state.meta.showTools ? "" : "hidden"}>${formatBarHTML()}</div>
       ${n.from ? `<button class="sheetx" id="sheetClose" aria-label="Close this page and go back to its marker" title="Back to the marker (Esc)">×</button>` : ""}
       ${originBar(n)}
       ${backlinks.length ? `<div class="backlinks">Linked from ${backlinks.map(m => { const src = note(m.noteId); return src ? `<button data-open="${src.id}">${esc(src.title)}</button>` : ""; }).join("")}</div>` : ""}
@@ -147,6 +152,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       <div class="sughint" id="sugHint" hidden></div>
       <div class="editorwrap" id="ewrap"><svg class="strings" id="strings" aria-hidden="true"></svg><div id="editor"></div><div class="stringtags" id="stringTags"></div><div class="rail" id="rail" aria-label="Markers on this page"></div></div>
       <button class="tapzone" id="tapzone" aria-label="Add a line at the end">Tap here to keep writing</button>
+      <button class="addpage" id="addPage" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Add page</button>
     </article>`;
 
   const paper0 = $("#paper", stage)!;
@@ -296,8 +302,95 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       setTimeout(() => openBox(m.id), 30);
     },
     lockText: on => { penLocked = on; applyEditable(); },
-    typeAtEnd: () => { if (!ed) return; ed.commands.setTextSelection(Math.max(1, ed.state.doc.content.size - 1)); ed.view.focus(); }
+    typeAtEnd: () => { if (!ed) return; ed.commands.setTextSelection(Math.max(1, ed.state.doc.content.size - 1)); ed.view.focus(); },
+    /* Insert → into the typed text, where the cursor was (or at the end) */
+    insertBlock: k => {
+      if (!ed || testing) return;
+      if (k === "marker") { $("#dropBtn", stage)?.click(); return; }
+      inkControls()?.unlock();
+      if (!ed.isFocused && ed.state.selection.from <= 1 && ed.state.doc.textContent) ed.commands.focus("end"); else ed.commands.focus();
+      const c = ed.chain().focus();
+      if (k === "check") c.toggleTaskList().run();
+      else if (k === "quote") c.toggleBlockquote().run();
+      else if (k === "code") c.toggleCodeBlock().run();
+      else if (k === "hr") c.setHorizontalRule().run();
+    },
+    addPage: () => void addPage(),
+    canAddPage: () => note(id)?.layout?.mode === "manual",
+    page: { label: () => pageMenu?.label() || "Page", html: () => pageMenu?.html() || "", act: b => pageMenu?.act(b) ?? false },
+    setReadOnly: on => { readOnly = on; applyEditable(); }
   });
+
+  /* ----- pages: one long page, or pages of a set size (split as you write, or added with Add page). Paper, layout,
+     size and Go to page live in the Page menu on the top toolbar. ----- */
+  const pages = mountPages(paper0, $("#ewrap", stage)!, id);
+  cleanup.push(() => pages.destroy());
+  const addPageBtn = $("#addPage", stage)!;
+  /** The page in the middle of the screen (0 for one long page). */
+  function currentPage() {
+    let best = 0;
+    stage.querySelectorAll<HTMLElement>(".pg").forEach((p, i) => { if (p.getBoundingClientRect().top <= innerHeight / 2) best = i; });
+    return best;
+  }
+  const goTo = (i: number) => stage.querySelectorAll<HTMLElement>(".pg")[i]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  pageMenu = {
+    label: () => { const L = note(id)?.layout; return L ? `Pages · ${PAGE_SIZES[L.size][0]}` : "Page"; },
+    html() {
+      const L = note(id)?.layout, manual = L?.mode === "manual", cnt = pages.count(), cur = currentPage();
+      const shown = manual ? pages.papers()[cur] : note(id)?.paper || "blank";
+      const modes: [string, string, string][] = [["", "One long page", "Scrolls on as far as you write"], ["auto", "Split into pages", "A new page starts when you fill one"], ["manual", "Add pages myself", "Each new page asks for its paper"]];
+      return `<h5>Paper${manual && cnt > 1 ? ` · page ${cur + 1}` : ""}</h5><div class="pgpapers">${PAPERS.map(([k, l]) => `<button type="button" class="pgpaper" data-p="${k}" aria-pressed="${shown === k}"><span class="sw ${k}" aria-hidden="true"></span>${l}</button>`).join("")}</div>
+        <h5>Sheet colour</h5><div class="pgsheets" role="group" aria-label="Sheet colour">${SHEETS.map(s => `<button type="button" class="pgsheet${s.id ? "" : " auto"}" data-sheet="${s.id}" aria-pressed="${(note(id)?.sheet || "") === s.id}" title="${s.name}" aria-label="${s.name} sheet" style="--sb:${s.bg}"><i aria-hidden="true"></i></button>`).join("")}</div>
+        <h5>Pages</h5><div class="popcol">${modes.map(([k, l, d]) => `<button type="button" class="popbtn lmode" data-lm="${k}" aria-pressed="${(L?.mode || "") === k}"><b>${l}</b><small>${d}</small></button>`).join("")}</div>
+        <h5>Page size</h5><span class="segc">${(Object.keys(PAGE_SIZES) as (keyof typeof PAGE_SIZES)[]).map(k => `<button type="button" data-ls="${k}" aria-pressed="${(L?.size || "letter") === k}" ${L ? "" : "disabled"}>${PAGE_SIZES[k][0]}</button>`).join("")}</span>
+        ${L && cnt > 1 ? `<h5>Go to page</h5><div class="pgjump">${Array.from({ length: cnt }, (_, i) => `<button type="button" class="szb" data-goto="${i}" aria-pressed="${i === cur}" aria-label="Go to page ${i + 1}">${i + 1}</button>`).join("")}</div>` : ""}
+        ${manual ? `<div class="popcol"><button type="button" class="popbtn poptool" data-addpage><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Add page</span></button></div>` : ""}`;
+    },
+    act(b) {
+      const d = b.dataset, L = note(id)?.layout, size = L?.size || "letter";
+      if (d.p) { void setPaper(d.p as Paper); return false; }
+      if (d.sheet !== undefined) { void setSheet(d.sheet); return false; }
+      if (d.lm !== undefined) {
+        if (!d.lm) void setLayout(null);
+        else if (d.lm === "auto") void setLayout({ mode: "auto", size });
+        else { const have = pages.count(), last = pages.lastPaper(), papers = [...(L?.papers || [])]; while (papers.length < have - 1) papers.push(last); void setLayout({ mode: "manual", size, ...(papers.length ? { papers } : {}) }); }
+        return false;
+      }
+      if (d.ls && L) { void setLayout({ ...L, size: d.ls as keyof typeof PAGE_SIZES }); return false; }
+      if (d.goto) { goTo(+d.goto); return true; }
+      if (b.hasAttribute("data-addpage")) { void addPage(); return true; }
+      return false;
+    }
+  };
+  function syncLayout() { addPageBtn.hidden = note(id)?.layout?.mode !== "manual"; inkControls()?.refresh(); }
+  async function setLayout(next: Note["layout"]) { await patch({ layout: next }); pages.render(); syncLayout(); }
+  /** The paper of the page in view (pages added by hand each have their own), or of the whole note. */
+  async function setPaper(p: Paper) {
+    const L = note(id)?.layout, cur = currentPage();
+    if (L?.mode === "manual" && cur > 0) { const papers = pages.papers().slice(1); papers[cur - 1] = p; await setLayout({ ...L, papers }); return; }
+    paper0.dataset.paper = p;
+    await patch({ paper: p });
+    pages.render(); syncLayout();
+  }
+  /** The note's theme: the colour of its sheet. Unset follows the app. */
+  async function setSheet(s: string) {
+    if (s) paper0.dataset.sheet = s; else delete paper0.dataset.sheet;
+    await patch({ sheet: s || null });
+    inkControls()?.repaint(); syncLayout();
+  }
+  /** Add page: pick the new page's paper (the last page's first), then go to it. */
+  async function addPage() {
+    const L = note(id)?.layout;
+    if (L?.mode !== "manual") return;
+    const p = await pickPaper({ title: "New page", sub: "Pick this page's paper. The last page's paper is first.", first: pages.lastPaper() });
+    if (!p || !note(id)) return;
+    const papers = pages.papers().slice(1); // pages the writing already fills keep the paper they show
+    papers.push(p);
+    await setLayout({ ...L, papers });
+    requestAnimationFrame(() => goTo(pages.count() - 1));
+  }
+  addPageBtn.onclick = () => void addPage();
+  syncLayout();
   /** Shrink each image and put it in the note, at `at` or at the cursor. Says so when the note has no room left. */
   async function addPictures(files: File[], at?: number) {
     if (!ed) return;
@@ -325,12 +418,42 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   $("#backBtn", stage)!.onclick = goHome;
   const sel = $("#courseSel", stage) as HTMLSelectElement, nc = $("#newCourse", stage) as HTMLInputElement;
   sel.onchange = () => {
-    if (sel.value === "__new") { nc.hidden = false; nc.focus(); return; }
+    if (sel.value === "__new") { nc.hidden = false; cbtn.hidden = true; nc.focus(); return; }
     patch({ courseId: sel.value });
     $("#cdot", stage)!.style.background = courseColor(n.courseId);
+    paper0.style.setProperty("--cc", courseColor(n.courseId));
+    showCourseName();
   };
+  /* The course list: drawn by the page (a native list can't be themed), exactly as wide as the pill it opens from, on
+     the same day or night gradient glass as the rest of the note. The <select> underneath still holds the value. */
+  const cbtn = $("#courseBtn", stage) as HTMLButtonElement, clist = $("#courseList", stage) as HTMLUListElement, cwrap = $("#courseWrap", stage)!;
+  const showCourseName = () => { $("#courseName", stage)!.textContent = sel.value === "__new" ? "New course" : sel.options[sel.selectedIndex]?.text || "Course"; };
+  const courseOpts = () => [...clist.querySelectorAll<HTMLLIElement>("[role=option]")];
+  const outside = (e: Event) => { if (!cwrap.contains(e.target as Node)) closeCourses(); };
+  const closeCourses = (focus = false) => { clist.hidden = true; cbtn.setAttribute("aria-expanded", "false"); cwrap.classList.remove("open"); removeEventListener("pointerdown", outside, true); if (focus) cbtn.focus(); };
+  const pickCourse = (v: string) => { closeCourses(true); if (v !== sel.value || v === "__new") { sel.value = v; sel.dispatchEvent(new Event("change")); } };
+  const courseItem = (o: HTMLOptionElement) => o.value === "__new"
+    ? `<li role="option" tabindex="-1" class="cnew" data-v="__new" aria-selected="false"><span>${esc(o.text)}</span></li>`
+    : `<li role="option" tabindex="-1" data-v="${esc(o.value)}" aria-selected="${o.value === sel.value}"><i style="background:${courseColor(o.value)}"></i><span>${esc(o.text)}</span></li>`;
+  cbtn.onclick = () => {
+    if (!clist.hidden) { closeCourses(); return; }
+    clist.innerHTML = [...sel.options].map(courseItem).join("");
+    clist.hidden = false; cbtn.setAttribute("aria-expanded", "true"); cwrap.classList.add("open");
+    const cur = courseOpts().find(o => o.getAttribute("aria-selected") === "true") || courseOpts()[0];
+    cur?.focus(); cur?.scrollIntoView({ block: "nearest" });
+    addEventListener("pointerdown", outside, true);
+  };
+  clist.onclick = e => { const li = (e.target as HTMLElement).closest<HTMLLIElement>("[data-v]"); if (li) pickCourse(li.dataset.v!); };
+  clist.onkeydown = e => {
+    const all = courseOpts(), i = all.indexOf(document.activeElement as HTMLLIElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); all[(i + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus(); }
+    else if (e.key === "Home" || e.key === "End") { e.preventDefault(); all[e.key === "Home" ? 0 : all.length - 1]?.focus(); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (i >= 0) pickCourse(all[i].dataset.v!); }
+    else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); closeCourses(true); }
+  };
+  cbtn.onkeydown = e => { if ((e.key === "ArrowDown" || e.key === "ArrowUp") && clist.hidden) { e.preventDefault(); cbtn.click(); } };
   nc.onkeydown = async e => {
-    if (e.key === "Escape") { nc.hidden = true; sel.value = n.courseId; return; }
+    if (e.key === "Escape") { nc.hidden = true; cbtn.hidden = false; sel.value = n.courseId; showCourseName(); cbtn.focus(); return; }
     if (e.key !== "Enter") return;
     e.preventDefault();
     const v = nc.value.trim();
@@ -339,11 +462,12 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     await patch({ courseId: c.id });
     sel.insertAdjacentHTML("afterbegin", `<option value="${c.id}">${esc(c.name)}</option>`);
     sel.value = c.id;
-    nc.hidden = true;
+    nc.hidden = true; cbtn.hidden = false;
     nc.value = "";
     $("#cdot", stage)!.style.background = c.color;
+    showCourseName();
   };
-  nc.onblur = () => { if (!nc.value.trim()) { nc.hidden = true; sel.value = n.courseId; } };
+  nc.onblur = () => { if (!nc.value.trim()) { nc.hidden = true; cbtn.hidden = false; sel.value = n.courseId; showCourseName(); } };
   const title = $("#ptitle", stage) as HTMLInputElement;
   title.oninput = () => { patch({ title: title.value.trim() || "Untitled note" }); };
   title.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); ed?.commands.focus("start"); } };
@@ -390,12 +514,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     addEventListener("keydown", onEsc);
     cleanup.push(() => { stage.removeEventListener("click", onStageClick); removeEventListener("keydown", onEsc); });
   }
-  stage.querySelectorAll<HTMLButtonElement>("#paperPick [data-p]").forEach(b => b.onclick = () => {
-    const p = b.dataset.p as NonNullable<Note["paper"]>;
-    patch({ paper: p });
-    paper0.dataset.paper = p;
-    stage.querySelectorAll<HTMLButtonElement>("#paperPick [data-p]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-  });
+
 
   const toolsBtn = $("#toolsBtn", stage)!, toolbar = $("#toolbar", stage)!;
   // the Marker control's menu: the page-wide tools (Format bar, writing by hand, Focus) live with the marker

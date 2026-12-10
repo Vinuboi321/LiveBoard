@@ -149,8 +149,15 @@ function anchorFor(x: number, y: number) {
   return { pos, dx: Math.round(x - c.left), dy: Math.round(y - c.top) };
 }
 
+/** A marker dropped on the page stays on the sheet: clear of its edges and of the marker rail. */
+function onSheet(x: number) {
+  const r = document.querySelector("#ewrap")?.getBoundingClientRect();
+  return r && r.width > 80 ? Math.max(r.left + 14, Math.min(r.right - 44, x)) : x;
+}
+
 export function dropFreeMarker(id: string, x: number, y: number) {
   if (!ed) return false;
+  x = onSheet(x);
   const a = anchorFor(x, y);
   if (!a) return false;
   ed.chain().insertContentAt(a.pos, { type: "pin", attrs: { id, dx: a.dx, dy: a.dy } }).run();
@@ -159,6 +166,7 @@ export function dropFreeMarker(id: string, x: number, y: number) {
 
 export function moveFreeMarker(id: string, x: number, y: number) {
   if (!ed) return false;
+  x = onSheet(x);
   const old = findPin(id);
   if (old === null) return false;
   const a = anchorFor(x, y);
