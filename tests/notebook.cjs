@@ -381,16 +381,16 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("notes").objectStore("notes").getAll(); q.onsuccess = () => { const n = q.result.find(x => /^Start here/.test(x.title)); r.result.close(); location.hash = "#note-" + n.id; res(); }; }; }));
   await p.waitForSelector("#rail .rdot");
   await p.click("#rail .rdot"); await p.waitForSelector(".mws");
-  await p.click(".mws >> text=Expand");
+  await p.click('.mws [data-tab="expand"]');
   await p.click('.mws [data-paper="ruled"]');
-  await p.waitForSelector(".stage.sheeting #toolsBtn");
-  if (await p.getAttribute("#toolsBtn", "aria-pressed") !== "true") await p.click("#toolsBtn", { force: true });
+  await p.waitForSelector(".stage.sheeting #markTools");
+  if (await p.getAttribute("#toolsBtn", "aria-pressed") !== "true") { await p.click("#markTools"); await p.click("#toolsBtn"); }
   await p.waitForTimeout(400);
   const gap = await p.evaluate(() => {
     const r = s => document.querySelector(s).getBoundingClientRect();
-    return { btn: r("#toolsBtn").bottom, label: r("#toolsBtn span").bottom, bar: r("#toolbar").top };
+    return { btn: Math.max(r("#markTools").bottom, r("#dropBtn").bottom), bar: r("#toolbar").top };
   });
-  ok(gap.label <= gap.btn + 0.5 && gap.bar >= gap.btn + 6, `the Format bar sits clear of the Marker / Format buttons (${JSON.stringify(gap)})`);
+  ok(gap.bar >= gap.btn + 6, `the Format bar sits clear of the Marker control above it (${JSON.stringify(gap)})`);
 
   await b.close();
   console.log(errs.length ? `\n${errs.length} FAILED` : "\nall notebook checks pass");

@@ -227,7 +227,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
 
   // ---- writing a page through is celebrated, once, and counts on the board
   await f.keyboard.press("Escape"); await f.keyboard.press("Escape"); await f.waitForSelector("#friends", { state: "detached" });
-  await f.click(".hbtn[data-act='blank']"); await f.waitForSelector("#editor .ProseMirror");
+  await f.click(".hbtn[data-act='blank']"); await f.waitForSelector(".newpaper, #editor .ProseMirror");
+  if (await f.$(".newpaper")) await f.click("[data-newpaper='blank']"); // a new note asks for its paper first
+  await f.waitForSelector("#editor .ProseMirror");
   await f.click("#editor .ProseMirror");
   await f.keyboard.type("Mitochondria make ATP from glucose and oxygen in cellular respiration. ".repeat(3));
   await f.waitForTimeout(5500);
