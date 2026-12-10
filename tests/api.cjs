@@ -18,6 +18,11 @@ const QUIZ_OK = { content: [{ type: "tool_use", name: "quiz_result", input: { qu
   { kind: "choice", q: "Where does it happen?", a: "Nucleus", choices: ["Cytoplasm", "Mitochondria", "Membrane"] },
   { kind: "short", q: "", a: "no question" }, { q: 7 }, null
 ] } }] };
+// lecture summary (action "summary", Pro): one quote is copied from a point, one is invented, one is too short
+const SUMMARY_BODY = { action: "summary", intent: "5", note: "Glycolysis splits one glucose into two pyruvate in the cytoplasm, making a net 2 ATP and 2 NADH. It needs no oxygen. ".repeat(4), title: "Glycolysis", course: "BIO" };
+const SUMMARY_OK = { content: [{ type: "tool_use", name: "summary_result", input: { title: "Glycolysis", overview: "How cells start breaking down glucose.",
+  sections: [{ heading: "The steps", points: ["Glycolysis splits one glucose into two pyruvate.", "It needs no oxygen.", 7] }, { heading: "Empty", points: [] }],
+  key: [{ quote: "splits one glucose into two pyruvate", why: "It's the first step.", q: "What does glycolysis make?", a: "Two pyruvate." }, { quote: "a claim the summary never made", why: "x", q: "x", a: "x" }, { quote: "It", why: "x", q: "x", a: "x" }] } }] };
 let sentTo = [];
 async function call({ env = {}, method = "POST", body = GOOD_BODY, headers = { authorization: "Bearer good" }, auth = "ok", quota = { allowed: true, used: 1 }, model = "ok" } = {}) {
   const saved = { ...process.env };
@@ -58,6 +63,7 @@ async function call({ env = {}, method = "POST", body = GOOD_BODY, headers = { a
       if (model === "timeout") { const e = new Error("timeout"); e.name = "TimeoutError"; throw e; }
       if (model === "500") return new Response("{}", { status: 500 });
       if (model === "notool") return new Response(JSON.stringify({ content: [{ type: "text", text: "hi" }] }), { status: 200 });
+      if (JSON.parse(init.body).tool_choice.name === "summary_result") return new Response(JSON.stringify(model === "emptysummary" ? { content: [{ type: "tool_use", name: "summary_result", input: { sections: [] } }] } : SUMMARY_OK), { status: 200 });
       if (JSON.parse(init.body).tool_choice.name === "quiz_result") return new Response(JSON.stringify(model === "emptyquiz" ? { content: [{ type: "tool_use", name: "quiz_result", input: { questions: [] } }] } : QUIZ_OK), { status: 200 });
       return new Response(JSON.stringify(MODEL_OK), { status: 200 });
     }
@@ -118,6 +124,16 @@ async function call({ env = {}, method = "POST", body = GOOD_BODY, headers = { a
   await expect("quiz with the kill switch on refuses", { body: QUIZ_BODY, env: { AI_DISABLED: "true" } }, 503, 0);
   await expect("quiz with almost no notes is a 400", { body: { ...QUIZ_BODY, note: "too short" } }, 400, 0);
   await expect("quiz with no usable questions back is a 502", { body: QUIZ_BODY, model: "emptyquiz" }, 502, 1);
+  // lecture summaries (action "summary") go through the same gates, and only quotes copied from the summary are kept
+  await expect("a signed-in summary request reaches the model once", { body: SUMMARY_BODY }, 200, 1);
+  await expect("summary without a token refuses", { body: SUMMARY_BODY, headers: {} }, 401, 0);
+  await expect("summary over the daily limit refuses", { body: SUMMARY_BODY, quota: { allowed: false, reason: "daily" } }, 429, 0);
+  await expect("summary with the kill switch on refuses", { body: SUMMARY_BODY, env: { AI_DISABLED: "true" } }, 503, 0);
+  await expect("summary of almost nothing is a 400", { body: { ...SUMMARY_BODY, note: "too short" } }, 400, 0);
+  await expect("summary with no usable sections back is a 502", { body: SUMMARY_BODY, model: "emptysummary" }, 502, 1);
+  const sum = (await call({ body: SUMMARY_BODY })).json || {};
+  if (sum.sections?.length === 1 && sum.sections[0].points.length === 2 && sum.key?.length === 1 && sum.key[0].quote === "splits one glucose into two pyruvate") console.log("ok   summary replies keep only real points, and only key quotes copied from them");
+  else errs.push("summary shape: " + JSON.stringify(sum));
   const quiz = (await call({ body: QUIZ_BODY })).json.questions || [];
   if (quiz.length === 3 && quiz[1].kind === "choice" && quiz[1].choices.includes(quiz[1].a) && quiz[2].kind === "short" && !quiz[2].choices) console.log("ok   quiz replies keep only well-formed questions, and a choice question whose answer isn't an option becomes a short one");
   else errs.push("quiz shape: " + JSON.stringify(quiz));

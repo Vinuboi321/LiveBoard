@@ -1,0 +1,246 @@
+/* Classmate challenges, end to end, with two real browsers against the sync-test build (Supabase at
+   http://sb.test), the challenge functions faked in tests/fake-challenges.cjs (tests/sql/challenges.sql checks the real
+   ones) and live play going over the faked Realtime socket:
+     a classmate's week shows on the leaderboard; Fran (Pro) sends "beat my score" and plays it; Gus, without Pro, meets
+     the paywall, starts the trial and plays the same questions; Fran hears how it went; then a live 1v1: Fran waits,
+     Gus gets a notice, joins, and both play the same questions at once, each seeing the other answer; then the same as
+     a Pro game: Marker Rush, beat-my-score against Fran's run, and live, with Gus's streak hitting Fran's game.
+   Part of `npm test`. */
+const { chromium } = require("playwright");
+const { FakeSupabase } = require("./fake-supabase.cjs");
+const { FakeClasses } = require("./fake-classes.cjs");
+const { FakeChallenges } = require("./fake-challenges.cjs");
+const BASE = process.env.SYNC_URL || "http://localhost:4174";
+const KEY = "sb-sb-auth-token";
+const FRAN = "aaaaaaaa-0000-4000-8000-0000000000f1", GUS = "bbbbbbbb-0000-4000-8000-0000000000f2";
+const errs = [];
+const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
+
+(async () => {
+  const b = await chromium.launch();
+  const fake = new FakeSupabase();
+  const rows = uid => ({ notes: fake.all("notes", uid), markers: fake.all("markers", uid) });
+  const classes = new FakeClasses(rows), duels = new FakeChallenges(classes, rows);
+  fake.more = (name, body, uid) => { const r = duels.rpc(name, body, uid); return r !== undefined ? r : classes.rpc(name, body, uid); };
+  duels.onChange = (type, row) => fake.push("challenges", type, row);
+  fake.canSee = (uid, table, row) => table === "challenges" && duels.canSee(uid, row);
+
+  // Fran and Gus share a study class; Gus linked course "gbio", where this week he finished a long page and put three
+  // markers (one mastered) on a short one
+  const CLS = "c1a55000-0000-4000-8000-000000000001", now = Date.now();
+  classes.classes.set(CLS, { id: CLS, name: "Bio study group", code: "BIOSTD", kind: "study", owner: FRAN, teacher: null, created: now });
+  classes.members.push({ class_id: CLS, user_id: FRAN, display: "Fran", course_id: null, shares: false, joined: now }, { class_id: CLS, user_id: GUS, display: "Gus", course_id: "gbio", shares: false, joined: now });
+  const put = (kind, id, data) => fake.rows[kind].set(id, { id, user_id: GUS, data: { id, ...data }, updated_at: now, deleted: false, rev: 1, seq: ++fake.seq });
+  const note = (title, plain) => ({ courseId: "gbio", title, kind: "blank", doc: null, plain, createdAt: now, updatedAt: now, openedAt: now });
+  put("notes", "gpage", note("Krebs cycle", "The cycle turns acetyl groups into carbon dioxide. ".repeat(10)));
+  put("notes", "gthin", note("Glycolysis", "Glucose splits."));
+  for (const [id, mastery] of [["gm1", 2], ["gm2", 0], ["gm3", 1]]) put("markers", id, { noteId: "gthin", type: "explain", text: "Glucose", thread: [], mastery, due: now, ivl: 1, createdAt: now, updatedAt: now });
+
+  const open = async (uid, pro) => {
+    const ctx = await b.newContext({ viewport: { width: 1300, height: 900 }, serviceWorkers: "block", colorScheme: "light" });
+    await ctx.addInitScript(([key, session, pro]) => {
+      try {
+        if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student");
+        localStorage.setItem("lb-toured", "1");
+        if (!localStorage.getItem(key)) localStorage.setItem(key, session);
+        if (pro && !localStorage.getItem("lb-pro")) localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: false }));
+      } catch {}
+    }, [KEY, JSON.stringify(FakeSupabase.session(uid)), pro]);
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errs.push(uid.slice(-2) + " pageerror: " + e.message));
+    await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+    await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
+    await fake.attach(p);
+    await p.goto(BASE + "/"); await p.waitForSelector("#dial");
+    return p;
+  };
+  /** Answers every question with the first open choice until the result shows. */
+  const playThrough = async p => {
+    for (let i = 0; i < 400 && !(await p.$(".dlresult")); i++) {
+      const c = await p.$(".dlc:not(:disabled)");
+      if (c) await c.click().catch(() => {});
+      await p.waitForTimeout(150);
+    }
+    return !!(await p.$(".dlresult"));
+  };
+  const saved = p => p.waitForFunction(() => /Saved/.test(document.querySelector(".dlresult .frfine")?.textContent || ""));
+  /** One Marker Rush answer: waits for the next drop, moves under the right answer (or a wrong one) and drops. */
+  const rush = async (p, c, good) => {
+    await p.waitForFunction(() => { const b = document.querySelector("#mrB0"); return b && !/right|wrong|gone/.test(b.className) && !!document.querySelector("#mrQ")?.textContent; }, null, { timeout: 10000 });
+    const q = await p.textContent("#mrQ"), choices = await p.$$eval(".mrblock", bs => bs.map(x => x.textContent));
+    const a = c.questions.find(x => x.q === q).a;
+    const lane = good ? choices.indexOf(a) : choices.findIndex(t => t && t !== a);
+    await p.keyboard.press(String(lane + 1)); await p.keyboard.press(" ");
+  };
+  const hub = async (p, tab) => { await p.click("#frBtn"); await p.waitForSelector("#friends .frme"); if (tab) { await p.click(`#friends [data-tab="${tab}"]`); } };
+
+  // ---- Fran sees Gus's week on the leaderboard, counted from the course he linked
+  const f = await open(FRAN, true);
+  await f.waitForTimeout(2500);
+  ok(!(await f.$("#pagedone")), "signing in doesn't count the starter note as a page you finished");
+  await hub(f);
+  ok(await f.getAttribute("#friends .frmeval b", "data-count") === "0", "and the week starts at no pages");
+  await f.waitForSelector('#friends .frbar:has-text("Gus")');
+  const gusRow = await f.textContent('#friends .frbar:has-text("Gus")');
+  ok(/class/.test(gusRow) && /📄 2 · 📍 3 · ✅ 1/.test(gusRow), `a classmate shows on the board with their pages, markers and mastered (${gusRow.replace(/\s+/g, " ").trim()})`);
+  ok(/⚔️/.test(await f.textContent('#friends .frbar:has-text("Gus") .frduel')), "with a button to challenge them");
+  await f.click('#friends [data-metric="pages"]');
+  ok(await f.isVisible('#friends [data-metric="pages"][aria-pressed="true"]') && /2/.test(await f.textContent('#friends .frbar:has-text("Gus") > b')), "the board re-ranks by pages");
+
+  // ---- "beat my score": Fran sends five questions and plays them first
+  await f.click('#friends [data-tab="duels"]');
+  await f.waitForSelector('#friends .frmate:has-text("Gus")');
+  ok(!(await f.$("#frLock")), "with Pro, Fran's challenges are open");
+  await f.click('#friends .frmate:has-text("Gus") [data-mode="async"]');
+  await f.waitForSelector("#friends .frcompose");
+  await f.click('#friends [data-count="5"]');
+  ok(await f.isVisible('#friends [data-live="0"][aria-checked="true"]') && /Send & play now/.test(await f.textContent("#friends [data-send]")), "Beat my score is picked, with five questions");
+  await f.click("#friends [data-send]");
+  await f.waitForSelector(".dlq");
+  const c1 = duels.list[0];
+  ok(c1 && c1.from_user === FRAN && c1.to_user === GUS && c1.questions.length === 5 && !c1.live && c1.from_name === "Fran" && c1.to_name === "Gus", "the challenge is stored with five questions, from Fran to Gus");
+  ok(await f.textContent(".dlq p") === c1.questions[0].q, "Fran plays the stored questions, in order");
+  ok(await playThrough(f), "Fran plays it to the end");
+  ok(/Score set!/.test(await f.textContent(".dlresult")), "with nobody to compare yet, Fran's result is a score to beat");
+  await f.waitForFunction(() => /Saved/.test(document.querySelector(".dlresult .frfine")?.textContent || ""));
+  ok(Number.isInteger(c1.from_score) && c1.from_score >= 0 && c1.from_score <= 1000 && Array.isArray(c1.from_detail) && c1.from_detail.length === 5, `Fran's score is saved, question by question (${c1.from_score})`);
+
+  // ---- Gus, without Pro, meets the paywall, starts the trial and plays the same questions
+  const g = await open(GUS, false);
+  await hub(g, "duels");
+  await g.waitForSelector("#frLock");
+  ok(/Classmate games are part of Pro/.test(await g.textContent("#frLock")) && /Fran challenged you/.test(await g.textContent("#frLock")), "without Pro, the Challenges tab is the paywall, and says Fran is waiting");
+  ok(/PRO/.test(await g.textContent('#friends [data-tab="duels"]')), "the tab is marked Pro");
+  await g.click('#friends [data-tab="board"]');
+  await g.waitForSelector('#friends .frduel');
+  await g.click('#friends .frduel');
+  ok(await g.isVisible("#frLock"), "the board's challenge button leads to the paywall too");
+  await g.click("#frLock [data-gopro]");
+  await g.waitForSelector('#friends .frch.turn:has-text("Fran")');
+  ok(/scored/.test(await g.textContent('#friends .frch.turn')), "the trial opens it: Fran's challenge is Gus's turn, with her score to beat");
+  await g.click('#friends .frch.turn [data-play]');
+  await g.waitForSelector(".dlq");
+  ok(await g.textContent(".dlq p") === c1.questions[0].q, "Gus gets the very same first question");
+  ok(await playThrough(g), "Gus plays it to the end");
+  const res = (await g.textContent(".dlscores")).replace(/\s+/g, " ");
+  ok(res.includes("Fran") && res.includes(c1.from_score.toLocaleString()), `Gus's result shows Fran's score next to his (${res.trim()})`);
+  await g.waitForFunction(() => /Saved/.test(document.querySelector(".dlresult .frfine")?.textContent || ""));
+  ok(Number.isInteger(c1.to_score) && c1.finished, "both scores are in and the challenge is finished");
+  await f.waitForFunction(() => /Gus (played your challenge|beat your score|tied you)/.test(document.querySelector("#toast")?.textContent || ""), null, { timeout: 8000 }).catch(() => {});
+  ok(/Gus (played your challenge|beat your score|tied you)/.test(await f.textContent("#toast")), "Fran hears how it went the moment Gus finishes");
+  await f.click("#friends [data-back]");
+  await f.waitForSelector('#friends .frch:is(.won, .lost, .tied)');
+  ok(/vs Gus/.test(await f.textContent('#friends .frch:is(.won, .lost, .tied)')) && /won|lost|tied/.test(await f.textContent("#friends .frrecord")), "and it moves to her results, with her record");
+
+  // ---- live 1v1: Fran waits, Gus is told, joins, and both play at once
+  await g.keyboard.press("Escape"); await g.keyboard.press("Escape");
+  await g.waitForSelector("#friends", { state: "detached" });
+  await f.click('#friends .frmate:has-text("Gus") [data-mode="live"]');
+  await f.click('#friends [data-count="5"]');
+  await f.click("#friends [data-send]");
+  await f.waitForSelector(".dllobby");
+  ok(/Waiting for Gus/.test(await f.textContent(".dllobby")), "Fran waits for Gus in the lobby");
+  await g.waitForSelector("#duelnotice", { timeout: 8000 }).catch(() => {});
+  ok(/Fran wants to play Quiz Duel live/.test(await g.textContent("#duelnotice").catch(() => "")), "Gus gets a notice, wherever he is in LiveBoard");
+  await g.click("#duelnotice [data-go]");
+  await Promise.all([f.waitForSelector(".dlq", { timeout: 15000 }), g.waitForSelector(".dlq", { timeout: 15000 })]);
+  const c2 = duels.list[1];
+  ok(c2 && c2.live && (await f.textContent(".dlq p")) === c2.questions[0].q && (await g.textContent(".dlq p")) === c2.questions[0].q, "both start the live duel on the same question");
+  await f.click(".dlc >> nth=0");
+  await g.waitForFunction(() => /answered/.test(document.querySelector(".dlp.them [data-st]")?.textContent || ""), null, { timeout: 5000 }).catch(() => {});
+  ok(/answered/.test(await g.textContent(".dlp.them [data-st]")), "Gus sees the moment Fran answers, but not how she did");
+  ok(await f.isVisible(".dlq") && /Question 1/.test(await f.textContent("[data-qn]")), "Fran waits on question 1 while Gus still has time");
+  await g.click(".dlc >> nth=1");
+  await f.waitForFunction(() => /Question 2/.test(document.querySelector("[data-qn]")?.textContent || ""), null, { timeout: 5000 }).catch(() => {});
+  ok(/Question 2/.test(await f.textContent("[data-qn]")), "once both have answered, both move on together");
+  const [fDone, gDone] = await Promise.all([playThrough(f), playThrough(g)]);
+  ok(fDone && gDone, "both play the live duel to the end");
+  await Promise.all([f, g].map(p => p.waitForFunction(() => /Saved/.test(document.querySelector(".dlresult .frfine")?.textContent || ""))));
+  ok(Number.isInteger(c2.from_score) && Number.isInteger(c2.to_score) && c2.finished, `both live scores are saved (${c2.from_score} vs ${c2.to_score})`);
+  const fRes = (await f.textContent(".dlscores")).replace(/\s+/g, ""), gRes = (await g.textContent(".dlscores")).replace(/\s+/g, "");
+  ok(fRes.includes(c2.from_score.toLocaleString()) && fRes.includes(c2.to_score.toLocaleString()) && gRes.includes(c2.from_score.toLocaleString()) && gRes.includes(c2.to_score.toLocaleString()), "each sees both scores at the end, the same ones");
+  ok(fake.broadcasts.some(m => m.topic === `realtime:duel:${c2.id}` && m.event === "ans"), "answers travel over the duel's own channel");
+
+  // ---- a Pro game against a classmate: Fran sets a Marker Rush score for Gus to beat
+  await f.click("#friends [data-back]");
+  await f.click('#friends .frmate:has-text("Gus") [data-mode="async"]');
+  await f.waitForSelector("#friends .frcompose");
+  await f.click('#friends [data-game="rush"]');
+  ok(await f.isVisible('#friends [data-game="rush"][aria-checked="true"]') && !(await f.$("#friends .frcount")), "Fran picks Marker Rush, which has no question count to choose");
+  await f.click("#friends [data-send]");
+  await f.waitForSelector(".vg #mrQ:not(:empty)", { timeout: 10000 });
+  const c3 = duels.list[2];
+  ok(c3 && c3.game === "rush" && !c3.live && c3.questions.length >= 3 && c3.questions.length <= 30, `the challenge is stored as Marker Rush (${c3?.game}, ${c3?.questions.length} questions)`);
+  ok(await f.textContent("#mrQ") === c3.questions[0].q, "Fran's Marker Rush deals the stored questions, in order");
+  for (const good of [true, true, true, false, false, false]) await rush(f, c3, good);
+  await f.waitForSelector(".dlresult", { timeout: 10000 });
+  ok(/Score set!/.test(await f.textContent(".dlresult")) && !!(await f.$(".dlresult .vgrace polyline.me")) && /XP/.test(await f.textContent(".dlresult .gmgain").catch(() => "")), "out of hearts: a score set, her run as a race chart, and the XP it earned");
+  await saved(f);
+  ok(c3.from_right === 3 && c3.from_score >= 600 && Array.isArray(c3.from_detail) && c3.from_detail.length >= 2, `her score is saved with its run (${c3.from_score}, ${c3.from_right} right, ${JSON.stringify(c3.from_detail)})`);
+  const xp = await f.evaluate(() => JSON.parse(localStorage.getItem("lb-game-stats") || "{}"));
+  ok(xp.games?.rush?.plays === 1 && xp.games?.quiz?.plays === 2 && xp.xp > 0, "her game progress counts both duels and the Marker Rush run");
+
+  await g.click("#friends [data-back]");
+  await g.waitForSelector('#friends .frch.turn:has-text("Marker Rush"):has-text("Fran scored")', { timeout: 8000 }).catch(() => {});
+  ok(/Fran scored/.test(await g.textContent('#friends .frch.turn:has-text("Marker Rush")')), "Gus sees Fran's Marker Rush score to beat");
+  await g.click('#friends .frch.turn:has-text("Marker Rush") [data-play]');
+  await g.waitForSelector(".vg #mrQ:not(:empty)", { timeout: 10000 });
+  ok(await g.textContent("#mrQ") === c3.questions[0].q && new RegExp(`scored ${c3.from_score}`).test((await g.textContent(".vgrule")).replace(/,/g, "")), "Gus gets the same first drop, and the score to beat");
+  ok(/their earlier run|at this point|finished on/.test(await g.textContent(".vgp.them [data-st]")), "Fran's earlier run races him as he plays");
+  for (const good of [true, true, true, true, false, false, false]) await rush(g, c3, good);
+  await g.waitForSelector(".dlresult", { timeout: 10000 });
+  ok(/You win!/.test(await g.textContent(".dlbig")) && (await g.$$(".dlresult .vgrace polyline")).length === 2, "four right beats her three: Gus wins, with both runs on the chart");
+  await saved(g);
+  ok(c3.to_right === 4 && c3.to_score > c3.from_score && c3.finished, `his score is saved and the challenge finished (${c3.to_score} vs ${c3.from_score})`);
+  await f.waitForFunction(() => /Gus beat your score in Marker Rush/.test(document.querySelector("#toast")?.textContent || ""), null, { timeout: 8000 }).catch(() => {});
+  ok(/Gus beat your score in Marker Rush/.test(await f.textContent("#toast")), "Fran hears she was beaten, in Marker Rush");
+
+  // ---- live Marker Rush: three right in a row from Gus hits Fran's game
+  await g.keyboard.press("Escape"); await g.keyboard.press("Escape");
+  await g.waitForSelector("#friends", { state: "detached" });
+  await f.click("#friends [data-back]");
+  await f.click('#friends .frmate:has-text("Gus") [data-mode="live"]');
+  await f.click('#friends [data-game="rush"]');
+  await f.click("#friends [data-send]");
+  await f.waitForSelector(".dllobby");
+  await g.waitForSelector("#duelnotice", { timeout: 8000 }).catch(() => {});
+  ok(/Fran wants to play Marker Rush live/.test(await g.textContent("#duelnotice").catch(() => "")), "Gus is asked to play Marker Rush live");
+  await g.click("#duelnotice [data-go]");
+  await Promise.all([f, g].map(p => p.waitForSelector(".vg #mrQ:not(:empty)", { timeout: 15000 })));
+  const c4 = duels.list[3];
+  ok(c4 && c4.live && c4.game === "rush" && (await f.textContent("#mrQ")) === c4.questions[0].q && (await g.textContent("#mrQ")) === c4.questions[0].q, "both start live Marker Rush on the same question");
+  for (let i = 0; i < 3; i++) await rush(g, c4, true);
+  await f.waitForFunction(() => /Gus's streak/.test(document.querySelector("#mrNews")?.textContent || ""), null, { timeout: 5000 }).catch(() => {});
+  ok(/Gus's streak sped up your drop/.test(await f.textContent("#mrNews")), "Gus's three in a row hits Fran's game");
+  const gScore = await g.textContent("#mrScore");
+  await f.waitForFunction(s => document.querySelector('.vg [data-s="them"]')?.textContent.replace(/,/g, "") === s, gScore, { timeout: 5000 }).catch(() => {});
+  ok((await f.textContent('.vg [data-s="them"]')).replace(/,/g, "") === gScore, `Fran sees Gus's score as it climbs (${gScore})`);
+  ok(["st", "atk"].every(e => fake.broadcasts.some(m => m.topic === `realtime:duel:${c4.id}` && m.event === e)), "scores and streak hits travel over the duel's channel");
+  for (let i = 0; i < 3; i++) await rush(f, c4, false);
+  await f.waitForSelector(".vgwait", { timeout: 6000 }).catch(() => {});
+  ok(/Waiting for Gus/.test(await f.textContent(".vgwait").catch(() => "")), "out first, Fran waits for Gus to finish");
+  for (let i = 0; i < 3; i++) await rush(g, c4, false);
+  await Promise.all([f, g].map(p => p.waitForSelector(".dlresult", { timeout: 10000 })));
+  await Promise.all([f, g].map(saved));
+  ok(Number.isInteger(c4.from_score) && Number.isInteger(c4.to_score) && c4.to_right >= 3 && c4.finished, `both live scores are saved (${c4.from_score} vs ${c4.to_score})`);
+  ok(/You win!/.test(await g.textContent(".dlbig")) && /So close!/.test(await f.textContent(".dlbig")) && (await f.textContent(".dlscores")).replace(/[\s,]/g, "").includes(String(c4.to_score)), "Gus wins, and Fran sees the same scores");
+
+  // ---- writing a page through is celebrated, once, and counts on the board
+  await f.keyboard.press("Escape"); await f.keyboard.press("Escape"); await f.waitForSelector("#friends", { state: "detached" });
+  await f.click(".hbtn[data-act='blank']"); await f.waitForSelector("#editor .ProseMirror");
+  await f.click("#editor .ProseMirror");
+  await f.keyboard.type("Mitochondria make ATP from glucose and oxygen in cellular respiration. ".repeat(3));
+  await f.waitForTimeout(5500);
+  ok(!(await f.$("#pagedone")), "a page part way written isn't finished yet");
+  await f.keyboard.type("The Krebs cycle runs in the matrix and feeds electrons to the transport chain. ".repeat(3));
+  await f.waitForSelector("#pagedone", { timeout: 8000 }).catch(() => {});
+  ok(/Page complete!/.test(await f.textContent("#pagedone").catch(() => "")) && /\+10 pts/.test(await f.textContent("#pagedone").catch(() => "")), "past 400 characters, the page is celebrated: Page complete! +10 pts");
+  await f.waitForSelector("#pagedone", { state: "detached", timeout: 10000 }).catch(() => {});
+  await f.keyboard.type(" More notes.");
+  await f.waitForTimeout(2500);
+  ok(!(await f.$("#pagedone")), "only once per page");
+
+  await b.close();
+  if (errs.length) { console.error(`\n${errs.length} failed`); process.exit(1); }
+  console.log("\nduels: all good");
+})().catch(e => { console.error(e); process.exit(1); });
