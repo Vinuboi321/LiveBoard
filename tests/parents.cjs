@@ -77,7 +77,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
   ok(!(await p.isVisible("#dial")) && !(await p.isVisible("#searchBtn")), "a parent's LiveBoard has no notes, dial or search");
   await p.fill("#pCode", code.toLowerCase()); await p.fill("#pName", "Mom");
   await p.click("#pForm .btn.primary"); await p.waitForSelector(".pwait");
-  ok(/Waiting for your student to allow it/.test(await p.textContent(".padd")), "after entering the code the parent waits for the student to allow it");
+  ok(/Waiting for your student to say yes/.test(await p.textContent(".padd")), "after entering the code the parent waits for the student to say yes");
   ok(!fake.calls.some(c => c.endsWith("/rpc/parent_progress")), "and nothing about the student is asked for yet");
 
   // ---- the student is told, sees who, and allows it
@@ -93,7 +93,13 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
   await p.reload(); await p.waitForSelector(".ptiles");
   const page = await p.textContent(".parents");
   ok(/How Priya is doing/.test(page) && /of 7 days/.test(page), "the parent sees how the student is doing: name, recall days this week " + page.slice(0, 120));
-  ok(/Got it/.test(page) && await p.isVisible(".pbars") && await p.isVisible(".psky"), "with the last two weeks of recall and the learning map");
+  ok(/Remembered/.test(page) && await p.isVisible(".pbars") && !!(await p.$("#pMapCard")), "with recall day by day and a place for the learning map");
+  ok(!/never their notes|Counts only|grades/i.test(page), "and none of the explaining-the-rules text a parent doesn't need");
+  // it's all live: a day says what happened, a subject opens to what's going on, the chart switches, the map opens big
+  await p.click(".pday[aria-pressed] >> nth=-1"); ok(/Recall done|No study|No recall/.test(await p.textContent("#pDayNote")), "tapping a day says what happened that day");
+  await p.click("[data-subj]"); ok(await p.waitForSelector(".pdetail li", { timeout: 5000 }).then(() => true, () => false), "a subject opens to what's going on there, with something to ask about");
+  await p.click('[data-measure="focus"]'); ok(await p.waitForFunction(() => /Focus time/.test(document.querySelector("#pChartCard h2")?.textContent || ""), null, { timeout: 5000 }).then(() => true, () => false), "the chart switches to Focus time");
+  await p.click("#pAdd"); ok(await p.isVisible(".pmodal #pCode"), "Add a student opens a dialog"); await p.click("#pCancel");
   const secrets = fake.all("markers", STUDENT).map(m => String(m.data.text || "")).filter(t => t.length > 12).concat(fake.all("notes", STUDENT).map(n => String(n.data.title || "")).filter(t => t.length > 8));
   ok(secrets.length > 0 && secrets.every(t => !page.includes(t.slice(0, 24))), `none of the student's note titles or marker text shows (${secrets.length} checked)`);
 

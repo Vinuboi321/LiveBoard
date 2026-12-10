@@ -1,6 +1,5 @@
 import { courseColor, courseName, liveMarkers, note } from "../store";
 import { isDue, recallable } from "../study";
-import type { Marker } from "../types";
 import { esc } from "../util";
 
 /* The sky: every marker you've placed, drawn as a star. Markers in the same note join into a constellation, courses
@@ -18,12 +17,30 @@ function seeded(key: string) {
   return () => { h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
 }
 
+/** One star: a marker, with only what the drawing needs. The parent side builds these from counts, without any text. */
+export type SkyStar = { id: string; group: string; course: string; mastery: number; type: string; due: boolean; closed: boolean; at: number; size: number; links?: string[]; parent?: string | null; pages?: number };
+/** Where the stars come from: the student's own markers here, or a parent's view of a student (src/parents). */
+export type SkyData = { stars: SkyStar[]; courseName: (c: string) => string; courseColor: (c: string) => string; groupTitle: (g: string) => string; tip: (s: SkyStar) => string; label?: string };
+
+/** The student's own markers, as stars. */
+function ownSky(): SkyData {
+  const all = liveMarkers().filter(m => !m.detachedAt).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_STARS);
+  const ids = new Set(all.map(m => m.id)), byId = new Map(all.map(m => [m.id, m]));
+  const parentOf = (nid: string) => { const f = note(nid)?.from; return f && ids.has(f.marker) ? f.marker : null; };
+  return {
+    stars: all.map(m => ({ id: m.id, group: m.noteId, course: note(m.noteId)?.courseId || "", mastery: m.mastery, type: m.type, due: isDue(m) && recallable(m), closed: !!m.closedAt, at: m.createdAt,
+      size: Math.min(3, m.thread.length * 0.5 + (m.links?.length || 0) * 0.4), links: m.links, parent: parentOf(m.noteId), pages: (m.pages || []).filter(id => note(id) && !note(id)!.deleted).length })),
+    courseName, courseColor, groupTitle: g => note(g)?.title || "",
+    tip: st => { const m = byId.get(st.id)!, n = note(m.noteId); return `<b>${m.text ? esc(m.text.length > 90 ? m.text.slice(0, 90) + "…" : m.text) : "A blank point"}</b><small>${n?.from ? "Page " : ""}${esc(n?.title || "")} · ${MASTERY[m.mastery]}${st.due ? " · due" : ""}${st.pages ? ` · ${st.pages} page${st.pages > 1 ? "s" : ""}` : ""}</small>`; }
+  };
+}
+
 /** `tall` draws the full-size map: it fills whatever height its box has, spreads constellations out and names more of them. */
-export function renderSky(el: HTMLElement, open: (id: string) => void, opts: { tall?: boolean } = {}) {
+export function renderSky(el: HTMLElement, open: (id: string) => void, opts: { tall?: boolean; data?: SkyData } = {}) {
   ros.get(el)?.disconnect();
   ros.delete(el);
   const tall = !!opts.tall;
-  const all = liveMarkers().filter(m => !m.detachedAt).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_STARS);
+  const data = opts.data || ownSky(), all = data.stars;
   if (all.length < 2) { el.hidden = true; el.innerHTML = ""; return; }
   el.hidden = false;
   let lastW = 0, lastH = 0;
@@ -31,7 +48,7 @@ export function renderSky(el: HTMLElement, open: (id: string) => void, opts: { t
     const W = Math.round(el.clientWidth), Hb = Math.round(el.clientHeight);
     if (!W || (Math.abs(W - lastW) < 8 && (!tall || Math.abs(Hb - lastH) < 8))) return;
     lastW = W; lastH = Hb;
-    paint(el, all, W, open, tall);
+    paint(el, data, W, open, tall);
   };
   draw();
   const ro = new ResizeObserver(draw);
@@ -39,23 +56,25 @@ export function renderSky(el: HTMLElement, open: (id: string) => void, opts: { t
   ros.set(el, ro);
 }
 
-function paint(el: HTMLElement, all: Marker[], W: number, open: (id: string) => void, tall: boolean) {
+function paint(el: HTMLElement, data: SkyData, W: number, open: (id: string) => void, tall: boolean) {
+  const all = data.stars, { courseName, courseColor } = data;
   const H = tall ? Math.max(280, Math.round(el.clientHeight)) : Math.round(Math.max(200, Math.min(300, W * 0.25)));
   const k = tall ? Math.min(1.9, Math.max(1.15, H / 300)) : 1; // how much the full map spreads things out
   const top = tall ? 46 : 30, bottom = H - (tall ? 56 : 40);
   // Pages expanded from a marker don't get a place of their own: their markers hang off the star they came from, as a
   // small cluster on a dashed tether (placed after everything else). A page whose marker isn't drawn is placed as usual.
-  const ids = new Set(all.map(m => m.id));
-  const parentOf = (nid: string) => { const f = note(nid)?.from; return f && ids.has(f.marker) ? f.marker : null; };
-  const pageMarkers = new Map<string, Marker[]>();
+  const groupParent = new Map<string, string>(); // a page's markers hang off the marker the page came from
+  for (const m of all) if (m.parent) groupParent.set(m.group, m.parent);
+  const parentOf = (g: string) => groupParent.get(g) || null;
+  const pageMarkers = new Map<string, SkyStar[]>();
   // course → note → markers (oldest first, so a constellation grows in the order it was marked)
-  const byCourse = new Map<string, Map<string, Marker[]>>();
-  for (const m of [...all].sort((a, b) => a.createdAt - b.createdAt)) {
-    if (parentOf(m.noteId)) { pageMarkers.set(m.noteId, [...(pageMarkers.get(m.noteId) || []), m]); continue; }
-    const cid = note(m.noteId)?.courseId || "";
+  const byCourse = new Map<string, Map<string, SkyStar[]>>();
+  for (const m of [...all].sort((a, b) => a.at - b.at)) {
+    if (parentOf(m.group)) { pageMarkers.set(m.group, [...(pageMarkers.get(m.group) || []), m]); continue; }
+    const cid = m.course;
     if (!byCourse.has(cid)) byCourse.set(cid, new Map());
     const notes = byCourse.get(cid)!;
-    notes.set(m.noteId, [...(notes.get(m.noteId) || []), m]);
+    notes.set(m.group, [...(notes.get(m.group) || []), m]);
   }
   const courses = [...byCourse].map(([cid, notes]) => ({ cid, notes, n: [...notes.values()].reduce((t, ms) => t + ms.length, 0) })).sort((a, b) => courseName(a.cid).localeCompare(courseName(b.cid)));
   const weights = courses.map(c => 1.4 + Math.sqrt(c.n)), total = weights.reduce((a, b) => a + b, 0);
@@ -83,12 +102,12 @@ function paint(el: HTMLElement, all: Marker[], W: number, open: (id: string) => 
         x += Math.cos(heading) * step; y += Math.sin(heading) * step * 0.85;
       });
       const stars = ms.map((m, k) => {
-        const [sx, sy] = pts[k], r = (4 + Math.min(3, m.thread.length * 0.5 + (m.links?.length || 0) * 0.4)) * (tall ? 1.35 : 1);
-        const tick = m.closedAt ? `<path class="tick" d="M${(sx - r * 0.5).toFixed(1)} ${sy.toFixed(1)}l${(r * 0.38).toFixed(1)} ${(r * 0.42).toFixed(1)}l${(r * 0.68).toFixed(1)} -${(r * 0.85).toFixed(1)}"/>` : "";
-        return `<g class="star${isDue(m) && recallable(m) ? " due" : ""}${m.closedAt ? " closed" : ""}" data-m="${m.id}" data-type="${m.type}" data-mastery="${m.mastery}" style="--tw:${(rnd() * 3).toFixed(2)}s"><circle class="hit" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="13"/><circle class="dot" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(1)}"/>${tick}</g>`;
+        const [sx, sy] = pts[k], r = (4 + m.size) * (tall ? 1.35 : 1);
+        const tick = m.closed ? `<path class="tick" d="M${(sx - r * 0.5).toFixed(1)} ${sy.toFixed(1)}l${(r * 0.38).toFixed(1)} ${(r * 0.42).toFixed(1)}l${(r * 0.68).toFixed(1)} -${(r * 0.85).toFixed(1)}"/>` : "";
+        return `<g class="star${m.due ? " due" : ""}${m.closed ? " closed" : ""}" data-m="${m.id}" data-type="${m.type}" data-mastery="${m.mastery}" style="--tw:${(rnd() * 3).toFixed(2)}s"><circle class="hit" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="13"/><circle class="dot" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(1)}"/>${tick}</g>`;
       }).join("");
       // the note's name sits under its lowest star; with a crowded sky it only shows for the constellation you point at
-      const low = pts.reduce((a, b) => (b[1] > a[1] ? b : a)), title = note(nid)?.title || "";
+      const low = pts.reduce((a, b) => (b[1] > a[1] ? b : a)), title = data.groupTitle(nid);
       const shown = title.length > 26 ? title.slice(0, 25) + "…" : title, lw = shown.length * (tall ? 6.6 : 5.6) + 10;
       const lx = Math.min(Math.max(low[0], lw / 2 + 4), W - lw / 2 - 4), ly = low[1] + (tall ? 26 : 20);
       const clash = noteCount > (tall ? 44 : 14) || placed.some(p => Math.abs(p.y - ly) < 14 && Math.abs(p.x - lx) < (p.w + lw) / 2);
@@ -107,7 +126,7 @@ function paint(el: HTMLElement, all: Marker[], W: number, open: (id: string) => 
     for (const [nid, ms] of waiting) {
       const pid = parentOf(nid)!, a = pos.get(pid);
       if (!a) { later.push([nid, ms]); continue; }
-      const rnd = seeded("page" + nid), color = courseColor(note(nid)?.courseId);
+      const rnd = seeded("page" + nid), color = courseColor(ms[0].course);
       // up and out from its marker (note names sit below constellations, so going up keeps clear of them)
       let heading = -Math.PI / 2 + (rnd() - 0.5) * 1.8, x = a.x + Math.cos(heading) * 42 * k, y = a.y + Math.sin(heading) * 34 * k;
       if (y < top + 4) { heading = -heading; y = a.y + Math.sin(heading) * 34 * k; }
@@ -119,8 +138,8 @@ function paint(el: HTMLElement, all: Marker[], W: number, open: (id: string) => 
         x += Math.cos(heading) * (14 + rnd() * 8) * k; y += Math.sin(heading) * (12 + rnd() * 6) * k;
       });
       const stars = ms.map((m, i) => {
-        const [sx, sy] = pts[i], r = (3 + Math.min(2, m.thread.length * 0.4)) * (tall ? 1.3 : 1);
-        return `<g class="star page${isDue(m) && recallable(m) ? " due" : ""}${m.closedAt ? " closed" : ""}" data-m="${m.id}" data-type="${m.type}" data-mastery="${m.mastery}" style="--tw:${(rnd() * 3).toFixed(2)}s"><circle class="hit" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="11"/><circle class="dot" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(1)}"/></g>`;
+        const [sx, sy] = pts[i], r = (3 + Math.min(2, m.size * 0.8)) * (tall ? 1.3 : 1);
+        return `<g class="star page${m.due ? " due" : ""}${m.closed ? " closed" : ""}" data-m="${m.id}" data-type="${m.type}" data-mastery="${m.mastery}" style="--tw:${(rnd() * 3).toFixed(2)}s"><circle class="hit" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="11"/><circle class="dot" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(1)}"/></g>`;
       }).join("");
       tethers += `<path class="tether" d="M${a.x.toFixed(1)} ${a.y.toFixed(1)} L${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}"/>`;
       body += `<g class="con page" data-n="${nid}" data-parent="${pid}" style="--c:${color}">${pts.length > 1 ? `<polyline points="${pts.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ")}"/>` : ""}${stars}</g>`;
@@ -144,10 +163,10 @@ function paint(el: HTMLElement, all: Marker[], W: number, open: (id: string) => 
   let dust = "";
   for (let i = 0; i < Math.round(W / 14); i++) dust += `<circle cx="${(rnd() * W).toFixed(0)}" cy="${(rnd() * H).toFixed(0)}" r="${(0.4 + rnd() * 0.8).toFixed(1)}" opacity="${(0.12 + rnd() * 0.3).toFixed(2)}"/>`;
 
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="A map of your ${all.length} markers, grouped by course. The cards below list the most recent ones.">
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(data.label || `A map of your ${all.length} markers, grouped by course. The cards below list the most recent ones.`)}">
       <g class="dust">${dust}</g><g class="threads">${threads}</g><g class="tethers">${tethers}</g>${body}</svg>
     <div class="skylabels" aria-hidden="true">${labels}</div>
-    <div class="skykey" aria-hidden="true"><span><i data-mastery="0"></i>unsure</span><span><i data-mastery="1"></i>getting it</span><span><i data-mastery="2"></i>mastered</span>${all.some(m => m.closedAt) ? `<span><i class="done"></i>closed out</span>` : ""}${threads ? `<span><i class="ln"></i>your links</span>` : ""}${tethers ? `<span title="Pages expanded from a marker"><i class="tl"></i>pages</span>` : ""}</div>
+    <div class="skykey" aria-hidden="true"><span><i data-mastery="0"></i>unsure</span><span><i data-mastery="1"></i>getting it</span><span><i data-mastery="2"></i>mastered</span>${all.some(m => m.closed) ? `<span><i class="done"></i>closed out</span>` : ""}${threads ? `<span><i class="ln"></i>your links</span>` : ""}${tethers ? `<span title="Pages expanded from a marker"><i class="tl"></i>pages</span>` : ""}</div>
     <div class="skytip" id="skyTip" hidden></div>`;
   if (!tall) el.style.height = H + "px";
 
@@ -170,10 +189,8 @@ function paint(el: HTMLElement, all: Marker[], W: number, open: (id: string) => 
       const other = t.dataset.a === m.id ? t.dataset.b! : t.dataset.a!;
       svg.querySelector(`.star[data-m="${CSS.escape(other)}"]`)?.closest(".con")?.classList.add("on");
     });
-    const n = note(m.noteId);
     tip.dataset.type = m.type;
-    const pages = (m.pages || []).filter(id => note(id) && !note(id)!.deleted).length;
-    tip.innerHTML = `<b>${m.text ? esc(m.text.length > 90 ? m.text.slice(0, 90) + "…" : m.text) : "A blank point"}</b><small>${n?.from ? "Page " : ""}${esc(n?.title || "")} · ${MASTERY[m.mastery]}${isDue(m) && recallable(m) ? " · due" : ""}${pages ? ` · ${pages} page${pages > 1 ? "s" : ""}` : ""}</small>`;
+    tip.innerHTML = data.tip(m);
     tip.style.left = Math.min(Math.max(p.x, 120), W - 120) + "px";
     tip.style.top = p.y + "px";
     tip.classList.toggle("below", p.y < 70);

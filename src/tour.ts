@@ -103,6 +103,8 @@ function build(h: H): Step[] {
       done: () => !!document.querySelector("#dial") },
     { key: "rail", target: () => document.querySelector(".mrail"), title: "Your markers lead", body: "Under the greeting: the markers you're still unsure of, one tap back into each, and the map of everything you've marked.",
       before: () => topOfHome(), skip: () => !visible(document.querySelector(".mrail")), actions: [next()] },
+    { key: "pin", target: () => document.querySelector("#mPin .mpstem"), title: "Your latest marker, pinned", body: "The marker you made last stands out of the dial like a pin, with its words on the flag. Tap it any time to jump straight back to it.",
+      before: () => topOfHome(), skip: () => !document.querySelector("#mPin"), actions: [next()] },
     { key: "recall", target: () => document.querySelector("#recallSlip"), title: "Every morning: Recall", body: "Recall, on the left edge, quizzes you on what you marked. Your practice marker comes back tomorrow morning. Answering keeps your streak going and moves markers toward mastered.",
       actions: [next()] },
     { key: "map", target: () => document.querySelector("#follow"), title: "Your learning map", body: "Scroll down from the dial: your latest markers, and a sky where every marker is a star, brighter as you master it. <b>Open your map</b> shows all of it over time.",

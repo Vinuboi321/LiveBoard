@@ -525,6 +525,9 @@ select :'prog'::jsonb->>'name' = 'Sam' and (:'prog'::jsonb->'days'->'2026-12-08'
 \if :prog_days \else \echo 'FAIL progress days are counts only, cleaned and capped' :prog \quit \endif
 select :'prog'::jsonb->'subjects' @> '[{"name":"Biology","color":"#2fa36b","mastered":1,"unsure":1,"total":2}]'::jsonb and jsonb_array_length(:'prog'::jsonb->'stars') = 3 as prog_subj \gset
 \if :prog_subj \else \echo 'FAIL markers are counted per subject, and every marker is a star' :prog \quit \endif
+select :'prog'::jsonb->'subjects'->0->>'stuck' = '1' and :'prog'::jsonb->'subjects'->0 ? 'behind' and :'prog'::jsonb->'subjects'->0 ? 'questions'
+   and (select bool_and(jsonb_typeof(x->'n') = 'number' and x->>'t' is not null and jsonb_typeof(x->'d') = 'boolean') from jsonb_array_elements(:'prog'::jsonb->'stars') x) as prog_more \gset
+\if :prog_more \else \echo 'FAIL a subject says what is stuck, and each star carries a note number, a type and whether it is due' :prog \quit \endif
 select position('SECRET' in :'prog') = 0 and position('pn1' in :'prog') = 0 and position('pm1' in :'prog') = 0 as no_text \gset
 \if :no_text \else \echo 'FAIL a parent sees no note titles, passages, questions or ids' \quit \endif
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
