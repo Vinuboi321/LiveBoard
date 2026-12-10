@@ -162,6 +162,7 @@ const quizAsks = [];
     check(!(await p.isVisible("#toolbar")), "classic tools are hidden by default");
     await p.click("#markTools"); await p.waitForSelector("#markMenu:not([hidden])");
     check(await p.isVisible("#toolsBtn") && await p.isVisible("#mmPen") && await p.isVisible("#mmFocus"), "the Marker control's menu holds the Format bar, writing by hand and Focus");
+    check(await p.evaluate(() => { const r = document.querySelector("#markMenu").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), "and it opens fully on screen");
     await p.click("#toolsBtn");
     check(await p.isHidden("#markMenu"), "and closes once one is picked");
     check(await p.isVisible("#toolbar"), "Aa shows classic tools");

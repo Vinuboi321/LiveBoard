@@ -1212,7 +1212,7 @@ begin
   if auth.uid() is null then raise exception 'sign in required'; end if;
   delete from public.parent_links l where l.student = auth.uid() and l.status = 'open';
   loop
-    v_code := upper(translate(substr(encode(gen_random_bytes(8), 'base64'), 1, 8), '+/=01OIl', 'XYZ23456'));
+    v_code := upper(translate(substr(encode(decode(replace(gen_random_uuid()::text, '-', ''), 'hex'), 'base64'), 1, 8), '+/=01OIl', 'XYZ23456')); -- built in, unlike pgcrypto, which Supabase keeps outside public
     exit when not exists (select 1 from public.parent_links l where l.code = v_code);
   end loop;
   insert into public.parent_links (student, code, status, started_by, expires_at) values (auth.uid(), v_code, 'open', 'student', v_exp);
@@ -1301,10 +1301,13 @@ returns bigint language sql immutable as $$
   select case when jsonb_typeof(p) = 'number' then floor(least(p_cap, greatest(0, p::text::numeric)))::bigint else 0 end;
 $$;
 
--- What a parent sees of one student: counts and days only.
+-- What a parent sees of one student: counts and days only. Each marker comes back as a star with its subject, a note
+-- number (which markers share a note, never the note itself), its type, how well it's known and whether it's waiting for
+-- review. Per subject: how many are unsure, stuck (unsure for over a week), behind on review, new this week, and open
+-- questions, so a parent can see where help is needed.
 create or replace function public.parent_progress(p_id uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare v_student uuid; v_prof jsonb; v_subjects jsonb; v_stars jsonb;
+declare v_student uuid; v_prof jsonb; v_subjects jsonb; v_stars jsonb; v_now numeric := extract(epoch from now()) * 1000;
 begin
   if auth.uid() is null then raise exception 'sign in required'; end if;
   select l.student into v_student from public.parent_links l where l.id = p_id and l.parent = auth.uid() and l.status = 'active';
@@ -1314,19 +1317,31 @@ begin
     select case when (m.data->>'mastery') in ('0', '1', '2') then (m.data->>'mastery')::int else 0 end as mastery,
            (m.data->>'closedAt') is not null and m.data->>'closedAt' <> 'null' as closed,
            public.lb_count(m.data->'createdAt', 1e15) as at,
+           public.lb_count(m.data->'due', 1e15) as due,
+           coalesce(m.data->>'recallOff', 'false') = 'true' as off,
+           case when m.data->>'type' in ('question', 'explain', 'math', 'visual', 'link', 'reminder', 'writing') then m.data->>'type' else 'explain' end as typ,
+           dense_rank() over (order by n.id) as nn,
            c.id as cid, coalesce(left(c.data->>'name', 60), 'Other') as cname, coalesce(left(c.data->>'color', 24), '') as ccolor
     from public.markers m
     left join public.notes n on n.user_id = v_student and n.id = m.data->>'noteId' and not n.deleted
     left join public.courses c on c.user_id = v_student and c.id = n.data->>'courseId' and not c.deleted
     where m.user_id = v_student and not m.deleted and coalesce(m.data->>'deleted', 'false') <> 'true'
   ), subj as (
-    select cid, cname, ccolor, count(*) filter (where mastery = 0 and not closed) as unsure, count(*) filter (where mastery = 1 and not closed) as getting,
-           count(*) filter (where mastery = 2 or closed) as mastered, count(*) as total, row_number() over (order by count(*) desc, cname) - 1 as i
+    select cid, cname, ccolor,
+           count(*) filter (where mastery = 0 and not closed) as unsure, count(*) filter (where mastery = 1 and not closed) as getting,
+           count(*) filter (where mastery = 2 or closed) as mastered, count(*) as total,
+           count(*) filter (where mastery = 0 and not closed and at > 0 and at < v_now - 7 * 86400000) as stuck,
+           count(*) filter (where not closed and not off and mastery < 2 and due > 0 and due < v_now - 86400000) as behind,
+           count(*) filter (where at >= v_now - 7 * 86400000) as fresh,
+           count(*) filter (where typ = 'question' and mastery < 2 and not closed) as questions,
+           row_number() over (order by count(*) desc, cname) - 1 as i
     from mk group by cid, cname, ccolor
   )
   select coalesce(jsonb_agg(jsonb_build_object('name', s.cname, 'color', case when s.ccolor ~ '^#[0-9A-Fa-f]{3,8}$' then s.ccolor else '' end,
-           'unsure', s.unsure, 'getting', s.getting, 'mastered', s.mastered, 'total', s.total) order by s.i), '[]'::jsonb),
-         coalesce((select jsonb_agg(jsonb_build_object('s', s2.i, 'm', case when mk.closed then 2 else mk.mastery end, 'at', mk.at) order by mk.at desc)
+           'unsure', s.unsure, 'getting', s.getting, 'mastered', s.mastered, 'total', s.total,
+           'stuck', s.stuck, 'behind', s.behind, 'fresh', s.fresh, 'questions', s.questions) order by s.i), '[]'::jsonb),
+         coalesce((select jsonb_agg(jsonb_build_object('s', s2.i, 'm', case when mk.closed then 2 else mk.mastery end, 'at', mk.at, 'n', mk.nn, 't', mk.typ,
+                     'd', not mk.closed and not mk.off and mk.mastery < 2 and mk.due > 0 and mk.due <= v_now) order by mk.at desc)
                    from (select * from mk order by at desc limit 800) mk join subj s2 on s2.cid is not distinct from mk.cid), '[]'::jsonb)
     into v_subjects, v_stars from subj s;
   return jsonb_build_object(

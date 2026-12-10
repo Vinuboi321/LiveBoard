@@ -3,11 +3,14 @@
 const { chromium } = require("playwright");
 const BASE = process.env.BASE || "http://localhost:4173";
 
+/** Marks today's automatic recall as already shown, so it doesn't open over what a check is looking at. */
+const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("lb-recall-auto", `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); } catch {} };
 (async () => {
   const b = await chromium.launch();
   const errs = [];
   const ok = (c, msg) => { if (c) console.log("ok  ", msg); else errs.push(msg); };
   const ctx = await b.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: "block" });
+  await ctx.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); } catch {} }); // the role picker is covered on its own
   const p = await ctx.newPage();
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
@@ -444,6 +447,7 @@ const BASE = process.env.BASE || "http://localhost:4173";
   // cram without AI: extra questions are built on the device from the notes, and no request leaves for the model
   {
     const c2 = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+    await c2.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
     await c2.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); } catch {} }); // the role picker is covered on its own
     const q = await c2.newPage();
     q.on("pageerror", e => errs.push("pageerror: " + e.message));
@@ -477,6 +481,7 @@ const BASE = process.env.BASE || "http://localhost:4173";
   {
     const { devices } = require("playwright");
     const c3 = await b.newContext({ ...devices["iPad Pro 11 landscape"], serviceWorkers: "block" });
+    await c3.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
     await c3.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); } catch {} }); // the role picker is covered on its own
     const t = await c3.newPage();
     t.on("pageerror", e => errs.push("pageerror: " + e.message));
@@ -509,6 +514,7 @@ const BASE = process.env.BASE || "http://localhost:4173";
   // (students with class things), teachers the classroom.
   {
     const c4 = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+    await c4.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
     const r = await c4.newPage();
     r.on("pageerror", e => errs.push("pageerror: " + e.message));
     await r.route(/fonts\.(googleapis|gstatic)\.com/, x => x.abort());
@@ -591,6 +597,7 @@ const BASE = process.env.BASE || "http://localhost:4173";
   // (small and faint) and come up to full size when you go to them.
   {
     const c5 = await b.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: "block" });
+    await c5.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
     await c5.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); } catch {} });
     const h = await c5.newPage();
     h.on("pageerror", e => errs.push("pageerror: " + e.message));
@@ -629,6 +636,7 @@ const BASE = process.env.BASE || "http://localhost:4173";
   // pointer, outside the run of time, hold the notes in their course, and can be changed or taken off again
   {
     const c5 = await b.newContext({ viewport: { width: 1366, height: 850 }, serviceWorkers: "block" });
+    await c5.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
     await c5.addInitScript(() => { try { localStorage.setItem("liveboard-role", "individual"); } catch {} });
     const f = await c5.newPage();
     f.on("pageerror", e => errs.push("pageerror: " + e.message));
@@ -643,6 +651,18 @@ const BASE = process.env.BASE || "http://localhost:4173";
       const ox = Math.min(A.right, P.right) - Math.max(A.left, P.left), oy = Math.min(A.bottom, P.bottom) - Math.max(A.top, P.top);
       return { overlap: ox > 0 && oy > 0, behind: +getComputedStyle(all[add]).zIndex < +getComputedStyle(all[add - 1]).zIndex }; });
     ok(tuck.overlap && tuck.behind, "New folder tucks in behind the last folder, wherever the dial ends, not stranded further round the ring (" + JSON.stringify(tuck) + ")");
+    // the newest marker stands out of the dial as a pin, up and to the left of the newest note (2π/3), and opens it
+    await f.waitForFunction(() => !document.querySelector("#dial.intro3d"), null, { timeout: 8000 }).catch(() => {}); await f.waitForTimeout(400);
+    const pin = await f.evaluate(() => { const p = document.querySelector("#mPin .mphead"), d = document.querySelector("#dial"); if (!p) return null; const a = p.getBoundingClientRect(), b = d.getBoundingClientRect();
+      const x = a.left + a.width / 2 - (b.left + b.width / 2), y = a.top + a.height / 2 - (b.top + b.height / 2); return { deg: Math.round(Math.atan2(x, -y) * 180 / Math.PI), out: Math.hypot(x, y) / (b.width / 2), id: document.querySelector("#mPin").dataset.marker }; });
+    ok(!!pin && pin.deg > -70 && pin.deg < -35 && pin.out > 0.6, "the latest marker leans out of the dial as a pin, up and to the left of the newest note " + JSON.stringify(pin));
+    ok(await f.evaluate(() => { const s = document.querySelector("#mPin .mpstem").getBoundingClientRect(), d = document.querySelector("#dial").getBoundingClientRect(), hub = document.querySelector("#hub").getBoundingClientRect(); const cx = d.left + d.width / 2, cy = d.top + d.height / 2; const near = (x, y) => Math.hypot(x - cx, y - cy); return near(s.right, s.bottom) <= hub.width / 2 + 30; }), "its foot is in the hub, so it grows out of the middle of the dial");
+    ok(/\S/.test(await f.textContent("#mPin .mplabel b")), "and its flag shows the marker's words");
+    if (pin) {
+      await f.click("#mPin .mphead"); await f.waitForSelector(".mws");
+      ok(await f.evaluate(id => document.querySelector(".mws")?.dataset.mid === id, pin.id) && /#note-/.test(f.url()), "tapping the pin opens that marker in its note");
+      await f.keyboard.press("Escape"); await f.click("#backBtn"); await f.waitForSelector("#dial"); await f.waitForTimeout(900);
+    }
     await f.click(".folder.addf .addbtn"); await f.waitForSelector(".fedit");
     await f.fill("#feNameIn", "Recipes"); await f.click('.fe-sw[data-color="#FF9F1C"]'); await f.click('.fe-bg[data-bg="dots"]'); await f.click('.fe-ic[data-icon="☕"]');
     ok(await f.$eval("#fePrev", e => e.dataset.bg) === "dots" && await f.textContent("#feName") === "Recipes" && await f.textContent("#feTabIcon") === "☕", "the folder maker shows a live preview of the name, background and mark");
@@ -675,6 +695,23 @@ const BASE = process.env.BASE || "http://localhost:4173";
     await f.click("#feRemove"); await f.waitForTimeout(700);
     ok(!(await f.$(".folder.mine")), "and it is gone from the dial");
     await c5.close();
+  }
+
+  // The first open of the day with markers due: recall opens by itself once the dial settles, and only once that day.
+  {
+    const c6 = await b.newContext({ viewport: { width: 1366, height: 850 }, serviceWorkers: "block" });
+    await c6.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
+    const r = await c6.newPage();
+    await r.route("**/api/marker", rt => rt.fulfill({ json: { ai: false } }));
+    await r.goto(BASE); await r.waitForSelector("#dial");
+    await r.evaluate(() => new Promise(res => { const q = indexedDB.open("liveboard"); q.onsuccess = () => { const t = q.result.transaction("markers", "readwrite"), st = t.objectStore("markers"); st.getAll().onsuccess = e => { for (const m of e.target.result) st.put({ ...m, due: 0, recallOff: false }); }; t.oncomplete = () => { q.result.close(); res(); }; }; }));
+    await r.evaluate(() => localStorage.removeItem("lb-recall-auto"));
+    await r.reload(); await r.waitForSelector("#dial");
+    ok(await r.waitForSelector("#recallSheet", { timeout: 6000 }).then(() => true, () => false), "the first open of the day with markers due, recall opens by itself");
+    await r.keyboard.press("Escape"); await r.waitForTimeout(400);
+    await r.reload(); await r.waitForSelector("#dial"); await r.waitForTimeout(3500);
+    ok(!(await r.$("#recallSheet")), "and only once that day");
+    await c6.close();
   }
 
   await b.close();

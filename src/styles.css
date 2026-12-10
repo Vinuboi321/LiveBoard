@@ -2519,7 +2519,7 @@ body:has(.fcback) .focuscue { display: none; }
 /* the marker rail under the greeting: what you marked and still don't know, one tap back into each */
 .mrail { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 8px; max-width: 760px; }
 .mrail .rlabel { font: 600 12px var(--sans, system-ui); color: var(--muted); margin-right: 2px; }
-.rchip { display: inline-flex; align-items: center; gap: 7px; max-width: 260px; padding: 5px 12px 5px 9px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--rc, var(--cobalt)) 35%, var(--line)); background: color-mix(in srgb, var(--rc, var(--cobalt)) 7%, var(--paper)); color: var(--ink); font: 500 13px var(--sans, system-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: transform .15s, box-shadow .15s; }
+.rchip { display: inline-flex; align-items: center; gap: 7px; max-width: 260px; padding: 5px 13px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--rc, var(--cobalt)) 35%, var(--line)); background: color-mix(in srgb, var(--rc, var(--cobalt)) 7%, var(--paper)); color: var(--ink); font: 500 13px var(--sans, system-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: transform .15s, box-shadow .15s; }
 .rchip .rdot { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 2px solid var(--rc, var(--cobalt)); background: var(--paper); }
 .rchip.first .rdot { animation: rpulse 1.8s ease-in-out infinite; }
 @keyframes rpulse { 50% { opacity: .35; } }
@@ -2563,3 +2563,60 @@ body:has(.fcback) .focuscue { display: none; }
 @media (max-width: 640px) { .crewtab { top: auto; bottom: calc(30% + 84px); } } /* the course ring sits lower there */
 @media (max-width: 520px) { .crewtab { width: 38px; gap: 8px; } .ct-ring { width: 28px; height: 28px; } .ct-ring b { font-size: 12px; } .ct-avs { display: none; } .ct-bubble { white-space: normal; width: max-content; max-width: calc(100vw - 72px); } }
 @media print { .crewtab { display: none !important; } }
+
+/* the latest-marker pin on the dial (src/home/home.ts, markerPin): pushed into the hub's rim, leaning out to the upper
+   left past the ring, with the marker's words on a small flag beside its head. */
+.mpin { position: absolute; left: 50%; top: 50%; z-index: 30; width: 0; height: 0; padding: 0; border: 0; background: none; cursor: pointer;
+  transform: translate(var(--px, 0px), var(--py, 0px)); transform-style: preserve-3d; }
+.mpstem { position: absolute; left: 0; bottom: 0; width: 44px; height: var(--len, 110px); margin-left: -22px; transform: rotate(var(--pa)); transform-origin: 50% 100%; transform-style: preserve-3d;
+  transition: transform .3s cubic-bezier(.3, 1.4, .5, 1); }
+.mpneedle { position: absolute; left: 50%; top: 30px; bottom: 4px; width: 4px; margin-left: -2px; border-radius: 2px; background: linear-gradient(90deg, #a9adbc, #f4f5f9 45%, #7d8193); box-shadow: 1px 0 2px rgb(0 0 0 / .15); }
+.mphead { position: absolute; left: 2px; top: 0; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pc) 50%, #fff), var(--pc) 60%, color-mix(in srgb, var(--pc) 65%, #000));
+  box-shadow: 0 8px 16px -5px color-mix(in srgb, var(--pc) 75%, transparent), inset 0 -3px 6px rgb(0 0 0 / .2); }
+.mpcore { width: 15px; height: 15px; border-radius: 50%; background: var(--paper); border: 2.5px solid color-mix(in srgb, var(--pc) 40%, #fff); }
+.mpin[data-mastery="2"] .mpcore { background: var(--pc); border-color: #fff; }
+.mpin[data-mastery="1"] .mpcore { background: linear-gradient(90deg, var(--pc) 50%, var(--paper) 50%); }
+.mpfoot { position: absolute; left: 50%; bottom: -3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: radial-gradient(circle, rgb(0 0 0 / .35), rgb(0 0 0 / .08) 60%, transparent 70%); }
+/* its shadow falls across the dial, so it reads as standing up out of it */
+.mpshadow { position: absolute; left: 0; bottom: 0; width: 10px; height: calc(var(--len, 110px) * .78); margin-left: -5px; transform: rotate(calc(var(--pa) + 14deg)); transform-origin: 50% 100%; border-radius: 6px;
+  background: linear-gradient(to top, rgb(20 20 50 / .22), rgb(20 20 50 / 0)); filter: blur(3px); pointer-events: none; }
+/* the flag: the marker's words, kept upright whatever the lean */
+.mplabel { position: absolute; right: 34px; top: 2px; display: grid; gap: 1px; width: max-content; max-width: 190px; padding: 6px 10px 7px; border-radius: 11px 11px 3px 11px; text-align: left;
+  transform: rotate(calc(var(--pa) * -1)); transform-origin: 100% 50%; background: var(--paper); border: 1px solid color-mix(in srgb, var(--pc) 40%, var(--line));
+  box-shadow: 0 10px 22px -14px rgb(0 0 0 / .5); pointer-events: none; transition: box-shadow .2s, border-color .2s; }
+.mplabel small { font: 700 9.5px var(--sans, system-ui); letter-spacing: .07em; text-transform: uppercase; color: color-mix(in srgb, var(--pc) 75%, var(--ink)); }
+.mplabel b { font: 600 12.5px/1.3 var(--sans, system-ui); color: var(--ink); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mpin:focus-visible .mphead { outline: 2px solid var(--cobalt); outline-offset: 3px; }
+@media (hover: hover) { .mpin:hover .mpstem { transform: rotate(calc(var(--pa) + 6deg)) scale(1.04); } .mpin:hover .mplabel { border-color: var(--pc); box-shadow: 0 14px 26px -14px color-mix(in srgb, var(--pc) 70%, transparent); } }
+.mpin:active .mpstem { transform: rotate(var(--pa)) scale(.97); }
+@media (max-width: 600px) { .mplabel { max-width: 130px; } .mplabel b { font-size: 11.5px; } }
+/* the opening swing: it's in the hub from the first frame, standing straight up out of it, grows tall, then leans into place */
+#dial.intro3d .mpstem { animation: mpinstand 1.75s cubic-bezier(.3, .05, .2, 1) both; }
+#dial.intro3d .mpshadow, #dial.intro3d .mplabel { animation: fadein .5s 1.25s ease-out both; }
+@keyframes mpinstand {
+  0% { transform: rotateX(-58deg) scaleY(0); }
+  42% { transform: rotateX(-58deg) scaleY(1.12); }
+  72% { transform: rotateX(-26deg) rotate(calc(var(--pa) * .65)) scaleY(1.02); }
+  100% { transform: rotate(var(--pa)); }
+}
+@media (prefers-reduced-motion: reduce) { #dial.intro3d .mpstem, #dial.intro3d .mpshadow, #dial.intro3d .mplabel { animation: none; } .mpstem { transition: none; } }
+
+/* Marker is the note's main action: a filled, glowing button in the app's colours, bigger than anything else in the
+   header, its label kept even on narrow screens. While it's waiting for a tap on the page it turns outlined. */
+.marker1 .b3.drop { height: 46px; padding: 0 22px 0 14px; gap: 10px; border: 0; color: #fff; font-size: 16px; font-weight: 700; letter-spacing: -.01em;
+  background: linear-gradient(120deg, var(--g6), var(--cobalt) 55%, var(--g5)); background-size: 160% 100%; background-position: 0 0;
+  box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--cobalt) 80%, transparent), inset 0 1px 0 rgb(255 255 255 / .25); transition: background-position .5s, transform .16s cubic-bezier(.2, .9, .25, 1.5), box-shadow .2s; }
+.marker1 .b3.drop .b3dot { width: 20px; height: 20px; color: #fff; }
+.marker1 .b3.drop .b3dot::before, .marker1 .b3.drop .b3dot::after { background: var(--cobalt); width: 10px; margin-left: -5px; }
+.marker1 .b3.drop .b3dot { box-shadow: 0 0 0 0 rgb(255 255 255 / .6); animation: dropglow 2.8s ease-out infinite; }
+@keyframes dropglow { 0% { box-shadow: 0 0 0 0 rgb(255 255 255 / .55); } 60%, 100% { box-shadow: 0 0 0 9px rgb(255 255 255 / 0); } }
+@media (hover: hover) { .marker1 .b3.drop:hover { background-position: 100% 0; transform: translateY(-2px); box-shadow: 0 14px 30px -10px color-mix(in srgb, var(--cobalt) 90%, transparent), inset 0 1px 0 rgb(255 255 255 / .3); } }
+.marker1 .b3.drop.on { background: var(--paper); color: var(--cobalt); box-shadow: inset 0 0 0 2px var(--cobalt), 0 0 0 5px color-mix(in srgb, var(--cobalt) 18%, transparent); }
+.marker1 .b3.drop.on .b3dot { color: var(--cobalt); animation: none; }
+.marker1 .b3.drop.on .b3dot::before, .marker1 .b3.drop.on .b3dot::after { background: var(--paper); }
+.marker1 .b3.mtools { height: 46px; }
+.marker1 .b3.drop { border-radius: 99px 0 0 99px; }
+@media (max-width: 720px) { .marker1 .b3.drop span { display: inline; } .marker1 .b3.drop { padding: 0 16px 0 12px; font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .marker1 .b3.drop .b3dot { animation: none; } }
+.stage.sheeting .marker1 .b3.drop, .stage.sheeting .marker1 .b3.mtools { height: 36px; font-size: 14px; }

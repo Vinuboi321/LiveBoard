@@ -100,6 +100,24 @@ function inScope(m: Marker) {
 const queue = () => liveMarkers().filter(m => isDue(m) && recallable(m) && inScope(m)).sort((a, b) => a.due - b.due).slice(0, 20);
 const doneToday = () => state.meta.studyDays.includes(dayKey(Date.now()));
 
+/* ---------- the latest-marker pin ----------
+   The newest marker stands up out of the dial like a pin pushed into the hub: its foot is on the hub's rim and it leans
+   out to the upper left, past the ring, with the marker's words on a small flag. In the opening 3D swing it stands
+   straight up out of the hub and grows, then leans over into place. One tap opens that marker. */
+const PIN_DEG = -50;
+function latestMarker() {
+  return liveMarkers().filter(m => !m.closedAt && !m.detachedAt && note(m.noteId) && !note(m.noteId)!.deleted).sort((a, b) => b.createdAt - a.createdAt)[0] || null;
+}
+function markerPin() {
+  const m = latestMarker();
+  if (!m) return "";
+  const n = note(m.noteId)!, text = (m.text || n.title || "Your latest marker").replace(/\s+/g, " ").trim();
+  return `<button class="mpin" id="mPin" data-marker="${m.id}" data-mastery="${m.mastery}" style="--pa:${PIN_DEG}deg;--pc:${courseColor(n.courseId)}" aria-label="Latest marker: ${esc(text.slice(0, 80))}. Opens it in ${esc(n.title || "its note")}.">
+    <span class="mpshadow" aria-hidden="true"></span>
+    <span class="mpstem" aria-hidden="true"><i class="mpneedle"></i><i class="mphead"><i class="mpcore"></i></i><i class="mpfoot"></i>
+      <span class="mplabel"><small>Latest marker</small><b>${esc(text.length > 54 ? text.slice(0, 52) + "…" : text)}</b></span></span></button>`;
+}
+
 /* ---------- morning strip ---------- */
 /** Under the greeting, the markers that need you: the ones still unsure, newest first, one tap back into each. Then
  *  the map of everything you've marked. Markers lead the home screen; notes are where they live. */
@@ -107,8 +125,8 @@ function markerRail() {
   const all = liveMarkers().filter(m => !m.closedAt && !m.detachedAt);
   const unsure = all.filter(m => m.mastery === 0).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4);
   const label = (m: Marker) => { const t = (m.text || note(m.noteId)?.title || "A marker").replace(/\s+/g, " ").trim(); return t.length > 34 ? t.slice(0, 32) + "…" : t; };
-  if (!all.length) return `<div class="mrail" aria-label="Your markers"><button class="rchip first" id="railFirst"><i class="rdot" aria-hidden="true"></i>Mark your first passage<span aria-hidden="true">→</span></button></div>`;
-  return `<div class="mrail" aria-label="Your markers">${unsure.length ? `<span class="rlabel">Still unsure</span>${unsure.map(m => `<button class="rchip" data-rail="${m.id}" style="--rc:${courseColor(note(m.noteId)?.courseId)}" title="Open this marker in ${esc(note(m.noteId)?.title || "its note")}"><i class="rdot" aria-hidden="true"></i>${esc(label(m))}</button>`).join("")}`
+  if (!all.length) return `<div class="mrail" aria-label="Your markers"><button class="rchip first" id="railFirst">Mark your first passage<span aria-hidden="true">→</span></button></div>`;
+  return `<div class="mrail" aria-label="Your markers">${unsure.length ? `<span class="rlabel">Still unsure</span>${unsure.map(m => `<button class="rchip" data-rail="${m.id}" style="--rc:${courseColor(note(m.noteId)?.courseId)}" title="Open this marker in ${esc(note(m.noteId)?.title || "its note")}">${esc(label(m))}</button>`).join("")}`
     : `<span class="rlabel">Nothing unsure right now</span>`}<button class="rchip map" id="railMap" title="Every marker, as a map"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.500l1.600 4.200 4.400.3-3.400 2.800 1.100 4.300L8 10.700l-3.700 2.400 1.100-4.300L2 6l4.400-.3z"/></svg>${all.length} marker${all.length === 1 ? "" : "s"} · map</button></div>`;
 }
 /* The study crew (src/friends) has its own tab on the right edge of the home screen, the mirror of Recall on the left:
@@ -465,7 +483,7 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
   const prevRot = rot, prevTarget = target;
   stage.innerHTML = `<div class="dialwrap"><div class="morning" id="morning"></div>
     <div id="dial" tabindex="0" role="group" aria-roledescription="dial" aria-label="Your notes, arranged by when you last opened them. Use the arrow keys to spin and Enter to open.">
-      <div class="dialgrid" aria-hidden="true"></div><div class="dialglow" aria-hidden="true"></div><div class="ringline" id="ringline"></div><div id="folders"></div>
+      <div class="dialgrid" aria-hidden="true"></div><div class="dialglow" aria-hidden="true"></div><div class="ringline" id="ringline"></div><div id="folders"></div>${markerPin()}
       <div class="hub" id="hub"><div class="hubring" id="hubring" aria-hidden="true"></div><div class="hubticks" id="hubticks" aria-hidden="true"></div><svg class="hubprog" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>
         <div class="info" id="info" aria-live="polite"></div>
         <div class="hubacts">
@@ -477,6 +495,8 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
     <section class="follow" id="follow"></section></div>`;
   $("#folders")!.innerHTML = items.map(itemHTML).join("");
   $("#hub")!.querySelectorAll<HTMLButtonElement>(".hbtn").forEach(b => b.onclick = () => (b.dataset.act === "blank" ? h.newBlank() : h.importFile()));
+  $("#mPin")?.addEventListener("click", e => { e.stopPropagation(); const m = state.markers.get((e.currentTarget as HTMLElement).dataset.marker!); if (m && note(m.noteId)) { setPendingOpen(m.id); h.openNote(m.noteId); } });
+  $("#mPin")?.addEventListener("pointerdown", e => e.stopPropagation()); // a tap on the pin isn't the start of a spin
   renderMorning();
   renderFollow();
   // every folder by subject, outside time, from the right edge (rotunda.ts)
@@ -606,6 +626,14 @@ function sizeDial() {
   const ai = items.findIndex(f => f.add), prev = ai > 0 ? items[ai - 1] : null;
   if (prev && !prev.custom) items[ai].ang = prev.ang + prev.span * 0.5 + items[ai].span * 0.12;
   paintRing();
+  // the latest-marker pin stands just outside the ring, up and to the left of the newest note (see markerPin)
+  const pin = $("#mPin");
+  if (pin) {
+    // its foot sits on the hub's rim and it leans out across the ring, so it's always growing out of the middle
+    const a = PIN_DEG * Math.PI / 180, foot = hub / 2 - 4, len = Math.max(110, (rF - hub / 2) + maxW * 0.34);
+    pin.style.setProperty("--px", (Math.sin(a) * foot).toFixed(1) + "px"); pin.style.setProperty("--py", (-Math.cos(a) * foot).toFixed(1) + "px");
+    pin.style.setProperty("--len", Math.round(len) + "px");
+  }
   items.forEach((f, i) => {
     const el = G.els[i];
     el.style.setProperty("--W", f.W + "px");
@@ -1288,6 +1316,8 @@ function endRecall() {
    Tapping it pulls a sheet out from the edge over most of the screen (the slip grows into it), with the notes still
    faintly visible behind, and recall runs there, one question at a time, away from the dial. */
 const SLIP_DAY = "lb-slip-hello";
+const RECALL_DAY = "lb-recall-auto"; // the day recall last opened by itself
+let autoTimer: ReturnType<typeof setTimeout> | null = null;
 function renderSlip(due: number, overdue: number) {
   let slip = document.querySelector<HTMLButtonElement>("#recallSlip");
   if (!slip) {
@@ -1315,6 +1345,19 @@ function renderSlip(due: number, overdue: number) {
     try { localStorage.setItem(SLIP_DAY, dayKey(Date.now())); } catch { /* storage blocked */ }
     slip.classList.add("hello");
     setTimeout(() => slip?.classList.remove("hello"), 5200);
+  }
+  // The first time LiveBoard is opened each day with something due, recall opens by itself, once the dial has settled.
+  // Not over the welcome, the tour, or a sheet that's already open; if it can't open now it waits for the next visit today.
+  if (due && !doneToday() && !quiz) {
+    let opened = "";
+    try { opened = localStorage.getItem(RECALL_DAY) || ""; } catch { /* storage blocked: still open it */ }
+    if (opened !== dayKey(Date.now()) && !autoTimer) autoTimer = setTimeout(() => {
+      autoTimer = null;
+      const busy = document.querySelector(".welcome, #tour, #recallSheet, .sheetwrap, .mws, #focusSheet, .calsheet, #mapView");
+      if (!alive || !$("#dial") || busy || R) return;
+      try { localStorage.setItem(RECALL_DAY, dayKey(Date.now())); } catch { /* storage blocked */ }
+      startRecall();
+    }, reducedMotion() ? 300 : 2100);
   }
 }
 
