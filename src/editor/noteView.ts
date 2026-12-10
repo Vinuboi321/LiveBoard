@@ -133,18 +133,18 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
         <button class="tbtn test" id="testBtn" aria-pressed="false" title="Leave Test me" hidden>Test me</button>
         <div class="big3 marker1" role="group" aria-label="Marker">
           <button class="b3 drop" id="dropBtn" aria-pressed="false" title="Drop a marker anywhere on the page (or select words first)"><i class="b3dot" aria-hidden="true"></i><span>Marker</span></button>
-          <button class="b3 mtools ${state.meta.showTools ? "on" : ""}" id="markTools" aria-haspopup="true" aria-expanded="false" aria-controls="markMenu" title="Format, writing by hand and Focus"><b aria-hidden="true">Aa</b><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3"/></svg><span class="vh">More tools</span></button>
-          <div class="markmenu" id="markMenu" role="menu" hidden>
+          <button class="b3 mtools ${state.meta.showTools ? "on" : ""}" id="markTools" aria-haspopup="true" aria-expanded="false" aria-controls="markMenu" title="Tools: write and draw, insert, Format bar, Focus"><b aria-hidden="true">Aa</b><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3"/></svg><span class="vh">More tools</span></button>
+          <div class="markmenu" id="markMenu" role="dialog" aria-label="Tools" hidden>
             <p class="mmhint">Select words, then <b>Marker</b>, to explain, draw, calculate or quiz yourself on them. For the whole page:</p>
-            <button role="menuitemcheckbox" class="mmi" id="toolsBtn" aria-checked="${state.meta.showTools}" aria-pressed="${state.meta.showTools}"><b class="mmic serif" aria-hidden="true">Aa</b><span><b>Format bar</b><small>Headings, lists, highlight colours</small></span></button>
-            <button role="menuitem" class="mmi" id="mmPen"><b class="mmic" aria-hidden="true">✎</b><span><b>Write by hand</b><small>Pen, highlighter, eraser${matchMedia("(pointer: coarse)").matches ? ". An Apple Pencil always writes" : ""}</small></span></button>
-            <button role="menuitem" class="mmi" id="mmFocus"><b class="mmic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="7"/><path d="M12 9.500V13l2.500 1.500M10 3h4"/></svg></b><span><b>Focus</b><small>A study timer, then a quiz on what you marked</small></span></button>
+            <button class="mmi" id="toolsBtn" aria-pressed="${state.meta.showTools}"><b class="mmic serif" aria-hidden="true">Aa</b><span><b>Format bar</b><small>Headings, lists, highlight colours</small></span></button>
+            <button class="mmi" id="mmFocus"><b class="mmic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="7"/><path d="M12 9.500V13l2.500 1.500M10 3h4"/></svg></b><span><b>Focus</b><small>A study timer, then a quiz on what you marked</small></span></button>
+            <p class="mmsec" id="mmTools">Write and draw${matchMedia("(pointer: coarse)").matches ? `<small>An Apple Pencil always writes</small>` : ""}</p>
           </div>
         </div>
       </div>
       <input class="ptitle" id="ptitle" value="${esc(n.title)}" aria-label="Title" maxlength="140" placeholder="Untitled note">
       <div class="pulse"><span class="pfp" id="pfp"></span><span class="mcount" id="mcount"></span></div>
-      <div class="toolbar" id="toolbar" role="toolbar" aria-label="Format" ${state.meta.showTools ? "" : "hidden"}>${formatBarHTML()}</div>
+      <div class="toolbar" id="toolbar" role="toolbar" aria-label="Format" ${state.meta.showTools ? "" : "hidden"}>${formatBarHTML()}<button type="button" class="fbtools" id="fbTools" aria-haspopup="true" aria-expanded="false" aria-controls="markMenu" title="Tools: write and draw, insert, Focus" hidden><span>Tools</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3"/></svg></button></div>
       ${n.from ? `<button class="sheetx" id="sheetClose" aria-label="Close this page and go back to its marker" title="Back to the marker (Esc)">×</button>` : ""}
       ${originBar(n)}
       ${backlinks.length ? `<div class="backlinks">Linked from ${backlinks.map(m => { const src = note(m.noteId); return src ? `<button data-open="${src.id}">${esc(src.title)}</button>` : ""; }).join("")}</div>` : ""}
@@ -292,6 +292,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   if (n.pdf) mountPdf($("#ewrap", stage)!, n, { openBox: (mid, el) => openBox(mid, el), isTesting: () => testing });
   /* handwriting: the Pencil always writes; a loop drawn with the "mark handwriting" tool puts a marker on what it caught */
   mountInk($("#paper", stage)!, $("#ewrap", stage)!, id, {
+    toolsHost: stage.querySelector<HTMLElement>("#markMenu")!,
     onLasso: (box, page, ink) => {
       if (page !== undefined) { const mid = pdfLayer()?.markBox(page, box, ink); if (mid) setTimeout(() => openBox(mid, document.querySelector(`.pdfpin[data-pin="${CSS.escape(mid)}"]`)), 30); return; }
       const m = { ...newMarker(id, "", "question"), ink };
@@ -517,11 +518,17 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
 
 
   const toolsBtn = $("#toolsBtn", stage)!, toolbar = $("#toolbar", stage)!;
-  // the Marker control's menu: the page-wide tools (Format bar, writing by hand, Focus) live with the marker
+  // the Marker control's menu: the page-wide tools (Format bar, Focus, and the notebook tools for writing and drawing) live with the marker
   const markTools = $("#markTools", stage)!, markMenu = $("#markMenu", stage)!;
-  const showMarkMenu = (on: boolean) => {
-    markMenu.hidden = !on; markTools.setAttribute("aria-expanded", String(on));
+  const fbTools = $("#fbTools", stage)!;
+  /* Opened from the Marker control, the menu hangs under it. Scrolled down a long note, where the Marker control is out
+     of sight, the sticky Format bar shows a Tools button that opens the same menu under itself. */
+  const showMarkMenu = (on: boolean, from: HTMLElement = markTools) => {
+    markMenu.hidden = !on; markTools.setAttribute("aria-expanded", String(on && from === markTools)); fbTools.setAttribute("aria-expanded", String(on && from === fbTools));
+    markMenu.classList.toggle("fixed", on && from === fbTools);
+    markMenu.style.top = markMenu.style.right = "";
     if (!on) return;
+    if (from === fbTools) { const r = fbTools.getBoundingClientRect(); markMenu.style.top = `${Math.round(r.bottom + 8)}px`; markMenu.style.right = `${Math.round(innerWidth - r.right)}px`; }
     // keep it on screen: on a phone the Marker control can sit at the left, where a right-aligned menu would hang off
     markMenu.style.translate = "";
     const r = markMenu.getBoundingClientRect(), edge = 8;
@@ -530,20 +537,32 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     markMenu.querySelector<HTMLElement>(".mmi")?.focus({ preventScroll: true });
   };
   markTools.onclick = e => { e.stopPropagation(); showMarkMenu(markMenu.hidden); };
-  markMenu.addEventListener("click", e => { if ((e.target as Element).closest(".mmi")) showMarkMenu(false); });
+  fbTools.onclick = e => { e.stopPropagation(); showMarkMenu(markMenu.hidden, fbTools); };
+  const seeMarker = new IntersectionObserver(([en]) => { fbTools.hidden = en.isIntersecting; if (en.isIntersecting && markMenu.classList.contains("fixed")) showMarkMenu(false); }, { root: stage });
+  seeMarker.observe(markTools);
+  cleanup.push(() => seeMarker.disconnect());
+  markMenu.addEventListener("click", e => {
+    const t = e.target as Element;
+    if (t.closest(".mmi")) { showMarkMenu(false); return; }
+    // the notebook tools: picking a tool or inserting something closes the menu so you can use it; a pop-up of
+    // options (colors, Insert, Page, More) stays open until you pick from it
+    const strip = t.closest(".notetools");
+    if (!strip) return;
+    const pop = strip.querySelector<HTMLElement>(".ntpop"), wasOpen = !!pop && !pop.hidden, tool = t.closest("[data-t], [data-ins]");
+    setTimeout(() => { if (!markMenu.hidden && (tool || wasOpen) && pop?.hidden) showMarkMenu(false); });
+  });
   markMenu.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); showMarkMenu(false); markTools.focus(); } });
   const offMenu = (e: PointerEvent) => {
     if (!markMenu.isConnected) { document.removeEventListener("pointerdown", offMenu); return; } // this note was closed
-    if (!markMenu.hidden && !(e.target as Element).closest?.(".marker1")) showMarkMenu(false);
+    if (!markMenu.hidden && !(e.target as Element).closest?.(".marker1, #fbTools")) showMarkMenu(false);
   };
   document.addEventListener("pointerdown", offMenu);
-  $("#mmPen", stage)!.onclick = () => { const b = $("#penBtn", stage)!; if (b.getAttribute("aria-pressed") !== "true") b.click(); };
   $("#mmFocus", stage)!.onclick = () => openFocus();
   toolsBtn.onclick = () => {
     const on = toolbar.hidden;
     toolbar.hidden = !on;
     toolsBtn.classList.toggle("on", on); markTools.classList.toggle("on", on);
-    toolsBtn.setAttribute("aria-pressed", String(on)); toolsBtn.setAttribute("aria-checked", String(on));
+    toolsBtn.setAttribute("aria-pressed", String(on));
     putMeta({ showTools: on });
     refreshTools();
   };

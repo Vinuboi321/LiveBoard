@@ -24,9 +24,9 @@ import { isDarkSheet } from "../sheets";
    - select lasso: move, resize, recolor, duplicate, delete, or put a marker on what it caught
    - marker lasso: loop handwriting to mark it (LiveBoard's own)
    - tape: cover an answer, tap the tape to reveal it (Goodnotes' study tape), with Hide all / Show all
-   - laser pointer: a glowing trail that fades, for showing someone your notes
-   Every tool is on the top toolbar of a note, and on the pen bar at the bottom when writing with a pencil. */
-type Tool = "pen" | "hl" | "erase" | "lasso" | "select" | "shape" | "text" | "tape" | "laser";
+   Every tool is in the Marker menu of a note (or above the Format bar where there's no Marker control), and on the pen
+   bar at the bottom when writing with a pencil. */
+type Tool = "pen" | "hl" | "erase" | "lasso" | "select" | "shape" | "text" | "tape";
 interface Surface { el: HTMLElement; canvas: HTMLCanvasElement; page?: number }
 interface Opts {
   /** A lasso drawn around handwriting: place a marker there (screen box of the strokes it caught). */
@@ -34,6 +34,8 @@ interface Opts {
   /** Pencil mode: lock (true) or unlock the written text. Locked, nothing on the page is a text field, so iPadOS
       Scribble has nothing to turn handwriting into: every pencil stroke is ink. */
   lockText: (on: boolean) => void;
+  /** Where the notebook tools go: the note's Marker menu. Without one they sit above the Format bar. */
+  toolsHost?: HTMLElement;
   /** Start typing at the end of the note (the pen bar's Type button). */
   typeAtEnd: () => void;
   /** Insert → something that goes into the typed text: check (a checklist), quote, code, hr (a divider) or marker. */
@@ -69,7 +71,6 @@ export const GRADS: Record<string, [string, string, string]> = {
   lagoon: ["#2EC4B6", "#36A5DA", "#3A86FF"]
 };
 export const TAPE_COLORS = ["#ffb3c7", "#9fd8ff", "#ffe08a", "#b9f2d0"];
-export const LASER_COLORS = ["#ff3b30", "#3a86ff", "#2fd08f"];
 /** Pen sizes (for an 800px page), highlighter sizes and text box sizes. */
 export const PEN_WIDTHS = [1.4, 2.4, 4.4];
 export const HL_WIDTHS = [10, 16, 24];
@@ -90,8 +91,8 @@ const ERASER = "lb-eraser";
 const eraserSaved = () => { try { const v = +(localStorage.getItem(ERASER) || 0); return ERASER_SIZES.includes(v) ? v : ERASER_SIZES[1]; } catch { return ERASER_SIZES[1]; } };
 /** The rest of the tool settings, remembered on this device. */
 const PREFS = "lb-ink-prefs";
-interface Prefs { color: string; width: number; penStyle: "fountain" | "ball"; hlColor: string; hlGrad: string | null; hlW: number; textSize: number; eraseWhole: boolean; eraseOnly: string[]; autoDeselect: boolean; tapeColor: string; laserColor: string; shapeFill: boolean; customs: string[]; transcribe: boolean; fingerInk: boolean }
-const DEFAULTS: Prefs = { color: INK_COLORS[0], width: 2.4, penStyle: "fountain", hlColor: HL_COLOR, hlGrad: null, hlW: 16, textSize: TEXT_SIZES[1], eraseWhole: false, eraseOnly: ["pen", "hl", "tape", "text"], autoDeselect: false, tapeColor: TAPE_COLORS[0], laserColor: LASER_COLORS[0], shapeFill: false, customs: [], transcribe: false, fingerInk: false };
+interface Prefs { color: string; width: number; penStyle: "fountain" | "ball"; hlColor: string; hlGrad: string | null; hlW: number; textSize: number; eraseWhole: boolean; eraseOnly: string[]; autoDeselect: boolean; tapeColor: string; shapeFill: boolean; customs: string[]; transcribe: boolean; fingerInk: boolean }
+const DEFAULTS: Prefs = { color: INK_COLORS[0], width: 2.4, penStyle: "fountain", hlColor: HL_COLOR, hlGrad: null, hlW: 16, textSize: TEXT_SIZES[1], eraseWhole: false, eraseOnly: ["pen", "hl", "tape", "text"], autoDeselect: false, tapeColor: TAPE_COLORS[0], shapeFill: false, customs: [], transcribe: false, fingerInk: false };
 const HEX = /^#[0-9a-f]{6}$/i;
 function loadPrefs(): Prefs {
   try {
@@ -121,7 +122,6 @@ const ICONS: Record<string, string> = {
   select: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3c4.4 0 7 2 7 4.6S14.4 12 10 12 3 10.2 3 7.6 5.6 3 10 3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2"/><path d="M6 11.5c-1.2 1.5-.6 3.4 1.2 3.8l-1 2.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
   lasso: `<svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="8" rx="7" ry="5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2"/><circle cx="15.5" cy="15.5" r="2.5" fill="currentColor"/></svg>`,
   tape: `<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="6.5" width="16" height="7" rx="1.5" fill="var(--tpc, #ffb3c7)" stroke="currentColor" stroke-width="1.3"/><path d="M6 6.5l-2 7M10 6.5l-2 7M14 6.5l-2 7M18 7.5l-1.6 6" stroke="currentColor" stroke-width=".9" opacity=".5"/></svg>`,
-  laser: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17L12 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="14" cy="6" r="3" fill="var(--lzc, #ff3b30)"/><circle cx="14" cy="6" r="5.2" fill="none" stroke="var(--lzc, #ff3b30)" stroke-opacity=".35" stroke-width="1.6"/></svg>`
 };
 const svg = (d: string) => `<svg viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
 const ln = (d: string) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -132,7 +132,7 @@ const ICON_PLUS = svg(ln("M10 4v12M4 10h12"));
 const ICON_TRANSCRIBE = svg(ln("M3 13c1.5-3 2.5-3 3 0s1.5 3 3 0") + ln("M12 6h5M14.5 6v9"));
 const ICON_PAGE = svg(`<path d="M5 2.5h7l3 3v12H5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>` + ln("M7.5 9h5M7.5 12h5M7.5 15h3"));
 /** Keyboard shortcuts for the tools (when you aren't typing). */
-const KEYS: Record<string, string> = { p: "pen", h: "hl", e: "erase", s: "shape", t: "text", l: "select", m: "lasso", k: "tape", x: "laser" };
+const KEYS: Record<string, string> = { p: "pen", h: "hl", e: "erase", s: "shape", t: "text", l: "select", m: "lasso", k: "tape" };
 const KEY_OF: Record<string, string> = Object.fromEntries(Object.entries(KEYS).map(([k, t]) => [t, k.toUpperCase()]));
 const INSERT_ICONS: Record<string, string> = {
   text: svg(ln("M4 5V3.5h12V5M10 3.5v13M7.5 16.5h5")),
@@ -151,7 +151,7 @@ const INSERT_ICONS: Record<string, string> = {
   page: svg(`<path d="M5 2.5h7l3 3v12H5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>` + ln("M10 8.5v6M7 11.5h6"))
 };
 /** The tools on the top toolbar, and the ones the pen bar's tool button lists. */
-const TOP_TOOLS = ["typing", "pen", "hl", "erase", "shape", "text", "select", "lasso", "tape", "laser"];
+const TOP_TOOLS = ["typing", "pen", "hl", "erase", "shape", "text", "select", "lasso", "tape"];
 const BAR_TOOLS = TOP_TOOLS.slice(1);
 const TOOL_NAMES: Record<string, [string, string]> = {
   typing: ["Type", "Type: the mouse and trackpad select and type (an Apple Pencil still writes)"],
@@ -162,11 +162,10 @@ const TOOL_NAMES: Record<string, [string, string]> = {
   text: ["Text box", "Text box: tap anywhere on the page to type there"],
   select: ["Lasso select", "Lasso: loop ink, highlights or text to move, resize, recolor, duplicate or delete them"],
   lasso: ["Mark handwriting", "Loop around handwriting to put a marker on it"],
-  tape: ["Tape", "Tape: cover an answer, then tap the tape to reveal it"],
-  laser: ["Laser pointer", "Laser pointer: a glowing trail that fades away"]
+  tape: ["Tape", "Tape: cover an answer, then tap the tape to reveal it"]
 };
 /** Tools with options in a pop-up. */
-const HAS_OPTIONS = new Set(["pen", "hl", "erase", "shape", "text", "tape", "laser"]);
+const HAS_OPTIONS = new Set(["pen", "hl", "erase", "shape", "text", "tape"]);
 
 let current: { destroy: () => void; setMouseInk: (on: boolean) => void; mouseInk: () => boolean; unlock: () => void; refresh: () => void; repaint: () => void } | null = null;
 export const destroyInk = () => { current?.destroy(); current = null; };
@@ -179,13 +178,13 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   const pr0 = loadPrefs();
   let tool: Tool = "pen", prevTool: Tool = "pen", mouseInk = false, dead = false, locked = false;
   let color = pr0.color, width = pr0.width, penStyle = pr0.penStyle, hlColor = pr0.hlColor, hlGrad = pr0.hlGrad, hlW = pr0.hlW, textSize = pr0.textSize;
-  let eraseWhole = pr0.eraseWhole, autoDeselect = pr0.autoDeselect, tapeColor = pr0.tapeColor, laserColor = pr0.laserColor, shapeFill = pr0.shapeFill, transcribe = pr0.transcribe, fingerInk = pr0.fingerInk;
+  let eraseWhole = pr0.eraseWhole, autoDeselect = pr0.autoDeselect, tapeColor = pr0.tapeColor, shapeFill = pr0.shapeFill, transcribe = pr0.transcribe, fingerInk = pr0.fingerInk;
   /** Read only (Goodnotes' read-only mode): scroll and read without marking the page. Tap a tool to write again. */
   let readOnly = false;
   /** On an iPad, Transcribe leaves the text open to the Pencil so Scribble types what it writes. */
   const scribble = () => transcribe && isIPad();
   const eraseOnly = new Set(pr0.eraseOnly), customs = pr0.customs.slice();
-  const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify({ color, width, penStyle, hlColor, hlGrad, hlW, textSize, eraseWhole, eraseOnly: [...eraseOnly], autoDeselect, tapeColor, laserColor, shapeFill, customs, transcribe, fingerInk } satisfies Prefs)); } catch { /* fine */ } };
+  const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify({ color, width, penStyle, hlColor, hlGrad, hlW, textSize, eraseWhole, eraseOnly: [...eraseOnly], autoDeselect, tapeColor, shapeFill, customs, transcribe, fingerInk } satisfies Prefs)); } catch { /* fine */ } };
   /** The text box being typed in (its stroke isn't painted while the box is over it). */
   let editingText: string | null = null;
   /** Tapes uncovered right now (on this screen only: a tape is covered again when the note is opened). */
@@ -353,34 +352,6 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     }
     ctx.restore();
   }
-  /** Laser trails: drawn on top, fading out after the pointer lifts; never saved. */
-  let lasers: { st: Stroke; page?: number; end: number }[] = [], laserLive: Stroke | null = null, laserRaf = 0;
-  function paintLasers(ctx: CanvasRenderingContext2D, page: number | undefined, sx: number, sy: number) {
-    const now = performance.now();
-    for (const l of [...lasers.map(x => ({ st: x.st, a: Math.max(0, 1 - (now - x.end) / 900) })), ...(laserLive ? [{ st: laserLive, a: 1 }] : [])]) {
-      if (l.st.page !== page || l.a <= 0) continue;
-      const p = l.st.pts;
-      ctx.save();
-      ctx.globalAlpha = l.a; ctx.lineCap = "round"; ctx.lineJoin = "round";
-      ctx.shadowColor = l.st.color; ctx.shadowBlur = 14; ctx.strokeStyle = l.st.color; ctx.lineWidth = 4.5;
-      ctx.beginPath(); ctx.moveTo(p[0] * sx, p[1] * sy);
-      for (let i = 3; i < p.length; i += 3) ctx.lineTo(p[i] * sx, p[i + 1] * sy);
-      ctx.stroke();
-      ctx.shadowBlur = 0; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 1.6; ctx.stroke();
-      ctx.restore();
-    }
-  }
-  function fadeLasers() {
-    cancelAnimationFrame(laserRaf);
-    const step = () => {
-      if (dead) return;
-      const now = performance.now();
-      lasers = lasers.filter(l => now - l.end < 900);
-      redraw();
-      if (lasers.length || laserLive) laserRaf = requestAnimationFrame(step);
-    };
-    laserRaf = requestAnimationFrame(step);
-  }
   function redraw(only?: Surface) {
     const all = strokes();
     growWrap(all);
@@ -390,7 +361,6 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       const { sx, sy } = unit(s);
       ctx.save(); clipTo(ctx, s, sx, h);
       for (const st of all) if (st.page === s.page) paintStroke(ctx, st, sx, sy);
-      if (lasers.length || laserLive) paintLasers(ctx, s.page, sx, sy);
       ctx.restore();
     }
   }
@@ -459,7 +429,6 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     if (tool === "text") { const [x, y] = point(s, e); startText(s, x, y); return; }
     if (tool === "erase") { sweeping = strokes().slice(); last = null; live = { s, st: { id: "", tool: "pen", color, w: 0, pts: [] }, pid: e.pointerId }; erase(s, e); return; } // one sweep, one undo
     const first = point(s, e), pg = s.page !== undefined ? { page: s.page } : {};
-    if (tool === "laser") { laserLive = { id: "", tool: "pen", color: laserColor, w: 4, ...pg, pts: first }; live = { s, st: laserLive, pid: e.pointerId }; fadeLasers(); return; }
     if (tool === "tape") { live = { s, pid: e.pointerId, st: { id: uid(), tool: "tape", color: tapeColor, w: TAPE_W, ...pg, pts: first } }; return; }
     const loop = tool === "lasso" || tool === "select";
     const hl = tool === "hl";
@@ -506,7 +475,6 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       p.push(x, y, pr);
     }
     if (Math.hypot(e.clientX - holdAt[0], e.clientY - holdAt[1]) > 5) { holdAt = [e.clientX, e.clientY]; clearTimeout(holdTimer); holdTimer = window.setTimeout(holdSnap, 600); }
-    if (tool === "laser") return; // the laser's own animation draws it
     // draw just this stroke over what's there (a full redraw happens when it ends)
     redraw(live.s);
     const { ctx, h: ch } = fit(live.s), { sx, sy } = unit(live.s);
@@ -526,7 +494,6 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       if (autoDeselect && prevTool !== "erase") { tool = prevTool; syncBar(); } // back to the tool before the eraser
       return;
     }
-    if (tool === "laser") { if (laserLive) lasers.push({ st: laserLive, end: performance.now() }); laserLive = null; fadeLasers(); return; }
     if (done.lasso) { if (tool === "select") finishSelect(done); else finishLasso(done); return; }
     // a tap (not a stroke) on a tape opens or closes it
     if (done.tape && Math.hypot(e.clientX - (done.x0 ?? e.clientX), e.clientY - (done.y0 ?? e.clientY)) < 6) { toggleTape(done.tape); return; }
@@ -759,7 +726,6 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       case "shape": return `<h5>Shapes</h5>${toggle("sf", "1", "Fill closed shapes")}<div class="poprow">${sizes("pw", PEN_WIDTHS, ["Fine", "Medium", "Bold"], "line", i => 4 + i * 3)}</div><p class="pophint">With the pen or highlighter you can also draw and hold still to snap a shape.</p>`;
       case "text": return `<h5>Text size</h5><div class="poprow">${TEXT_SIZES.map((z, i) => `<button type="button" class="szb txt" data-fs="${z}" aria-label="${["Small", "Medium", "Large"][i]} text" title="${["Small", "Medium", "Large"][i]} text" style="font-size:${11 + i * 3}px">A</button>`).join("")}</div><h5>Color</h5><div class="popgrid" data-palette>${palette()}</div>`;
       case "tape": return `<h5>Tape</h5><div class="poprow">${TAPE_COLORS.map(c => sw("tc", c, "Tape color")).join("")}</div><div class="popcol"><button type="button" class="popbtn" data-a="tapes-hide">Cover all tapes</button><button type="button" class="popbtn" data-a="tapes-show">Show all tapes</button></div><p class="pophint">Tap a tape to uncover or cover it.</p>`;
-      case "laser": return `<h5>Laser</h5><div class="poprow">${LASER_COLORS.map(c => sw("lc", c, "Laser color")).join("")}</div><p class="pophint">The trail fades and is never saved.</p>`;
       default: return "";
     }
   }
@@ -776,7 +742,6 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       case "shape": return qc + sep + pw + sep + toggle("sf", "1", "Fill");
       case "text": return qc + sep + TEXT_SIZES.map((z, i) => `<button type="button" class="szb txt" data-fs="${z}" aria-label="${["Small", "Medium", "Large"][i]} text" title="${["Small", "Medium", "Large"][i]} text" style="font-size:${11 + i * 3}px">A</button>`).join("");
       case "tape": return TAPE_COLORS.map(c => sw("tc", c, "Tape color")).join("") + sep + `<button type="button" class="ibword" data-a="tapes-hide" title="Cover every tape on this note">Cover all</button><button type="button" class="ibword" data-a="tapes-show" title="Uncover every tape on this note">Show all</button>`;
-      case "laser": return LASER_COLORS.map(c => sw("lc", c, "Laser color")).join("");
       case "select": return `<span class="ibhint">Loop ink, text or pictures to move, resize or delete them</span>`;
       case "lasso": return `<span class="ibhint">Loop handwriting to put a marker on it</span>`;
       default: return "";
@@ -812,8 +777,8 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   /** The open pop-up on the pen bar: the tool list or all the tool's options. */
   let pop: "tools" | "opts" | null = null;
 
-  /* the top toolbar, above the Format bar: the tools, then colors and thickness, Insert and Transcribe (the first two
-     open a pop-up below), then undo and redo */
+  /* the notebook tools: the tools, then colors and thickness, Insert and Transcribe (the first two open a pop-up below),
+     then undo and redo. They live in the Marker menu, so the top of the note keeps only the Format bar's text tools. */
   const fmt = paper.querySelector<HTMLElement>("#toolbar");
   const stack = document.createElement("div");
   stack.className = "toolstack";
@@ -832,7 +797,8 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       <div class="ntgroup"><button type="button" class="nt" data-a="undo" aria-label="Undo ink" title="Undo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5L4 9l4 4M4.5 9H12a4 4 0 010 8h-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="nt" data-a="redo" aria-label="Redo ink" title="Redo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l4 4-4 4M15.5 9H8a4 4 0 000 8h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="nt ntmore" data-a="more" aria-haspopup="true" aria-expanded="false" aria-label="More: read only, draw with finger, keyboard shortcuts" title="More: read only, draw with finger, keyboard shortcuts">${DOTS}</button></div>
     </div>
     <div class="ntpop" role="group" hidden></div>`;
-  if (fmt) { fmt.before(stack); stack.append(strip, fmt); } else { paper.querySelector(".ptop")?.after(stack); stack.append(strip); }
+  if (opts.toolsHost) { strip.classList.add("inmenu"); opts.toolsHost.append(strip); }
+  else if (fmt) { fmt.before(stack); stack.append(strip, fmt); } else { paper.querySelector(".ptop")?.after(stack); stack.append(strip); }
   const ntpop = strip.querySelector<HTMLElement>(".ntpop")!;
   let topPop: "style" | "insert" | "page" | "more" | null = null, topKey = "", quickKey = "";
   function moreHTML() {
@@ -853,7 +819,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   function act(b: HTMLElement, from: "bar" | "top") {
     const d = b.dataset;
     if (from === "top" && topPop === "page" && opts.page && ntpop.contains(b)) { if (opts.page.act(b)) topPop = null; topKey = ""; syncBar(); return; }
-    const setting = !!(d.c || d.pw || d.hw || d.hc || d.hg || d.fs || d.z || d.tc || d.lc);
+    const setting = !!(d.c || d.pw || d.hw || d.hc || d.hg || d.fs || d.z || d.tc);
     if (d.c) { color = d.c; if (tool !== "text" && tool !== "shape") pick("pen"); }
     else if (d.pw) { width = +d.pw; if (tool !== "shape") pick("pen"); }
     else if (d.hw) { hlW = +d.hw; pick("hl"); }
@@ -867,7 +833,6 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     else if (d.ad) autoDeselect = !autoDeselect;
     else if (d.sf) shapeFill = !shapeFill;
     else if (d.tc) { tapeColor = d.tc; pick("tape"); }
-    else if (d.lc) { laserColor = d.lc; pick("laser"); }
     else if (d.t === "typing") { topPop = null; pop = null; setMouseInk(false); bar.hidden = true; lock(false); }
     else if (d.t) {
       const t = d.t as Tool;
@@ -955,13 +920,11 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     set("[data-ad]", () => autoDeselect);
     set("[data-sf]", () => shapeFill);
     set("[data-tc]", d => tapeColor === d.tc);
-    set("[data-lc]", d => laserColor === d.lc);
     set(".poptool[data-t]", d => tool === d.t);
     root.querySelectorAll<HTMLInputElement>("[data-wr]").forEach(r => { if (document.activeElement !== r) r.value = String(tool === "hl" ? hlW : width); });
     root.querySelectorAll<HTMLInputElement>("[data-cc]").forEach(r => { if (document.activeElement !== r && HEX.test(color)) r.value = color; });
     root.style.setProperty("--hlc", hlGrad ? GRADS[hlGrad][1] : hlColor);
     root.style.setProperty("--tpc", tapeColor);
-    root.style.setProperty("--lzc", laserColor);
     root.style.setProperty("--pc", color);
   }
   /** Keeps an open pop-up on screen: centred over its button, nudged in from the edges on a narrow screen. */
@@ -996,7 +959,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     styleB.hidden = !HAS_OPTIONS.has(tool);
     if (styleB.hidden && topPop === "style") topPop = null;
     const ink0 = darkPage() && color === INK_COLORS[0] ? "#e9e9f2" : color;
-    styleB.style.setProperty("--ssw", tool === "hl" ? (hlGrad ? `linear-gradient(90deg, ${GRADS[hlGrad].join(", ")})` : hlColor) : tool === "tape" ? tapeColor : tool === "laser" ? laserColor : tool === "erase" ? "transparent" : ink0);
+    styleB.style.setProperty("--ssw", tool === "hl" ? (hlGrad ? `linear-gradient(90deg, ${GRADS[hlGrad].join(", ")})` : hlColor) : tool === "tape" ? tapeColor : tool === "erase" ? "transparent" : ink0);
     styleB.style.setProperty("--ssz", Math.round(Math.max(3, Math.min(12, tool === "hl" ? hlW / 2.6 : tool === "erase" ? eraseR / 2.6 : tool === "text" ? textSize / 2.6 : width * 1.6 + 2))) + "px");
     styleB.setAttribute("aria-expanded", String(topPop === "style"));
     strip.querySelector('[data-a="insert"]')!.setAttribute("aria-expanded", String(topPop === "insert"));
@@ -1132,7 +1095,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     repaint: () => { redraw(); topKey = ""; syncBar(); },
     destroy() {
       dead = true;
-      clearTimeout(holdTimer); clearTimeout(tqTimer); cancelAnimationFrame(laserRaf);
+      clearTimeout(holdTimer); clearTimeout(tqTimer);
       paper.removeEventListener("pointerdown", onDown, true);
       paper.removeEventListener("pointermove", onHover, true);
       wrap.removeEventListener("focusout", onLeaveText);
@@ -1146,7 +1109,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       ro.disconnect(); offRemote(); offTheme?.();
       clearSelection(); textEl?.remove(); textEl = null;
       if (fmt && stack.contains(fmt)) stack.before(fmt);
-      bar.remove(); bubble.remove(); writeCanvas.remove(); stack.remove();
+      bar.remove(); bubble.remove(); writeCanvas.remove(); stack.remove(); strip.remove(); // the strip may live in the Marker menu, outside the stack
       wrap.style.minHeight = "";
     }
   };

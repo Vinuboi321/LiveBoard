@@ -158,14 +158,17 @@ const quizAsks = [];
     check(await p.evaluate(() => [...document.querySelectorAll("#editor h2")].some(h => /Need bold/.test(h.textContent))), "a marker can format text (heading)");
     await p.keyboard.press("Escape");
 
-    // classic tools hidden by default
-    check(!(await p.isVisible("#toolbar")), "classic tools are hidden by default");
+    // the Format bar's text tools are at the top; everything else is in the Marker menu
+    check(await p.isVisible("#toolbar") && !(await p.$(".toolstack .notetools")), "the top of a note has only the Format bar's text tools");
     await p.click("#markTools"); await p.waitForSelector("#markMenu:not([hidden])");
-    check(await p.isVisible("#toolsBtn") && await p.isVisible("#mmPen") && await p.isVisible("#mmFocus"), "the Marker control's menu holds the Format bar, writing by hand and Focus");
+    check(await p.isVisible("#toolsBtn") && await p.isVisible("#mmFocus") && await p.isVisible('#markMenu .notetools [data-t="pen"]') && await p.isVisible('#markMenu .notetools [data-t="lasso"]') && await p.isVisible('#markMenu .notetools [data-a="insert"]'), "the Marker control's menu holds the Format bar switch, Focus and the notebook tools (pen, lasso, Insert…)");
+    check(!(await p.$('[data-t="laser"]')), "there's no laser pointer");
     check(await p.evaluate(() => { const r = document.querySelector("#markMenu").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), "and it opens fully on screen");
     await p.click("#toolsBtn");
     check(await p.isHidden("#markMenu"), "and closes once one is picked");
-    check(await p.isVisible("#toolbar"), "Aa shows classic tools");
+    check(await p.isHidden("#toolbar"), "Aa hides the Format bar");
+    await p.click("#markTools"); await p.click("#toolsBtn");
+    check(await p.isVisible("#toolbar"), "and shows it again");
     // the Format bar: Google Docs order, every tool named with its shortcut, and they do what they say
     const names = await p.$$eval("#toolbar [data-tip]", e => e.map(x => x.dataset.tip));
     check(["Undo", "Redo", "Text style", "Bold", "Italic", "Underline", "Strikethrough", "Highlight", "Bulleted list", "Numbered list", "Checklist", "Increase indent", "Quote", "Code block", "Divider line", "Insert picture", "Clear formatting"].every(n => names.includes(n)) && (await p.$$("#toolbar .fbgroup")).length >= 6, `the Format bar has the usual tools in groups, each named (${names.length})`);

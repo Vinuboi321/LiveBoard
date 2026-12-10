@@ -14,6 +14,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
   const p = await ctx.newPage();
   p.setDefaultTimeout(15000);
+  /* the notebook tools live in the note's Marker menu: open it first when a click is aimed at them */
+  { const raw = p.click.bind(p); p.click = async (sel, o) => { if (/\.notetools/.test(sel) && await p.$("#markMenu[hidden]")) await raw(await p.isVisible("#fbTools") ? "#fbTools" : "#markTools"); return raw(sel, o); }; }
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -108,7 +110,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click('.inkbar [data-a="undo"]'); await p.waitForTimeout(300);
   ok((await ink()).ink.length === count + 1, "and undo brings it back");
 
-  /* ----- tools on top, the tool's settings on the pen bar; redo, tape, laser, the eraser's modes, draw-and-hold ----- */
+  /* ----- tools in the Marker menu, the tool's settings on the pen bar; redo, tape, the eraser's modes, draw-and-hold ----- */
   const Y2 = Y + 260;
   const tool = t => p.click(`.notetools .nt[data-t="${t}"]`);
   const closePops = () => p.evaluate(() => document.querySelector("#ptitle").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
@@ -121,10 +123,10 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click('.inkbar [data-a="redo"]'); await p.waitForTimeout(250);
   ok((await ink()).ink.length === c0 + 1, "redo on the pen bar puts it back");
   const bars = await p.evaluate(() => ({ topTools: document.querySelectorAll(".notetools .nttools [data-t]").length, barTools: document.querySelectorAll(".inkbar [data-t]").length, barColors: document.querySelectorAll(".inkbar .iopts [data-c]").length, barSizes: document.querySelectorAll(".inkbar .iopts [data-pw]").length, topColors: document.querySelectorAll(".notetools .ntrow [data-c]").length }));
-  ok(bars.topTools >= 10 && bars.barTools === 0 && bars.barColors >= 6 && bars.barSizes === 3 && bars.topColors === 0, `the tools are on top and the pen bar holds the pen's colors and sizes (${JSON.stringify(bars)})`);
+  ok(bars.topTools >= 9 && bars.barTools === 0 && bars.barColors >= 6 && bars.barSizes === 3 && bars.topColors === 0, `the tools are in the Marker menu and the pen bar holds the pen's colors and sizes (${JSON.stringify(bars)})`);
   await p.click('.inkbar [data-a="tools"]');
   const tl = await p.evaluate(() => { const b = document.querySelector('.inkbar [data-a="tools"]').getBoundingClientRect(), q = document.querySelector('.inkpop[data-for="tools"]'), r = q.getBoundingClientRect(); return { shown: !q.hidden, above: r.bottom <= b.top, col: getComputedStyle(q).flexDirection, img: /gradient/.test(getComputedStyle(q).backgroundImage), n: q.querySelectorAll("[data-t]").length }; });
-  ok(tl.shown && tl.above && tl.col === "column" && tl.img && tl.n >= 9, `the pen bar's tool button opens the tools as a vertical gradient pop-up (${JSON.stringify(tl)})`);
+  ok(tl.shown && tl.above && tl.col === "column" && tl.img && tl.n >= 8, `the pen bar's tool button opens the tools as a vertical gradient pop-up (${JSON.stringify(tl)})`);
   await p.click('.inkpop[data-for="tools"] [data-t="hl"]');
   ok(await p.$eval(".inkbar .ibtname", e => e.textContent) === "Highlighter" && (await p.$$(".inkbar .iopts [data-hg]")).length === 3, "picking the highlighter there shows its colors and gradients on the bar");
   await tool("pen");
@@ -133,7 +135,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await closePops();
   await tool("pen"); // the tool in hand, tapped again: its colors and thickness drop down below the top toolbar
   const dd = await p.evaluate(() => { const q = document.querySelector(".ntpop"), r = q.getBoundingClientRect(), t = document.querySelector(".ntrow").getBoundingClientRect(); return { shown: !q.hidden, below: r.top >= t.bottom - 1, colors: q.querySelectorAll("[data-c]").length, sizes: q.querySelectorAll("[data-pw]").length }; });
-  ok(dd.shown && dd.below && dd.colors >= 12 && dd.sizes === 3, `tapping the pen in hand drops its colors and thickness down below the top toolbar (${JSON.stringify(dd)})`);
+  ok(dd.shown && dd.below && dd.colors >= 12 && dd.sizes === 3, `tapping the pen in hand opens its colors and thickness under the tools (${JSON.stringify(dd)})`);
   await p.click('.ntpop [data-c="#8338ec"]');
   await p.click('.ntpop [data-pw="4.4"]');
   await closePops();
@@ -146,11 +148,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.waitForTimeout(250);
   n = await ink(); lastS = n.ink[n.ink.length - 1];
   ok(lastS.tool === "tape" && lastS.pts.length === 6, "the tape tool lays a straight strip of tape");
-  await tool("laser");
-  c0 = (await ink()).ink.length;
-  await stroke(Array.from({ length: 10 }, (_, i) => [X + i * 15, Y2 + 130]));
-  await p.waitForTimeout(250);
-  ok((await ink()).ink.length === c0, "the laser pointer never saves its trail");
+  ok(!(await p.$('.notetools [data-t="laser"]')) && !(await p.$('.inkbar [data-t="laser"]')), "there's no laser pointer");
   await tool("erase");
   await p.click('.inkbar .iopts [data-ew="1"]');
   c0 = (await ink()).ink.length;
@@ -275,7 +273,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click('.inkbar [data-a="done"]').catch(() => {});
 
   /* ----- the title sits above the toolbar; keyboard shortcuts; the More menu: Read only, Draw with finger ----- */
-  ok(await p.evaluate(() => !!(document.querySelector("#ptitle").compareDocumentPosition(document.querySelector(".toolstack")) & Node.DOCUMENT_POSITION_FOLLOWING)), "the note's title sits above the toolbar");
+  ok(await p.evaluate(() => !!(document.querySelector("#ptitle").compareDocumentPosition(document.querySelector("#toolbar")) & Node.DOCUMENT_POSITION_FOLLOWING)), "the note's title sits above the toolbar");
   const pressed = t => p.getAttribute(`.notetools .nt[data-t="${t}"]`, "aria-pressed");
   await p.evaluate(() => document.activeElement?.blur());
   await p.keyboard.press("h");
@@ -328,7 +326,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   /* ----- themes: one for the whole app (header → Themes, or Settings), and a sheet colour for each note (Page menu) ----- */
   await p.click("#paletteBtn");
   await p.waitForSelector(".themepop");
-  ok((await p.$$(".themepop .thcard")).length === 7 && await p.isVisible('.themepop .thcard[data-palette-pick="violet"][aria-pressed="true"]'), "Themes in the header shows seven app themes, each drawn in its own colours, with the current one picked");
+  ok((await p.$$(".themepop .thcard:not(.locked)")).length === 7 && await p.isVisible('.themepop .thcard[data-palette-pick="violet"][aria-pressed="true"]'), "Themes in the header shows seven app themes, each drawn in its own colours, with the current one picked");
   const cobalt = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--cobalt").trim());
   const was = await cobalt();
   await p.click('.themepop [data-palette-pick="ocean"]');
@@ -337,7 +335,25 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click('.themepop [data-theme-pick="dark"]');
   await p.waitForTimeout(500);
   ok(await p.evaluate(() => document.documentElement.dataset.theme === "dark" && getComputedStyle(document.documentElement).getPropertyValue("--desk").trim().toUpperCase() === "#0B1A26"), "every app theme has a dark side too");
+  // seasonal themes: Pro. Locked without it; a tap shows Pro instead of applying them; with Pro they apply, desk pattern and all
+  const seasons = await p.$$eval(".themepop .thcard.locked", e => e.map(x => x.dataset.palettePick));
+  ok(["christmas", "halloween", "fall", "winter", "spring", "summer", "valentine"].every(k => seasons.includes(k)) && await p.isVisible(".themepop .thsec"), `without Pro the seasonal themes are shown under Seasonal, each marked Pro (${seasons})`);
+  await p.click('.themepop [data-palette-pick="halloween"]');
+  await p.waitForSelector("#pro");
+  ok(await p.evaluate(() => document.documentElement.dataset.palette === "ocean" && !document.documentElement.dataset.season), "a tap on a locked seasonal theme opens Pro and leaves the theme as it was");
+  await p.click("#pro .proclose");
+  await p.evaluate(() => localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true })));
+  await p.evaluate(() => dispatchEvent(new StorageEvent("storage", { key: "lb-palette" }))); // re-reads; Pro is checked on every apply
+  await p.click("#paletteBtn"); await p.waitForSelector(".themepop");
+  ok((await p.$$(".themepop .thcard.locked")).length === 0, "with Pro nothing is locked");
+  await p.click('.themepop [data-palette-pick="halloween"]');
+  await p.waitForTimeout(500);
+  ok(await p.evaluate(() => { const r = document.documentElement; return r.dataset.palette === "halloween" && r.dataset.season === "halloween" && /svg/.test(getComputedStyle(document.body).backgroundImage); }), "with Pro, Halloween applies with its pattern across the desk");
   await p.keyboard.press("Escape");
+  await p.evaluate(() => localStorage.setItem("lb-pro", JSON.stringify({ on: false, trial: true })));
+  await p.evaluate(() => dispatchEvent(new StorageEvent("storage", { key: "lb-palette" })));
+  ok(await p.evaluate(() => !document.documentElement.dataset.palette && !document.documentElement.dataset.season && localStorage.getItem("lb-palette") === "halloween"), "when Pro ends the seasonal theme goes back to the default, and returns if Pro does");
+  await p.evaluate(() => localStorage.setItem("lb-palette", "ocean")); await p.evaluate(() => dispatchEvent(new StorageEvent("storage", { key: "lb-palette" })));
   ok(!(await p.$(".themepop")), "Esc closes Themes");
   await tool("pen");
   await p.click('.notetools [data-a="style"]');
@@ -366,7 +382,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.waitForSelector("#sPalette .thcard");
   await p.click('#sPalette [data-palette-pick="violet"]');
   await p.waitForTimeout(400);
-  ok((await p.$$("#sPalette .thcard")).length === 7 && await p.evaluate(() => !document.documentElement.dataset.palette), "Settings → Appearance has the same theme cards; LiveBoard goes back to the usual look");
+  ok((await p.$$("#sPalette .thcard")).length === 14 && await p.evaluate(() => !document.documentElement.dataset.palette), "Settings → Appearance has the same theme cards, seasonal ones too; LiveBoard goes back to the usual look");
   await p.click('#sTheme [data-theme-pick="system"]');
   await p.click("#sClose");
 
