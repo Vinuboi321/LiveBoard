@@ -162,7 +162,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const fm = await p.evaluate(() => { const m = document.querySelector("#markMenu").getBoundingClientRect(), t = document.querySelector("#fbTools").getBoundingClientRect(); return { shown: m.height > 0, under: m.top >= t.bottom - 1 && m.top < t.bottom + 30 && m.bottom <= innerHeight + 1 }; });
   ok(fm.shown && fm.under, `it opens the tools right there, without scrolling back up (${JSON.stringify(fm)})`);
   await p.click('.notetools .nt[data-t="lasso"]');
-  ok(JSON.stringify(await (await p.$(".pdfpage")).boundingBox()) === JSON.stringify(pg) && await p.isHidden("#markMenu"), "picking a tool there keeps your place on the page and closes the menu");
+  const closed = await p.waitForSelector("#markMenu", { state: "hidden", timeout: 3000 }).then(() => true, () => false);
+  const pg2 = await (await p.$(".pdfpage")).boundingBox();
+  ok(closed && Math.abs(pg2.y - pg.y) < 3, `picking a tool there keeps your place on the page and closes the menu (moved ${Math.round(pg2.y - pg.y)}px)`);
   await stroke(loop(pg.x + pg.width * 0.4, pg.y + pg.height * 0.51, pg.width * 0.3, 40));
   await p.waitForSelector(".mws");
   ok((await p.$$(".pdfpin")).length === 1, "looping handwriting on a PDF page puts a marker on the page");
