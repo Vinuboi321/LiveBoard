@@ -584,7 +584,10 @@ export async function logRecall(classId: string | null | undefined, markerId: st
    A student allows a parent to follow their progress: counts and days only, never notes, marker text or grades. */
 export type ParentLink = { id: string; parent_name: string; parent_email: string | null; status: "open" | "asked" | "active"; started_by: "student" | "parent"; code: string | null; expires_at: string | null };
 export type ChildLink = { id: string; name: string; status: "asked" | "active" };
-export type ParentProgress = { name: string; studyDays: string[]; days: Record<string, DayProgress>; subjects: { name: string; color: string; unsure: number; getting: number; mastered: number; total: number }[]; stars: { s: number; m: number; at: number }[] };
+export type ParentSubject = { name: string; color: string; unsure: number; getting: number; mastered: number; total: number; stuck?: number; behind?: number; fresh?: number; questions?: number };
+/** One marker as a parent sees it: its subject, which note it's in (a number, never the note), type, how well it's known, when, and whether it's up for review. */
+export type ParentStar = { s: number; m: number; at: number; n?: number; t?: string; d?: boolean };
+export type ParentProgress = { name: string; studyDays: string[]; days: Record<string, DayProgress>; subjects: ParentSubject[]; stars: ParentStar[] };
 const call = async <T>(fn: string, args: Record<string, unknown> = {}): Promise<T> => {
   if (!sb) throw new Error("This needs an account, which isn't set up in this version.");
   const { data, error } = await sb.rpc(fn, args);

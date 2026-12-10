@@ -63,7 +63,8 @@ async function welcome(p, pick) {
     await p.click("#tourNext"); await until(p, /One button for the page/);
     await p.click("#tourNext"); await until(p, /Back to the dial/);
     await p.click("#tourHome"); await until(p, /Your markers lead|Recall/);
-    if (/Your markers lead/.test(await title(p))) { ok(await p.isVisible(".mrail"), `back home, it shows the markers leading the home screen ${tag}`); await p.click("#tourNext"); await until(p, /Recall/); }
+    if (/Your markers lead/.test(await title(p))) { ok(await p.isVisible(".mrail"), `back home, it shows the markers leading the home screen ${tag}`); await p.click("#tourNext"); await until(p, /pinned|Recall/); }
+    if (/pinned/.test(await title(p))) { ok(!!(await p.$("#mPin")) && !(await p.evaluate(() => document.querySelector("#tour").classList.contains("nohole"))), `it points out the latest-marker pin on the dial ${tag}`); await p.click("#tourNext"); await until(p, /Recall/); }
     ok(await p.isVisible("#recallSlip"), `it reaches Recall on the home screen ${tag}`);
     // then a stop for each part of the home screen; what isn't on this screen is skipped
     const seen = [];
