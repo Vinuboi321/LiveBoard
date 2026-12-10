@@ -175,11 +175,11 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 @property --ry { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
 @property --rx { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
 @property --lift { syntax: "<length>"; inherits: true; initial-value: 0px; }
-#dial.intro3d { transform-style: preserve-3d; transform: perspective(1500px) rotateX(var(--rx)) rotateY(var(--ry)); animation: dialrise 1.75s cubic-bezier(.3, .05, .2, 1) both; }
+#dial.intro3d { transform-style: preserve-3d; transform: perspective(1500px) rotateX(var(--rx)) rotateY(var(--ry)); animation: dialrise 2.8s cubic-bezier(.3, .05, .2, 1) both; }
 #dial.intro3d #folders { transform-style: preserve-3d; }
-#dial.intro3d .hub { animation: hublight 1.6s ease-out both; }
-#dial.intro3d .dialglow { animation: glowin 1.75s ease-out both; }
-#dial.intro3d .ringline, #dial.intro3d .pointer { animation: fadein 1.2s .5s ease-out both; }
+#dial.intro3d .hub { animation: hublight 2.5s ease-out both; }
+#dial.intro3d .dialglow { animation: glowin 2.8s ease-out both; }
+#dial.intro3d .ringline, #dial.intro3d .pointer { animation: fadein 1.6s .8s ease-out both; }
 .dialwrap:has(#dial.intro3d) { overflow: clip; }
 @keyframes dialrise { 0% { --ry: -74deg; --rx: 16deg; --lift: 170px; } 30% { --ry: -66deg; --rx: 14deg; --lift: 150px; } 100% { --ry: 0deg; --rx: 0deg; --lift: 0px; } }
 @keyframes hublight { 0% { opacity: 0; filter: brightness(.3); } 30% { opacity: 1; filter: brightness(.55); } 100% { opacity: 1; filter: none; } }
@@ -188,7 +188,7 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 .dialgrid { display: none; position: absolute; inset: -55%; pointer-events: none; transform: translateZ(-1px);
   background-image: linear-gradient(color-mix(in srgb, var(--cobalt) 55%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--cobalt) 55%, transparent) 1px, transparent 1px); background-size: 46px 46px; background-position: center;
   -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent 82%); mask-image: radial-gradient(closest-side, #000 25%, transparent 82%); }
-#dial.intro3d .dialgrid { display: block; animation: gridfade 1.75s ease-in-out both; }
+#dial.intro3d .dialgrid { display: block; animation: gridfade 2.8s ease-in-out both; }
 @keyframes gridfade { 0% { opacity: 0; } 22% { opacity: .75; } 62% { opacity: .5; } 100% { opacity: 0; } }
 /* Opening a note: its card drops into the hub and the view follows it in (see diveInto). */
 #dial.diving { pointer-events: none; }
@@ -2534,7 +2534,7 @@ body:has(.fcback) .focuscue { display: none; }
 .mpin { position: absolute; left: 50%; top: 50%; z-index: 30; width: 0; height: 0; padding: 0; border: 0; background: none; cursor: pointer;
   transform: translate(var(--px, 0px), var(--py, 0px)); transform-style: preserve-3d; }
 .mpstem { position: absolute; left: 0; bottom: 0; width: 44px; height: var(--len, 110px); margin-left: -22px; transform: rotate(var(--pa)); transform-origin: 50% 100%; transform-style: preserve-3d;
-  transition: transform .3s cubic-bezier(.3, 1.4, .5, 1); }
+  transition: none; } /* it turns with the dial every frame, so no easing that would make it lag behind */
 .mpneedle { position: absolute; left: 50%; top: 30px; bottom: 4px; width: 4px; margin-left: -2px; border-radius: 2px; background: linear-gradient(90deg, #a9adbc, #f4f5f9 45%, #7d8193); box-shadow: 1px 0 2px rgb(0 0 0 / .15); }
 .mphead { position: absolute; left: 2px; top: 0; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pc) 50%, #fff), var(--pc) 60%, color-mix(in srgb, var(--pc) 65%, #000));
@@ -2553,16 +2553,20 @@ body:has(.fcback) .focuscue { display: none; }
 .mplabel small { font: 700 9.5px var(--sans, system-ui); letter-spacing: .07em; text-transform: uppercase; color: color-mix(in srgb, var(--pc) 75%, var(--ink)); }
 .mplabel b { font: 600 12.5px/1.3 var(--sans, system-ui); color: var(--ink); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .mpin:focus-visible .mphead { outline: 2px solid var(--cobalt); outline-offset: 3px; }
-@media (hover: hover) { .mpin:hover .mpstem { transform: rotate(calc(var(--pa) + 6deg)) scale(1.04); } .mpin:hover .mplabel { border-color: var(--pc); box-shadow: 0 14px 26px -14px color-mix(in srgb, var(--pc) 70%, transparent); } }
+@media (hover: hover) { .mpin:hover .mpstem { transform: rotate(calc(var(--pa) + 6deg)) scale(1.04); transition: transform .25s cubic-bezier(.3, 1.4, .5, 1); } .mpin:hover .mplabel { border-color: var(--pc); box-shadow: 0 14px 26px -14px color-mix(in srgb, var(--pc) 70%, transparent); } }
 .mpin:active .mpstem { transform: rotate(var(--pa)) scale(.97); }
 @media (max-width: 600px) { .mplabel { max-width: 130px; } .mplabel b { font-size: 11.5px; } }
-/* the opening swing: it's in the hub from the first frame, standing straight up out of it, grows tall, then leans into place */
-#dial.intro3d .mpstem { animation: mpinstand 1.75s cubic-bezier(.3, .05, .2, 1) both; }
-#dial.intro3d .mpshadow, #dial.intro3d .mplabel { animation: fadein .5s 1.25s ease-out both; }
+/* the opening swing: a tall tower rises straight up out of the very middle of the dial, then walks out to the hub's
+   rim and leans over into place */
+#dial.intro3d .mpin { animation: mpinwalk 2.8s cubic-bezier(.45, .05, .25, 1) both; }
+#dial.intro3d .mpstem { animation: mpinstand 2.8s cubic-bezier(.3, .05, .2, 1) both; }
+#dial.intro3d .mpshadow, #dial.intro3d .mplabel { animation: fadein .7s 2.2s ease-out both; }
+@keyframes mpinwalk { 0%, 50% { transform: translate(0px, 0px); } 88%, 100% { transform: translate(var(--px), var(--py)); } }
 @keyframes mpinstand {
-  0% { transform: rotateX(-58deg) scaleY(0); }
-  42% { transform: rotateX(-58deg) scaleY(1.12); }
-  72% { transform: rotateX(-26deg) rotate(calc(var(--pa) * .65)) scaleY(1.02); }
+  0% { transform: rotateX(-46deg) scaleY(0); }
+  28% { transform: rotateX(-46deg) scaleY(1.7); }
+  52% { transform: rotateX(-46deg) scaleY(1.7); }
+  82% { transform: rotateX(-24deg) rotate(calc(var(--pa) * .75)) scaleY(1.08); }
   100% { transform: rotate(var(--pa)); }
 }
 @media (prefers-reduced-motion: reduce) { #dial.intro3d .mpstem, #dial.intro3d .mpshadow, #dial.intro3d .mplabel { animation: none; } .mpstem { transition: none; } }
