@@ -178,7 +178,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   // opens into a full map with an overall summary, then folds away again.
   await p.keyboard.press("Escape");
   await p.goto(BASE); await p.waitForSelector("#mapOpen");
-  await p.waitForTimeout(2200); // the dial's 3D rise
+  await p.waitForTimeout(3300); // the dial's 3D rise (2.8s)
   ok(!(await p.$("#dial.intro3d")), "the dial's opening animation finishes and hands back to the flat dial");
   await p.click("#scopeBtn"); await p.click(".scope button[data-s='week']");
   const scoped = await p.waitForFunction(() => /this week/.test(document.querySelector("#scopeBtn")?.textContent || ""), null, { timeout: 4000 }).then(() => true, () => false);
@@ -658,6 +658,12 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     ok(!!pin && pin.deg > -70 && pin.deg < -35 && pin.out > 0.6, "the latest marker leans out of the dial as a pin, up and to the left of the newest note " + JSON.stringify(pin));
     ok(await f.evaluate(() => { const s = document.querySelector("#mPin .mpstem").getBoundingClientRect(), d = document.querySelector("#dial").getBoundingClientRect(), hub = document.querySelector("#hub").getBoundingClientRect(); const cx = d.left + d.width / 2, cy = d.top + d.height / 2; const near = (x, y) => Math.hypot(x - cx, y - cy); return near(s.right, s.bottom) <= hub.width / 2 + 30; }), "its foot is in the hub, so it grows out of the middle of the dial");
     ok(/\S/.test(await f.textContent("#mPin .mplabel b")), "and its flag shows the marker's words");
+    const pa = () => f.evaluate(() => parseFloat(getComputedStyle(document.querySelector("#mPin")).getPropertyValue("--pa")));
+    const pa0 = await pa();
+    await f.hover("#dial"); await f.mouse.wheel(0, 120); await f.waitForTimeout(1200);
+    const pa1 = await pa();
+    ok(Math.abs(pa1 - pa0) > 10, `it turns with the dial like the folders do (${pa0.toFixed(0)}° → ${pa1.toFixed(0)}°)`);
+    await f.mouse.wheel(0, -120); await f.waitForTimeout(1200);
     if (pin) {
       await f.click("#mPin .mphead"); await f.waitForSelector(".mws");
       ok(await f.evaluate(id => document.querySelector(".mws")?.dataset.mid === id, pin.id) && /#note-/.test(f.url()), "tapping the pin opens that marker in its note");

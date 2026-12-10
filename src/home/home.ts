@@ -103,7 +103,20 @@ const doneToday = () => state.meta.studyDays.includes(dayKey(Date.now()));
    The newest marker stands up out of the dial like a pin pushed into the hub: its foot is on the hub's rim and it leans
    out to the upper left, past the ring, with the marker's words on a small flag. In the opening 3D swing it stands
    straight up out of the hub and grows, then leans over into place. One tap opens that marker. */
+/** How long the first-look 3D swing takes (the CSS animations in styles.css use the same length, 2.8s). */
+const INTRO_MS = 2800;
 const PIN_DEG = -50;
+let pinFoot = 0;
+/** The pin is fixed to the ring 50° before the newest note, so it turns with the dial like the folders do: its foot
+ *  stays on the hub's rim and it always leans straight out from the middle. */
+function placePin() {
+  const pin = $("#mPin");
+  if (!pin || !G) return;
+  const deg = (items[0]?.ang ?? 0) + PIN_DEG + rot, a = deg * Math.PI / 180;
+  pin.style.setProperty("--pa", deg.toFixed(2) + "deg");
+  pin.style.setProperty("--px", (Math.sin(a) * pinFoot).toFixed(1) + "px");
+  pin.style.setProperty("--py", (-Math.cos(a) * pinFoot).toFixed(1) + "px");
+}
 function latestMarker() {
   return liveMarkers().filter(m => !m.closedAt && !m.detachedAt && note(m.noteId) && !note(m.noteId)!.deleted).sort((a, b) => b.createdAt - a.createdAt)[0] || null;
 }
@@ -481,12 +494,12 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
     if (!reducedMotion() && !still) {
       const d = $("#dial")!;
       d.classList.add("enter"); setTimeout(() => d.classList.remove("enter"), 1400);
-      enteringUntil = Date.now() + (introduced ? 1400 : 1900);
+      enteringUntil = Date.now() + (introduced ? 1400 : INTRO_MS + 100);
       if (!introduced) {
         // First look: the dial lies edge-on in a faint grid with its notes hovering over it, then swings up to face you.
         three = true;
         d.classList.add("intro3d");
-        setTimeout(() => { three = false; d.classList.remove("intro3d"); lastDrawn = null; if (alive && d.isConnected) paint(); }, 1900);
+        setTimeout(() => { three = false; d.classList.remove("intro3d"); lastDrawn = null; if (alive && d.isConnected) paint(); }, INTRO_MS + 100);
       }
     }
     introduced = true;
@@ -591,9 +604,9 @@ function sizeDial() {
   const pin = $("#mPin");
   if (pin) {
     // its foot sits on the hub's rim and it leans out across the ring, so it's always growing out of the middle
-    const a = PIN_DEG * Math.PI / 180, foot = hub / 2 - 4, len = Math.max(110, (rF - hub / 2) + maxW * 0.34);
-    pin.style.setProperty("--px", (Math.sin(a) * foot).toFixed(1) + "px"); pin.style.setProperty("--py", (-Math.cos(a) * foot).toFixed(1) + "px");
-    pin.style.setProperty("--len", Math.round(len) + "px");
+    pinFoot = hub / 2 - 4;
+    pin.style.setProperty("--len", Math.round(Math.max(110, (rF - hub / 2) + maxW * 0.34)) + "px");
+    placePin();
   }
   items.forEach((f, i) => {
     const el = G.els[i];
@@ -648,6 +661,7 @@ function draw() {
     f.tilt = Math.sin(t) * 3.5; // cards lean a little as they travel round, upright at the top and bottom
   });
   G.turn.forEach(e => { e.style.transform = `rotate(${rot.toFixed(2)}deg)`; });
+  placePin();
   if (best !== sel) {
     const first = sel < 0;
     sel = best;
@@ -677,7 +691,7 @@ function paint() {
 }
 function loop() {
   if (!alive || !$("#dial")) return;
-  if (!dragging) { const d = target - rot; rot = Math.abs(d) < 0.03 ? target : rot + d * (reducedMotion() ? 1 : 0.14); }
+  if (!dragging) { const d = target - rot; rot = Math.abs(d) < 0.03 ? target : rot + d * (reducedMotion() ? 1 : three ? 0.035 : 0.14); } // the opening swing turns slowly
   if (rot !== lastDrawn) { draw(); lastDrawn = rot; }
   raf = requestAnimationFrame(loop);
 }
