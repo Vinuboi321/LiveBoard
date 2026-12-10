@@ -550,4 +550,7 @@ select (select count(*) from public.my_students()) = 0 as gone \gset
 \if :gone \else \echo 'FAIL stopping sharing ends it for the parent too' \quit \endif
 reset role;
 
+-- classmate challenges and the study crew
+\ir challenges.sql
+
 \echo 'ALL SQL CHECKS PASS'

@@ -25,6 +25,7 @@ import { renderClasses } from "./home/classes";
 import { renderParents } from "./parents/parents";
 import { noticeParentAsks } from "./parents/studentSide";
 import { check as checkLive, startLiveNotices } from "./home/liveNotice";
+import { startCrewNotices } from "./friends/friends";
 
 const stage = () => $("#stage")!;
 let currentNote: string | null = null;
@@ -291,6 +292,8 @@ async function boot() {
   ss.onclick = () => openSettings(undefined, refresh);
   ss.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSettings(undefined, refresh); } };
   $("#searchBtn")!.onclick = () => openSearch(openNote);
+  // LiveBoard Pro (review games, lecture summaries): its own screen, loaded the first time it's opened
+  $("#proBtn")!.onclick = () => { void import("./pro/pro").then(m => m.openPro({ openNote, onClose: refresh })); };
   document.addEventListener("keydown", e => {
     const typing = (e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable='true']");
     if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) { e.preventDefault(); openSearch(openNote); }
@@ -304,6 +307,8 @@ async function boot() {
   // a parent asked to follow this student's progress: say so on the home screen
   if (role === "student") void noticeParentAsks(() => openSettings("parents", refresh));
   startLiveNotices();
+  // the study crew: a cheer when a page is finished, and a notice when a classmate challenges you to a game
+  if (role !== "teacher" && role !== "parent") startCrewNotices(openNote);
   installUpdates();
   onChange(k => { if (k !== "meta") refresh(); });
   // class questions a student added during a live lesson arrive as notes: now, and whenever this tab is looked at again

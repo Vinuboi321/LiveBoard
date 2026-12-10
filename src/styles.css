@@ -2529,6 +2529,41 @@ body:has(.fcback) .focuscue { display: none; }
 @media (max-width: 600px) { .mrail .rchip:nth-of-type(n+3):not(.map) { display: none; } }
 @media (prefers-reduced-motion: reduce) { .rchip.first .rdot { animation: none; } }
 
+/* Entry points for Pro (src/pro) and the study crew (src/friends). Their screens bring their own styles. */
+.probtn { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 99px; padding: 7px 13px; font: 700 13.5px var(--display); color: #fff; background: linear-gradient(100deg, var(--g6), var(--g7) 55%, var(--g2)); box-shadow: 0 4px 14px -6px color-mix(in srgb, var(--g7) 80%, transparent); transition: transform .15s, filter .15s; }
+@media (hover: hover) { .probtn:hover { transform: translateY(-1px); filter: brightness(1.06); } }
+
+:root[data-role="teacher"] .probtn, :root[data-role="parent"] .probtn { display: none !important; }
+.probtn b { font: inherit; }
+@media (max-width: 420px) { .probtn { padding: 7px 9px; } .probtn b { display: none; } header.top { gap: 5px; } } /* a phone's header: just the ✦, a little closer (header.top: teacher/workspace.css sets .top's gap later) */
+/* The study crew's tab on the right edge of home (src/home/home.ts renderCrewTab), the mirror of Recall on the left. */
+.crewtab { position: fixed; right: 0; top: calc(50% + 112px); /* just under the course ring (.rotunda) */ z-index: 820; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 50px; padding: 12px 4px 14px 0; border: 0; border-radius: 18px 0 0 18px; color: #fff; background: linear-gradient(180deg, var(--g4), var(--g5)); box-shadow: -6px 10px 26px -10px color-mix(in srgb, var(--g5) 70%, transparent), inset 2px 0 0 rgba(255, 255, 255, .18); cursor: pointer; transition: width .3s cubic-bezier(.2, .9, .3, 1.3), translate .3s; animation: crewin .5s .3s cubic-bezier(.2, .9, .3, 1.2) backwards; }
+.crewtab::before { content: ""; position: absolute; right: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 3px 0 0 3px; background: rgba(255, 255, 255, .35); }
+.crewtab.hit { background: linear-gradient(180deg, var(--g3), var(--g2)); color: #3b2300; }
+.ct-ring { position: relative; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#fff calc(var(--p, 0) * 1%), rgba(255, 255, 255, .28) 0); transition: --p .6s; }
+.ct-ring::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: color-mix(in srgb, var(--g5) 82%, #000); }
+.crewtab.hit .ct-ring::before { background: color-mix(in srgb, var(--g2) 70%, #000); }
+.ct-ring b { position: relative; font: 800 14px/1 var(--display); color: #fff; }
+.ct-l { writing-mode: vertical-rl; rotate: 180deg; font: 700 12px var(--mono); letter-spacing: .3em; text-transform: uppercase; }
+.ct-avs { display: flex; flex-direction: column; align-items: center; }
+.ct-avs i { font-style: normal; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--paper); border: 2px solid color-mix(in srgb, #fff 60%, var(--g5)); font-size: 14px; margin-top: -8px; }
+.ct-avs i:first-child { margin-top: 0; }
+.ct-badge { position: absolute; top: -7px; left: -7px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center; background: var(--g1); color: #fff; font: 800 12px/1 var(--display); box-shadow: 0 0 0 3px var(--paper); animation: ctpulse 2.4s ease-in-out infinite; }
+.ct-badge[hidden] { display: none; }
+.ct-bubble { position: absolute; right: calc(100% + 12px); top: 50%; translate: 8px -50%; white-space: nowrap; background: var(--ink); color: var(--paper); font: 600 13px var(--display); padding: 8px 12px; border-radius: 12px; opacity: 0; pointer-events: none; transition: opacity .25s, translate .3s; box-shadow: var(--shadow); }
+.ct-bubble::after { content: ""; position: absolute; left: 100%; top: 50%; translate: 0 -50%; border: 6px solid transparent; border-left-color: var(--ink); }
+.crewtab.hello { width: 58px; }
+.crewtab.hello .ct-bubble { opacity: 1; translate: 0 -50%; }
+@media (hover: hover) { .crewtab:hover { width: 56px; } .crewtab:hover .ct-bubble { opacity: 1; translate: 0 -50%; } }
+.crewtab:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+@keyframes crewin { from { translate: 60px 0; } }
+@keyframes ctpulse { 0%, 100% { scale: 1; } 50% { scale: 1.12; } }
+@media (prefers-reduced-motion: reduce) { .crewtab, .ct-badge { animation: none !important; } }
+@media (max-height: 640px) { .crewtab { gap: 7px; padding: 9px 4px 10px 0; } .ct-avs { display: none; } }
+@media (max-width: 640px) { .crewtab { top: auto; bottom: calc(30% + 84px); } } /* the course ring sits lower there */
+@media (max-width: 520px) { .crewtab { width: 38px; gap: 8px; } .ct-ring { width: 28px; height: 28px; } .ct-ring b { font-size: 12px; } .ct-avs { display: none; } .ct-bubble { white-space: normal; width: max-content; max-width: calc(100vw - 72px); } }
+@media print { .crewtab { display: none !important; } }
+
 /* the latest-marker pin on the dial (src/home/home.ts, markerPin): pushed into the hub's rim, leaning out to the upper
    left past the ring, with the marker's words on a small flag beside its head. */
 .mpin { position: absolute; left: 50%; top: 50%; z-index: 30; width: 0; height: 0; padding: 0; border: 0; background: none; cursor: pointer;

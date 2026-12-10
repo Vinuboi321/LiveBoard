@@ -1,0 +1,229 @@
+import "./pro.css";
+import { CHECKOUT_URL, isPro, onPro, PLANS, proState, setPro, TRIAL_DAYS, trialLeft, trialUsed, type PlanId } from "./plan";
+import { gameDeck, topicCounts } from "./deck";
+import { bestScores, GAMES, onAnswers, saveBest, type GameId, type Play } from "./games";
+import { dropAnswers, gameStats, noteAnswer, recordGame } from "./stats";
+import { animateGain, gainView } from "./gain";
+import { SAMPLE_LECTURE, summarizeLecture } from "./summary";
+import { aiHealth } from "../ai";
+import { course, courseColor, liveCourses, liveNotes } from "../store";
+import { $, esc, toast } from "../util";
+import { openFriends } from "../friends/friends";
+
+/* LiveBoard Pro: one screen over the app with the paid features. Locked, it shows what Pro adds and how to get it. */
+
+type Tab = "games" | "summary";
+interface Opts { tab?: Tab; openNote: (id: string) => void; onClose?: () => void }
+let O: Opts | null = null, tab: Tab = "games", plan: PlanId = "yearly", stopGame: (() => void) | null = null, offPro: (() => void) | null = null;
+let topic: string | null = null; // the course the games ask about; null: all of them
+let draft = { text: "", title: "", noteId: "", courseId: "", keys: 5, busy: false, step: -1, err: "" };
+
+export const proOpen = () => !!O;
+
+export function openPro(o: Opts) {
+  closePro();
+  O = o; tab = o.tab || "games";
+  const el = document.createElement("div");
+  el.id = "pro"; el.className = "proscreen";
+  el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "LiveBoard Pro");
+  el.innerHTML = `<section class="prosheet"><header class="prohead">
+      <span class="probadge">✦ Pro</span>
+      <div class="protabs" role="tablist">${(["games", "summary"] as Tab[]).map(t => `<button role="tab" data-tab="${t}">${t === "games" ? "🎮 Review games" : "🎙️ Lecture summary"}</button>`).join("")}</div>
+      <span class="progrow"></span>
+      <button class="iconbtn proclose" aria-label="Close Pro" title="Close (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header><div class="probody" id="proBody"></div></section>`;
+  document.body.appendChild(el);
+  el.querySelector<HTMLButtonElement>(".proclose")!.onclick = closePro;
+  el.addEventListener("click", e => { if (e.target === el) closePro(); });
+  el.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab as Tab; endGame(); render(); });
+  addEventListener("keydown", onEsc);
+  offPro = onPro(render);
+  render();
+}
+export function closePro() {
+  if (!O) return;
+  endGame();
+  offPro?.(); offPro = null;
+  removeEventListener("keydown", onEsc);
+  $("#pro")?.remove();
+  const cb = O.onClose; O = null; cb?.();
+}
+function onEsc(e: KeyboardEvent) { if (e.key === "Escape" && !(e.target as HTMLElement)?.closest?.("textarea, input")) { if (stopGame) { endGame(); render(); } else closePro(); } }
+const endGame = () => { if (stopGame) dropAnswers(); stopGame?.(); stopGame = null; };
+
+function render() {
+  const body = $("#proBody");
+  if (!body || !O) return;
+  document.querySelectorAll<HTMLElement>("#pro [data-tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+  body.scrollTop = 0;
+  if (!isPro()) { body.innerHTML = paywall(); wirePaywall(body); return; }
+  if (tab === "games") renderGames(body); else renderSummary(body);
+}
+
+/* ---------- paywall ---------- */
+function paywall() {
+  const what = tab === "games" ? "Review games" : "Lecture summaries";
+  return `<div class="pw">
+    <div class="pwhero">
+      <div class="pwart" aria-hidden="true"><span>🏰</span><span>⚓</span><span>🖍️</span><span>⚔️</span><span>🎙️</span></div>
+      <h2>${esc(what)} are part of <b>LiveBoard Pro</b></h2>
+      <p>Turn what you marked into games worth playing, and let a lecture become marked-up notes in seconds.</p>
+    </div>
+    <div class="pwgrid">
+      <ul class="pwfeat">
+        <li><i>🏰</i><div><b>Tower Siege</b><span>A lane battle where right answers are your ammo.</span></div></li>
+        <li><i>⚓</i><div><b>Fleet Hunt</b><span>Sink the hidden fleet, one right answer per shot.</span></div></li>
+        <li><i>🖍️</i><div><b>Marker Rush</b><span>Catch the right answer as it falls. Combos stack.</span></div></li>
+        <li><i>⚔️</i><div><b>Quiz Duel</b><span>Take on a classmate with the same questions: live 1v1, or beat their score.</span></div></li>
+        <li><i>🎙️</i><div><b>Lecture summary</b><span>Paste a lecture or pick a note: get a summary with markers already on what matters.</span></div></li>
+      </ul>
+      <div class="pwplans">
+        <div class="pwpick" role="radiogroup" aria-label="Plan">${(Object.keys(PLANS) as PlanId[]).map(id => `<button role="radio" aria-checked="${id === plan}" data-plan="${id}"><span class="pl">${PLANS[id].label}</span><span class="pp"><b>${PLANS[id].price}</b>${PLANS[id].per}</span><span class="pn ${id === "yearly" ? "save" : ""}">${PLANS[id].note}</span></button>`).join("")}</div>
+        <button class="btn primary pwgo" id="pwGo" ${!CHECKOUT_URL && trialUsed() ? "disabled" : ""}>${CHECKOUT_URL ? `Upgrade · ${PLANS[plan].price}${PLANS[plan].per}` : trialUsed() ? "Your free trial has ended" : `Start ${TRIAL_DAYS}-day free trial`}</button>
+        <p class="pwfine">${CHECKOUT_URL ? "Checkout opens in a new tab. Everything free in LiveBoard stays free." : trialUsed() ? "Payments aren't connected yet, so Pro can't be bought here. Everything free in LiveBoard stays free." : `Payments aren't connected yet, so this turns Pro on for this device for ${TRIAL_DAYS} days. Everything free in LiveBoard stays free.`}</p>
+      </div>
+    </div></div>`;
+}
+function wirePaywall(body: HTMLElement) {
+  body.querySelectorAll<HTMLButtonElement>("[data-plan]").forEach(b => b.onclick = () => { plan = b.dataset.plan as PlanId; render(); });
+  body.querySelector<HTMLButtonElement>("#pwGo")!.onclick = () => {
+    if (CHECKOUT_URL) { const u = new URL(CHECKOUT_URL); u.searchParams.set("plan", plan); open(u.toString(), "_blank", "noopener"); return; }
+    setPro(true, plan, true);
+    toast("Pro is on for this device. Have fun!", 4000);
+  };
+}
+
+/* ---------- games ---------- */
+const fmt = (n: number) => n.toLocaleString();
+function renderGames(body: HTMLElement) {
+  const counts = topicCounts();
+  if (topic && (counts.get(topic) || 0) < 4) topic = null;
+  const { deck, own } = gameDeck(40, topic, true);
+  const best = bestScores();
+  const st = proState(), g = gameStats();
+  const topics = [...counts].filter(([, n]) => n >= 4).map(([id, n]) => ({ id, n, name: course(id)?.name || "A course", color: courseColor(id) })).sort((a, b) => b.n - a.n);
+  const tname = topic ? course(topic)?.name || "this topic" : "";
+  body.innerHTML = `<div class="pg">
+    <div class="pgintro"><h2>Play your markers</h2><p>${topic ? `Every question comes from <b>${esc(tname)}</b>: ${own} ready to play.` : own >= 8 ? `Every question comes from your notes: <b>${own}</b> ready to play.` : own ? `<b>${own}</b> question${own === 1 ? "" : "s"} from your notes, topped up with a sample deck. Mark more passages to make every question yours.` : "You haven't marked enough yet, so these rounds use a sample deck. Place markers in your notes to play with your own material."}</p></div>
+    ${progressPanel(g)}
+    ${topics.length ? `<div class="pgtopics" role="radiogroup" aria-label="Topic"><span>Topic</span><button role="radio" aria-checked="${!topic}" data-topic="">All topics</button>${topics.map(t => `<button role="radio" aria-checked="${topic === t.id}" data-topic="${t.id}" style="--tc:${t.color}"><i></i>${esc(t.name)}<small>${t.n}</small></button>`).join("")}</div>` : ""}
+    <div class="pgcards">${(Object.keys(GAMES) as GameId[]).map(id => { const gm = GAMES[id], s = g.games[id], b = Math.max(best[id] || 0, s?.best || 0); return `<article class="pgcard" data-g="${id}">
+      <div class="pgart" aria-hidden="true">${art(id)}</div>
+      <div class="pgtxt"><span class="pgtag">${esc(gm.tag)}</span><h3>${esc(gm.name)}</h3><p>${esc(gm.how)}</p></div>
+      <div class="pgstats">${s?.plays ? `<span><b>${fmt(b)}</b>best</span><span><b>${s.plays}</b>played</span><span><b>${s.wins}</b>won</span>${spark(s.recent)}` : b ? `<span><b>${fmt(b)}</b>best</span><span class="pgnew">Your progress shows here</span>` : `<span class="pgnew">Play once to start tracking</span>`}</div>
+      <div class="pgfoot"><button class="btn small" data-vs="${id}" title="Play ${esc(gm.name)} against someone in your class">⚔️ vs classmate</button><button class="btn primary" data-play="${id}">Play</button></div></article>`; }).join("")}
+      <article class="pgcard duel"><div class="pgart" aria-hidden="true"><span class="vs"><i>🫵</i><b>VS</b><i>🧑‍🎓</i></span></div>
+      <div class="pgtxt"><span class="pgtag">With classmates</span><h3>Quiz Duel</h3><p>Challenge someone in your class: the same questions from your markers, 15 seconds each. Play live 1v1, or set a score for them to beat. Every game above can be played against a classmate too.</p></div>
+      <div class="pgstats">${g.games.quiz?.plays ? `<span><b>${g.vs.w}</b>won</span><span><b>${g.vs.l}</b>lost</span><span><b>${g.vs.t}</b>tied</span>${spark(g.games.quiz.recent)}` : `<span class="pgnew">Your record against classmates shows here</span>`}</div>
+      <div class="pgfoot"><span></span><button class="btn primary" id="pgDuel">Challenge</button></div></article></div>
+    <p class="pgfine">Games don't change your recall schedule; Recall and Cram do. ${st?.trial ? `Free trial: ${trialLeft()} day${trialLeft() === 1 ? "" : "s"} left. <button class="linkbtn" id="proOff">End the trial now</button>` : ""}</p></div>`;
+  body.querySelectorAll<HTMLButtonElement>("[data-play]").forEach(b => b.onclick = () => play(b.dataset.play as GameId, deck));
+  body.querySelectorAll<HTMLButtonElement>("[data-topic]").forEach(b => b.onclick = () => { topic = b.dataset.topic || null; renderGames(body); });
+  body.querySelectorAll<HTMLButtonElement>("[data-vs]").forEach(b => b.onclick = () => { closePro(); openFriends({ tab: "duels", game: b.dataset.vs as GameId }); });
+  body.querySelector<HTMLButtonElement>("#pgDuel")!.onclick = () => { closePro(); openFriends({ tab: "duels", game: "quiz" }); };
+  body.querySelector<HTMLButtonElement>("#proOff")?.addEventListener("click", () => { setPro(false); toast("The free trial has ended on this device."); });
+}
+/** Your level, totals, record against classmates, and how you do by topic. */
+function progressPanel(g: ReturnType<typeof gameStats>) {
+  const L = g.level;
+  return `<section class="pgprog" aria-label="Your progress">
+    <div class="pglvl"><span class="pgring" style="--p:${L.pct}"><b>${L.level}</b><small>level</small></span>
+      <div class="pglvltxt"><b>Level ${L.level}</b><div class="pgxp"><i style="width:${L.pct}%"></i></div><small>${fmt(L.into)} / ${fmt(L.need)} XP to level ${L.level + 1}</small></div></div>
+    <div class="pgtot"><span><b>${fmt(g.plays)}</b>games</span><span><b>${fmt(g.right)}</b>right answers</span><span><b>${g.asked ? `${g.acc}%` : "–"}</b>accuracy</span><span><b>${g.vs.w}–${g.vs.l}${g.vs.t ? `–${g.vs.t}` : ""}</b>vs classmates</span></div>
+    <div class="pgbytopic"><h4>By topic</h4>${g.topics.length ? `<ul>${g.topics.slice(0, 5).map(t => `<li><button data-topic="${t.id}" title="Play ${esc(t.name)}"><span class="pgtn"><i style="background:${t.color}"></i>${esc(t.name)}</span><span class="pgtbar"><u style="width:${t.acc}%;background:${t.color}"></u></span><b>${t.acc}%</b><small>${t.asked} answered</small></button></li>`).join("")}</ul>` : `<p>Play with your own markers and you'll see how you do in each course here.</p>`}</div>
+  </section>`;
+}
+/** A tiny line of recent scores. */
+function spark(xs: number[]) {
+  if (xs.length < 2) return "";
+  const max = Math.max(...xs, 1), w = 70, h = 22, pts = xs.map((x, i) => `${((i / (xs.length - 1)) * w).toFixed(1)},${(h - 2 - (x / max) * (h - 4)).toFixed(1)}`).join(" ");
+  return `<svg class="pgspark" viewBox="0 0 ${w} ${h}" aria-label="Recent scores"><polyline points="${pts}"/></svg>`;
+}
+function art(id: GameId) {
+  if (id === "siege") return `<span class="a1">🏰</span><span class="a2">✏️</span><span class="a3">👻</span><span class="a4">🏯</span>`;
+  if (id === "fleet") return `<span class="grid">${[...Array(25)].map((_, i) => `<i class="${[6, 7, 8, 17, 22].includes(i) ? "s" : [12, 3].includes(i) ? "h" : ""}"></i>`).join("")}</span>`;
+  return `<span class="lanes"><i style="--d:0s">A</i><i style="--d:.5s">B</i><i style="--d:1s">C</i><i style="--d:1.5s">D</i></span><span class="hl">🖍️</span>`;
+}
+function play(id: GameId, deck: ReturnType<typeof gameDeck>["deck"]) {
+  const body = $("#proBody")!;
+  endGame();
+  const g = GAMES[id];
+  body.innerHTML = `<div class="gm"><div class="gmhead"><button class="linkbtn" id="gmBack">← Games</button><h2>${g.icon} ${esc(g.name)}${topic ? ` <small class="gmtopic">${esc(course(topic)?.name || "")}</small>` : ""}</h2><details class="gmhow"><summary>How to play</summary><p>${esc(g.how)}</p></details></div><div class="gmstage" id="gmStage"></div></div>`;
+  body.querySelector<HTMLButtonElement>("#gmBack")!.onclick = () => { endGame(); render(); };
+  dropAnswers();
+  const unhook = onAnswers((q, good) => noteAnswer(q.own ? q.course : null, good));
+  let game: Play | null = null;
+  stopGame = () => { unhook(); game?.stop(); };
+  game = g.play(body.querySelector<HTMLElement>("#gmStage")!, deck, r => {
+    unhook(); game?.stop(); stopGame = null;
+    const legacy = bestScores()[id] || 0;
+    saveBest(id, r.score);
+    const gain = recordGame(id, r, legacy);
+    body.querySelector("#gmStage")!.innerHTML = `<div class="gmend ${r.won ? "won" : r.won === false ? "lost" : ""}">
+      ${r.won ? `<div class="gmburst" aria-hidden="true">${[...Array(18)].map((_, i) => `<i style="--a:${i * 20}deg;--d:${(i % 5) * 50}ms"></i>`).join("")}</div>` : ""}
+      <span class="gmres">${r.won ? "Victory" : r.won === false ? "Defeat" : "Game over"}</span>
+      <div class="gmscore">${r.score.toLocaleString()}<small>points${gain.best ? " · new best!" : ""}</small></div>
+      <p>${esc(r.line)}</p>
+      <div class="gmstats"><span><b>${r.right}</b> right</span><span><b>${r.asked}</b> asked</span><span><b>${r.asked ? Math.round(100 * r.right / r.asked) : 0}%</b> accuracy</span></div>
+      ${gainView(gain)}
+      <div class="row"><button class="btn primary" id="gmAgain">Play again</button><button class="btn" id="gmOther">Other games</button></div></div>`;
+    animateGain(body, gain);
+    body.querySelector<HTMLButtonElement>("#gmAgain")!.onclick = () => play(id, gameDeck(40, topic, true).deck);
+    body.querySelector<HTMLButtonElement>("#gmOther")!.onclick = () => render();
+  });
+}
+/* ---------- lecture summary ---------- */
+const STEPS = ["Reading the lecture", "Finding what matters", "Writing your note and placing markers"];
+function renderSummary(body: HTMLElement) {
+  const notes = liveNotes().filter(n => (n.plain || "").trim().length >= 200).sort((a, b) => b.openedAt - a.openedAt).slice(0, 30);
+  const courses = liveCourses();
+  if (!draft.courseId || !courses.some(c => c.id === draft.courseId)) draft.courseId = courses[0]?.id || "";
+  body.innerHTML = `<div class="ps">
+    <div class="psmain">
+      <div class="pgintro"><h2>Lecture → marked-up notes</h2><p>Paste a lecture transcript, slide text or rough notes. You get a clean summary as a new note, with markers already on the passages that matter, each with a recall question.</p></div>
+      ${notes.length ? `<label class="psfield"><span>Start from one of your notes</span><select id="psNote"><option value="">Paste a lecture instead</option>${notes.map(n => `<option value="${n.id}" ${n.id === draft.noteId ? "selected" : ""}>${esc(n.title)}</option>`).join("")}</select></label>` : ""}
+      <label class="psfield grow" ${draft.noteId ? "hidden" : ""}><span>The lecture <button class="linkbtn" id="psSample" type="button">Use a sample lecture</button></span><textarea id="psText" placeholder="Paste the lecture here…" spellcheck="true">${esc(draft.text)}</textarea><small id="psCount"></small></label>
+    </div>
+    <aside class="psside">
+      <label class="psfield"><span>Title (optional)</span><input id="psTitle" value="${esc(draft.title)}" placeholder="e.g. Lecture 7: Cellular respiration" maxlength="140"></label>
+      ${courses.length ? `<label class="psfield"><span>Save in</span><select id="psCourse">${courses.map(c => `<option value="${c.id}" ${c.id === draft.courseId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : ""}
+      <div class="psfield"><span>Markers</span><div class="psseg" role="radiogroup">${[[3, "Fewer"], [5, "Balanced"], [8, "More"]].map(([k, l]) => `<button role="radio" aria-checked="${draft.keys === k}" data-keys="${k}">${l}<small>${k}</small></button>`).join("")}</div></div>
+      <button class="btn primary psgo" id="psGo" ${draft.busy ? "disabled" : ""}>✦ Summarize &amp; mark</button>
+      <p class="psai" id="psAi">Checking the AI…</p>
+      ${draft.err ? `<p class="pserr">${esc(draft.err)}</p>` : ""}
+      ${draft.busy ? `<ol class="pssteps">${STEPS.map((s, i) => `<li class="${i < draft.step ? "done" : i === draft.step ? "on" : ""}">${s}</li>`).join("")}</ol>` : ""}
+    </aside></div>`;
+  const text = body.querySelector<HTMLTextAreaElement>("#psText")!;
+  const count = () => { const w = (text.value.match(/\S+/g) || []).length; body.querySelector("#psCount")!.textContent = w ? `${w.toLocaleString()} words` : ""; };
+  count();
+  text.oninput = () => { draft.text = text.value; count(); };
+  body.querySelector<HTMLButtonElement>("#psSample")!.onclick = () => { draft.text = text.value = SAMPLE_LECTURE; if (!draft.title) draft.title = "Biology 101, Lecture 7: Cellular respiration"; renderSummary(body); };
+  body.querySelector<HTMLSelectElement>("#psNote")?.addEventListener("change", e => { draft.noteId = (e.target as HTMLSelectElement).value; const n = liveNotes().find(n => n.id === draft.noteId); if (n && !draft.title) draft.title = `Summary: ${n.title}`; if (n) draft.courseId = n.courseId; renderSummary(body); });
+  body.querySelector<HTMLInputElement>("#psTitle")!.oninput = e => { draft.title = (e.target as HTMLInputElement).value; };
+  body.querySelector<HTMLSelectElement>("#psCourse")?.addEventListener("change", e => { draft.courseId = (e.target as HTMLSelectElement).value; });
+  body.querySelectorAll<HTMLButtonElement>("[data-keys]").forEach(b => b.onclick = () => { draft.keys = +b.dataset.keys!; renderSummary(body); });
+  void aiHealth().then(h => { const p = body.querySelector("#psAi"); if (p) p.textContent = h.ai ? "Written by AI from your lecture. Counts as one AI request." : "AI isn't connected here, so the summary is made on this device by picking the lecture's key sentences."; });
+  body.querySelector<HTMLButtonElement>("#psGo")!.onclick = async () => {
+    const src = draft.noteId ? liveNotes().find(n => n.id === draft.noteId)?.plain || "" : draft.text;
+    draft.err = ""; draft.busy = true; draft.step = 0; renderSummary(body);
+    try {
+      const r = await summarizeLecture({ text: src, title: draft.title, courseId: draft.courseId, keys: draft.keys, onStep: i => { draft.step = i; if (O && tab === "summary") renderSummary($("#proBody")!); } });
+      draft = { text: "", title: "", noteId: "", courseId: draft.courseId, keys: draft.keys, busy: false, step: -1, err: "" };
+      if (!O) return;
+      showDone(r.noteId, r.summary.title, r.markers, r.byAI);
+    } catch (e) {
+      draft.busy = false; draft.step = -1; draft.err = (e as Error).message || "Couldn't summarize that. Try again.";
+      if (O && tab === "summary") renderSummary($("#proBody")!);
+    }
+  };
+}
+function showDone(noteId: string, title: string, markers: number, byAI: boolean) {
+  const body = $("#proBody")!;
+  const n = liveNotes().find(n => n.id === noteId);
+  body.innerHTML = `<div class="psdone" style="--cc:${courseColor(n?.courseId)}"><span class="psok">✓</span><h2>${esc(n?.title || title)}</h2>
+    <p>Your summary is saved as a new note with <b>${markers} marker${markers === 1 ? "" : "s"}</b> on the key passages${byAI ? "" : " (made on this device)"}. They'll come up in Recall, and in the review games.</p>
+    <div class="row"><button class="btn primary" id="psOpen">Open the note</button><button class="btn" id="psMore">Summarize another</button><button class="btn" id="psPlay">🎮 Play them</button></div></div>`;
+  body.querySelector<HTMLButtonElement>("#psOpen")!.onclick = () => { const go = O?.openNote; closePro(); go?.(noteId); };
+  body.querySelector<HTMLButtonElement>("#psMore")!.onclick = () => render();
+  body.querySelector<HTMLButtonElement>("#psPlay")!.onclick = () => { tab = "games"; render(); };
+}

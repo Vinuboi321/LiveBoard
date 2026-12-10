@@ -11,7 +11,9 @@ export default defineConfig({
     __PILOT__: JSON.stringify(process.env.LIVEBOARD_PILOT === "1"),
     __FEEDBACK_URL__: JSON.stringify(process.env.LIVEBOARD_FEEDBACK_URL || ""),
     // LIVEBOARD_ACCOUNTS=0 hides sign-in (for a pilot without a sign-in email set up): notes stay on each device
-    __ACCOUNTS__: JSON.stringify(process.env.LIVEBOARD_ACCOUNTS !== "0")
+    __ACCOUNTS__: JSON.stringify(process.env.LIVEBOARD_ACCOUNTS !== "0"),
+    // LiveBoard Pro checkout (src/pro/plan.ts): a hosted checkout page. Unset, Pro is a free trial kept on the device.
+    __PRO_CHECKOUT_URL__: JSON.stringify(process.env.LIVEBOARD_PRO_CHECKOUT_URL || "")
   },
   worker: { format: "es" },
   esbuild: { jsx: "automatic" },

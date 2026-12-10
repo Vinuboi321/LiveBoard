@@ -1,7 +1,19 @@
 // An in-memory stand-in for the parts of Supabase LiveBoard uses, wired into Playwright with page.route.
 // push_rows follows the same rules as supabase/schema.sql (revision check, owner check, server sequence).
 class FakeSupabase {
-  constructor() { this.rows = { notes: new Map(), markers: new Map(), courses: new Map() }; this.profiles = new Map(); this.gen = new Map(); this.seq = 0; this.down = false; this.calls = []; this.beforePush = null; this.refuse = new Set(); this.more = null; this.sockets = new Set(); this.pcId = 0; this.canSee = () => true; }
+  /** Reads the binary frame realtime-js uses for a broadcast it sends (kind 3, "user broadcast push"): one byte each for
+      the kind, the lengths of join ref, ref, topic, event and metadata, and the payload's encoding (1 = JSON), then those
+      strings, then the payload. Returns it as the JSON frame older clients send. */
+  static unpack(raw) {
+    const b = Buffer.from(raw);
+    if (b[0] !== 3) throw new Error("not a broadcast push");
+    let at = 7;
+    const take = n => { const v = b.subarray(at, at + n).toString("utf8"); at += n; return v; };
+    const jr = take(b[1]), ref = take(b[2]), topic = take(b[3]), event = take(b[4]), meta = take(b[5]);
+    const body = b.subarray(at), payload = b[6] === 1 ? JSON.parse(body.toString("utf8") || "{}") : body;
+    return [jr || null, ref || null, topic, "broadcast", { type: "broadcast", event, payload, ...(meta ? JSON.parse(meta) : {}) }];
+  }
+  constructor() { this.rows = { notes: new Map(), markers: new Map(), courses: new Map() }; this.profiles = new Map(); this.gen = new Map(); this.seq = 0; this.down = false; this.calls = []; this.beforePush = null; this.refuse = new Set(); this.more = null; this.broadcasts = []; this.sockets = new Set(); this.pcId = 0; this.canSee = () => true; }
   genOf(uid) { return this.gen.get(uid) || 0; }
   static session(uid) {
     const now = Math.floor(Date.now() / 1000);
@@ -32,25 +44,31 @@ class FakeSupabase {
     });
   }
   async attach(page) {
-    // Realtime: enough of the Phoenix protocol (vsn 2.0.0, array frames) for postgres_changes. `push` sends a change
-    // to every channel listening to that table whose user `canSee(uid, table, row)`, as Realtime does with RLS.
+    // Realtime: enough of the Phoenix protocol (vsn 2.0.0, array frames) for postgres_changes and broadcast. `push` sends
+    // a change to every channel listening to that table whose user `canSee(uid, table, row)`, as Realtime does with RLS;
+    // a broadcast goes to everyone else on the same topic (and back to the sender only if its channel asked for self).
     await page.routeWebSocket(/sb\.test\/realtime\/v1\/websocket/, ws => {
       const sock = { ws, joins: [] };
       this.sockets.add(sock);
       ws.onClose(() => this.sockets.delete(sock));
       ws.onMessage(raw => {
-        let m; try { m = JSON.parse(String(raw)); } catch { return; }
+        let m; try { m = typeof raw === "string" ? JSON.parse(raw) : FakeSupabase.unpack(raw); } catch { return; }
         const [jr, ref, topic, event, payload] = Array.isArray(m) ? m : [m.join_ref, m.ref, m.topic, m.event, m.payload];
         const reply = response => ws.send(JSON.stringify([jr, ref, topic, "phx_reply", { status: "ok", response }]));
         const tok = t => { const x = /^tok-([\w-]+)$/.exec(t || ""); return x ? x[1] : null; };
         if (event === "phx_join") {
           const pc = (payload?.config?.postgres_changes || []).map(f => ({ ...f, id: ++this.pcId }));
           sock.joins = sock.joins.filter(j => j.topic !== topic);
-          sock.joins.push({ topic, jr, pc, uid: tok(payload?.access_token) });
+          sock.joins.push({ topic, jr, pc, uid: tok(payload?.access_token), self: !!payload?.config?.broadcast?.self });
           return reply({ postgres_changes: pc });
         }
         if (event === "access_token") { const j = sock.joins.find(j => j.topic === topic); if (j) j.uid = tok(payload?.access_token); return; }
         if (event === "phx_leave") { sock.joins = sock.joins.filter(j => j.topic !== topic); return reply({}); }
+        if (event === "broadcast") {
+          this.broadcasts.push({ topic, event: payload?.event, payload: payload?.payload });
+          for (const o of this.sockets) for (const j of o.joins) if (j.topic === topic && (o !== sock || j.self)) o.ws.send(JSON.stringify([null, null, topic, "broadcast", payload]));
+          return reply({});
+        }
         reply({});
       });
     });

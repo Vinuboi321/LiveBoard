@@ -145,6 +145,52 @@ function shapeQuiz(input: unknown) {
   });
 }
 
+/* Lecture summary (Pro): a lecture or a note in, a structured summary out, with the passages worth marking picked out.
+   Same sign-in and quota checks as a marker; counts as one AI request. Every "quote" must be copied exactly from one of
+   the summary's own points, so the app can place a marker on it; any that aren't are dropped here. */
+const SUMMARY_SYSTEM = `You summarize lectures inside LiveBoard, a study notes app built around markers. A student gives you a lecture transcript, slides text or their own notes. You write the summary they will study from, and pick out the passages that matter most so LiveBoard can place a marker on each.
+
+Rules:
+- "title": a short, specific title for the lecture (under 70 characters).
+- "overview": two or three sentences saying what the lecture is about and its main takeaway.
+- "sections": 2 to 6 sections in the lecture's own order, each with a short heading and 2 to 6 points. Each point is one or two plain sentences a student could study from: definitions, mechanisms, causes and effects, worked steps, contrasts. No filler, no "the lecturer then discusses".
+- "key": the passages a student most needs to remember (the number asked for). For each, "quote" is a phrase of 3 to 16 words copied character for character from one of your points; "why" is one sentence on why it matters; "q" is a recall question that tests understanding (not wording); "a" answers it in one or two sentences.
+- Ground everything in the material. Standard knowledge may fill small gaps; never invent specifics (dates, names, numbers, what the professor said).
+- Plain text only, with maths as Unicode (x², Σ, √), not LaTeX or Markdown.`;
+const SUMMARY_TOOL = {
+  name: "summary_result",
+  description: "Return the lecture summary and the passages to mark.",
+  input_schema: {
+    type: "object",
+    properties: {
+      title: { type: "string" },
+      overview: { type: "string" },
+      sections: { type: "array", maxItems: 6, items: { type: "object", properties: { heading: { type: "string" }, points: { type: "array", maxItems: 6, items: { type: "string" } } }, required: ["heading", "points"] } },
+      key: { type: "array", maxItems: 10, items: { type: "object", properties: { quote: { type: "string" }, why: { type: "string" }, q: { type: "string" }, a: { type: "string" } }, required: ["quote", "why", "q", "a"] } }
+    },
+    required: ["title", "overview", "sections", "key"]
+  }
+};
+function shapeSummary(input: unknown, keys: number) {
+  const o = input && typeof input === "object" ? input as Record<string, unknown> : {};
+  const txt = (v: unknown, n: number) => (typeof v === "string" ? clip(v.trim(), n) : "");
+  const sections = (Array.isArray(o.sections) ? o.sections : []).slice(0, 6).flatMap(s => {
+    const x = s && typeof s === "object" ? s as { heading?: unknown; points?: unknown } : {};
+    const points = (Array.isArray(x.points) ? x.points : []).map(p => txt(p, 500)).filter(Boolean).slice(0, 6);
+    return points.length ? [{ heading: txt(x.heading, 100) || "Notes", points }] : [];
+  });
+  const all = sections.flatMap(s => s.points);
+  const used = new Set<string>();
+  const key = (Array.isArray(o.key) ? o.key : []).flatMap(k => {
+    const x = k && typeof k === "object" ? k as Record<string, unknown> : {};
+    const quote = txt(x.quote, 200);
+    if (quote.length < 4 || used.has(quote) || !all.some(p => p.includes(quote))) return [];
+    used.add(quote);
+    return [{ quote, why: txt(x.why, 300), q: txt(x.q, 300), a: txt(x.a, 600) }];
+  }).slice(0, keys);
+  return { title: txt(o.title, 120), overview: txt(o.overview, 700), sections, key };
+}
+
 const TOOL = {
   name: "marker_result",
   description: "Return the marker's result.",
@@ -173,7 +219,7 @@ const authConfigured = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 /* ---------- request validation ---------- */
-interface Body { action: "run" | "recall" | "quiz"; intent: string; passage: string; before: string; after: string; note: string; title: string; course: string; thread: { role: string; text: string }[] }
+interface Body { action: "run" | "recall" | "quiz" | "summary"; intent: string; passage: string; before: string; after: string; note: string; title: string; course: string; thread: { role: string; text: string }[] }
 function parseBody(req: Req): Body {
   let raw = req.body;
   const len = Number(header(req, "content-length") || 0);
@@ -191,7 +237,7 @@ function parseBody(req: Req): Body {
     if (typeof v !== "string") throw new HttpError(400, `${k} must be text.`);
     return v.slice(0, max);
   };
-  const action = b.action === "recall" ? "recall" : b.action === "quiz" ? "quiz" : "run";
+  const action = b.action === "recall" ? "recall" : b.action === "quiz" ? "quiz" : b.action === "summary" ? "summary" : "run";
   const threadIn = b.thread === undefined || b.thread === null ? [] : b.thread;
   if (!Array.isArray(threadIn) || threadIn.length > 40) throw new HttpError(400, "thread must be a short list.");
   const thread = threadIn.slice(-6).map(t => {
@@ -200,9 +246,10 @@ function parseBody(req: Req): Body {
     if (!["user", "marker", "self"].includes(String(role)) || typeof text !== "string") throw new HttpError(400, "Thread items need a role and text.");
     return { role: String(role), text: text.slice(0, 800) };
   });
-  const body: Body = { action, intent: str("intent", 600, action === "run"), passage: str("passage", 1500), before: str("before", 1500), after: str("after", 1500), note: str("note", 9000), title: str("title", 140), course: str("course", 60), thread };
+  const body: Body = { action, intent: str("intent", 600, action === "run"), passage: str("passage", 1500), before: str("before", 1500), after: str("after", 1500), note: str("note", action === "summary" ? 40000 : 9000), title: str("title", 140), course: str("course", 60), thread };
   if (action === "run" && !body.intent.trim()) throw new HttpError(400, "Type what you want the marker to do.");
   if (action === "quiz" && body.note.trim().length < 40) throw new HttpError(400, "There isn't enough in these notes to write questions from yet.");
+  if (action === "summary" && body.note.trim().length < 200) throw new HttpError(400, "Give it a bit more of the lecture to summarize (a few paragraphs at least).");
   return body;
 }
 
@@ -274,6 +321,16 @@ export default async function handler(req: Req, res: Res) {
       const questions = shapeQuiz(qc.input);
       if (!questions.length) return done(502, { error: "The AI didn't return usable questions. Try again, or say what you want them to cover." });
       return done(200, { questions });
+    }
+
+    if (b.action === "summary") {
+      const keys = Math.min(10, Math.max(3, Number.parseInt(b.intent, 10) || 5));
+      const material = [`Course: ${clip(b.course, 60)}`, b.title ? `Title the student gave: ${clip(b.title, 140)}` : "", `Mark ${keys} key passages.`, `The lecture (may be truncated): """${b.note}"""`].filter(Boolean).join("\n\n");
+      const sc = await callModel(prov, SUMMARY_SYSTEM, SUMMARY_TOOL, material, 3000);
+      if (!sc.ok) return done(sc.timeout ? 504 : 502, { error: sc.timeout ? "The AI took too long summarizing. Try again, or summarize a shorter part." : sc.status === 0 ? "Couldn't reach the AI. Try again." : sc.busy ? "The AI is busy right now. Try again in a moment." : "The AI request failed. Try again." });
+      const summary = shapeSummary(sc.input, keys);
+      if (!summary.sections.length) return done(502, { error: "The AI didn't return a usable summary. Try again." });
+      return done(200, summary);
     }
 
     const context = [
