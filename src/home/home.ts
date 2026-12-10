@@ -19,6 +19,7 @@ import { getRole, groupWord } from "../role";
 import { cleanFolder } from "./folderLook";
 import { inkOn as folderInk, openFolderEditor } from "./folders";
 import { removeRotunda, renderRotunda } from "./rotunda";
+import { crewPreview, openFriends, waitingChallenges } from "../friends/friends";
 
 /* The home screen: a morning strip over a spinning dial of notes arranged by when they were last opened.
    Recall plays inside the dial's center while the ring turns to each question's note. */
@@ -141,6 +142,41 @@ function markerRail() {
   return `<div class="mrail" aria-label="Your markers">${unsure.length ? `<span class="rlabel">Still unsure</span>${unsure.map(m => `<button class="rchip" data-rail="${m.id}" style="--rc:${courseColor(note(m.noteId)?.courseId)}" title="Open this marker in ${esc(note(m.noteId)?.title || "its note")}">${esc(label(m))}</button>`).join("")}`
     : `<span class="rlabel">Nothing unsure right now</span>`}<button class="rchip map" id="railMap" title="Every marker, as a map"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.500l1.600 4.200 4.400.3-3.400 2.800 1.100 4.300L8 10.700l-3.700 2.400 1.100-4.300L2 6l4.400-.3z"/></svg>${all.length} marker${all.length === 1 ? "" : "s"} · map</button></div>`;
 }
+/* The study crew (src/friends) has its own tab on the right edge of the home screen, the mirror of Recall on the left:
+   your pages this week as a ring, who's in your crew, and a badge when a classmate's challenge is waiting. The first
+   time home opens each day it slides out a little further and says where you stand. */
+const CREW_DAY = "lb-crew-hello";
+function renderCrewTab() {
+  const role = getRole();
+  if (role === "teacher" || role === "parent") { document.querySelector("#frBtn")?.remove(); return; }
+  let tab = document.querySelector<HTMLButtonElement>("#frBtn");
+  if (!tab) {
+    tab = document.createElement("button");
+    tab.id = "frBtn"; tab.className = "crewtab";
+    tab.innerHTML = `<span class="ct-ring" aria-hidden="true"><b></b></span><span class="ct-l">Crew</span><span class="ct-avs" aria-hidden="true"></span><span class="ct-badge" aria-hidden="true"></span><span class="ct-bubble" aria-hidden="true"></span>`;
+    document.body.appendChild(tab);
+    tab.onclick = () => { closePop(); openFriends({ openNote: id => handlers?.openNote(id), onClose: () => { if (alive) void renderMorning(); } }); };
+  }
+  const c = crewPreview(), wait = waitingChallenges();
+  const pct = Math.min(100, Math.round((100 * c.pages) / c.goal)), hit = c.pages >= c.goal;
+  tab.classList.toggle("hit", hit);
+  tab.querySelector<HTMLElement>(".ct-ring")!.style.setProperty("--p", String(pct));
+  tab.querySelector(".ct-ring b")!.textContent = String(c.pages);
+  tab.querySelector(".ct-avs")!.innerHTML = c.avatars.slice(0, 2).map(a => `<i>${esc(a)}</i>`).join("");
+  const badge = tab.querySelector<HTMLElement>(".ct-badge")!;
+  badge.textContent = wait ? String(wait) : ""; badge.hidden = !wait;
+  const said = `${c.pages} of ${c.goal} pages this week${hit ? " · goal hit! 🏆" : ""}${wait ? ` · ${wait} challenge${wait === 1 ? "" : "s"} waiting` : c.n ? ` · crew of ${c.n}` : ""}`;
+  tab.querySelector(".ct-bubble")!.textContent = said;
+  tab.setAttribute("aria-label", `Study crew: ${said}. Leaderboard, challenges and your crew.`);
+  tab.title = "Study crew";
+  let today = "";
+  try { today = localStorage.getItem(CREW_DAY) || ""; } catch { /* storage blocked */ }
+  if (today !== dayKey(Date.now()) && !reducedMotion()) {
+    try { localStorage.setItem(CREW_DAY, dayKey(Date.now())); } catch { /* storage blocked */ }
+    tab.classList.add("hello");
+    setTimeout(() => tab?.classList.remove("hello"), 4800);
+  }
+}
 const ring = (pct: number, color: string, cls = "") => `<span class="ering ${cls}" style="--p:${pct};--c:${color}"></span>`;
 const inDays = (d: number) => (d === 0 ? "today" : d === 1 ? "tomorrow" : `in ${d} days`);
 
@@ -184,6 +220,7 @@ async function renderMorning() {
       : `<button class="chip lbchip" id="lbJoin" title="Join your class to see its leaderboard"><span class="lbico" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.4" fill="currentColor"/><path d="M1.6 13c.3-2.5 2-3.9 4.4-3.9s4.1 1.4 4.4 3.9z" fill="currentColor"/><circle cx="11.6" cy="6.2" r="1.8" fill="currentColor" opacity=".6"/><path d="M11 9.4c2 .1 3.2 1.3 3.5 3.6h-2.6" fill="currentColor" opacity=".6"/></svg></span><small>Classes</small><svg class="lbgo" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}</div>`}</div>`;
   el.querySelectorAll<HTMLButtonElement>(".scope button").forEach(b => b.onclick = async e => { e.stopPropagation(); pop = null; await putLocalMeta({ scope: b.dataset.s as "due" }); renderMorning(); });
   renderSlip(q.length, overdue);
+  renderCrewTab();
   el.querySelectorAll<HTMLButtonElement>("[data-rail]").forEach(b => b.onclick = () => {
     const m = state.markers.get(b.dataset.rail!);
     if (m && note(m.noteId)) { setPendingOpen(m.id); handlers?.openNote(m.noteId); }
@@ -199,7 +236,7 @@ async function renderMorning() {
     closePop();
     openCram({ courseId: b.dataset.cram!, openNote: (noteId, markerId) => { if (markerId) setPendingOpen(markerId); handlers?.openNote(noteId); }, onClose: () => { if (alive && $("#dial") && handlers) renderHome($("#stage")!, handlers, true); } });
   });
-  wireCalendar(el, renderMorning, (noteId, markerId) => { closePop(); if (markerId) setPendingOpen(markerId); handlers?.openNote(noteId); });
+  wireCalendar(el, renderMorning,(noteId, markerId) => { closePop(); if (markerId) setPendingOpen(markerId); handlers?.openNote(noteId); });
   const join = $("#lbJoin");
   if (join) join.onclick = () => { location.hash = "classes"; };
   if ($("#lbBtn") && c?.classId) {
@@ -440,7 +477,8 @@ const titleCase = (t: string) => t.toLowerCase().replace(/(^|\s)\S/g, x => x.toU
 let quizWanted: string | null = null; // "Take it" on a quiz card while away from home: started once home is drawn
 /** The next dial plays the first-look rise again, as on a fresh launch (switching sides). */
 export const replayIntro = () => { introduced = false; };
-addEventListener("lb-role-switched", replayIntro); // the developer side switch (src/devSwitch.ts)
+addEventListener("lb-role-switched", replayIntro);
+addEventListener("lb-crew", () => { if (alive && $("#morning")) renderCrewTab(); }); // a challenge arrived or was played (src/friends) // the developer side switch (src/devSwitch.ts)
 let enteringUntil = 0, redrawLater: ReturnType<typeof setTimeout> | null = null;
 
 export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, keep = false, still = false) {
@@ -569,6 +607,7 @@ export function destroyHome() {
   R = null;
   pop = null;
   document.querySelector("#recallSlip")?.remove();
+  document.querySelector("#frBtn")?.remove();
   removeRotunda();
 }
 

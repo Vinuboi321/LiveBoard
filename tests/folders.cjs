@@ -46,7 +46,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
     await p.keyboard.press("Escape"); await p.waitForSelector("#fsNew");
     ok(!!(await p.$("#folderSheet")) && (await p.$$(".fscard")).length === 2, `Esc goes back to all folders first ${tag}`);
     await p.click('.fscard:has-text("Calculus")'); await p.waitForSelector("#fsNewNote");
-    await p.click("#fsNewNote"); await p.waitForSelector("#editor .ProseMirror");
+    await p.click("#fsNewNote"); await p.waitForSelector(".newpaper, #editor .ProseMirror");
+    if (await p.$(".newpaper")) await p.click("[data-newpaper='blank']"); // a new note asks for its paper first
+    await p.waitForSelector("#editor .ProseMirror");
     ok(!(await p.$("#rotunda")) && !(await p.$("#folderSheet")), `New note here opens a note, and the wheel stays on the home screen ${tag}`);
     await p.click("#editor .ProseMirror"); await p.keyboard.type("Limits and continuity");
     await p.waitForTimeout(700);

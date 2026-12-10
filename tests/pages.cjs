@@ -35,7 +35,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const markerId = await p.$eval("#editor .pin", e => e.dataset.pin);
   await p.click("[data-tab='expand']");
   await p.waitForSelector(".paperpick[data-paper='ruled']");
-  ok((await p.$$eval(".paperpick", e => e.map(x => x.dataset.paper))).join() === "ruled,blank,graph", "Expand offers a new page on ruled, blank or graph paper");
+  ok((await p.$$eval(".paperpick", e => e.map(x => x.dataset.paper))).join() === "ruled,blank,graph,dotted", "Expand offers a new page on lined, blank, graph or dotted paper");
 
   /* ----- with AI: a full page, on ruled paper ----- */
   await p.click(".paperpick[data-paper='ruled']");
@@ -45,7 +45,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok((await p.inputValue("#ptitle")) === "Markers, in depth", "the new page opens, titled from what the AI wrote");
   ok(/Worked example/.test(await p.textContent("#editor")) && /Markers are the only tool/.test(await p.textContent("#editor blockquote")), "it's written in full, under the passage it came from");
   ok(/explain|expand/i.test(asked?.intent || "") && /Markers are the only tool/.test(asked?.passage || ""), "the AI is asked to expand the marked passage, with its note as context");
-  ok(await p.evaluate(() => getComputedStyle(document.querySelector("#editor .body")).backgroundImage.includes("gradient")), "the page is drawn on ruled paper");
+  ok(await p.evaluate(() => getComputedStyle(document.querySelector('#ewrap .pg[data-paper="ruled"]') || document.body).backgroundImage.includes("gradient")), "the page is drawn on ruled paper");
   ok(/Expanded from/.test(await p.textContent(".originbar")) && /Start here/.test(await p.textContent(".originbar")), "the top of the page says which marker it came from");
   ok(await p.evaluate(() => {
     const stage = document.querySelector("#stage"), sheet = document.querySelector("#paper").getBoundingClientRect(), back = document.querySelector(".sheetback .ghost");
@@ -66,7 +66,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(page.paper === "ruled" && page.from?.marker === markerId && page.from?.note === sourceId && marker.pages?.includes(pageId), "the page and the marker point at each other");
 
   /* ----- change the paper; reload keeps it ----- */
-  await p.click("#paperPick [data-p='graph']");
+  await p.click('.notetools [data-a="page"]');
+  await p.click(".ntpop [data-p='graph']");
   await p.waitForTimeout(800);
   await p.reload();
   await p.waitForSelector("#editor .ProseMirror");

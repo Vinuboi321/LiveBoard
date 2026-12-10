@@ -268,6 +268,15 @@ const quizAsks = [];
     const fAfter = await p.locator(".pin.free").first().boundingBox();
     check(Math.abs(fAfter.y - fBefore.y - 110) < 30, `dragging moves a free marker (${Math.round(fAfter.y - fBefore.y)}px)`);
     check(!(await p.$(".mws")), "dragging doesn't open the workspace");
+    const f2 = await p.locator(".pin.free").first().boundingBox();
+    await p.mouse.move(f2.x + f2.width / 2, f2.y + f2.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(f2.x + 700, f2.y + f2.height / 2, { steps: 8 });
+    await p.mouse.up();
+    await p.waitForTimeout(250);
+    const f3 = await p.locator(".pin.free").first().boundingBox(), wb3 = await p.locator("#ewrap").boundingBox();
+    check(f3.x + f3.width <= wb3.x + wb3.width - 4, `a marker dragged past the page's edge stays on the sheet (${Math.round(f3.x + f3.width)} <= ${Math.round(wb3.x + wb3.width)})`);
+    if (await p.$(".mws")) { await p.keyboard.press("Escape"); await p.waitForTimeout(300); }
     await p.locator(".pin.free").first().click();
     await p.waitForSelector(".mws");
     await p.click("[data-tab='related']");

@@ -39,15 +39,38 @@ export interface Note {
   ink?: Stroke[] | null;
   /** The paper the page is drawn on. Unset means the usual plain page. */
   paper?: Paper | null;
+  /** The colour of the note's sheet (sheets.ts SHEETS). Unset follows the app's theme. */
+  sheet?: string | null;
+  /** Pages of a set size instead of one long page: split as you write (auto), or added with Add page (manual).
+      `papers` are the papers of page 2 onwards (page 1 is `paper`). Unset means one long page. */
+  layout?: PageLayout | null;
   /** Set on a page expanded from a marker: which marker, in which note. The marker lists it back in `pages`. */
   from?: { marker: string; note: string } | null;
   deleted?: boolean;
 }
-export type Paper = "ruled" | "blank" | "graph";
+export type Paper = "ruled" | "blank" | "graph" | "dotted";
+export type PageSize = "letter" | "a4" | "slide";
+export interface PageLayout { mode: "auto" | "manual"; size: PageSize; papers?: Paper[] }
 /** One stroke of ink. On the written part of a note (`page` unset) points are fractions of the writing area's width
     (x and y both), so ink scales with the screen; on a PDF page (`page` set) they're fractions of that page. `pts` is
     flat: x, y, pressure (0..1), x, y, pressure, ... */
-export interface Stroke { id: string; tool: "pen" | "hl"; color: string; w: number; page?: number; pts: number[] }
+export interface Stroke {
+  id: string; tool: "pen" | "hl" | "text" | "tape" | "img"; color: string; w: number; page?: number; pts: number[];
+  /** A closed shape drawn with a light wash of its color inside. */
+  fill?: boolean;
+  /** A highlighter drawn in one of the theme's gradients (ink.ts GRADS); `color` is its first stop, for older copies. */
+  grad?: string;
+  /** A text box placed with the Text tool: `pts` is its top-left corner and `w` its font size (for an 800px page). */
+  text?: string;
+  /** A sticky note: a text box on a colored card of this color. */
+  bg?: string;
+  /** How wide a text box can get before it wraps (fractions of the surface), so it stays inside the page edges. */
+  mw?: number;
+  /** A picture placed on the page: `src` is the image (a data: URL), `pts` its top-left corner, `w` its width
+      (for an 800px page) and `ar` its height over its width. */
+  src?: string;
+  ar?: number;
+}
 export interface NotePdf {
   fileId: string; // key in the device's `files` table (a hash of the bytes, so re-adding the same PDF finds it)
   name: string;

@@ -1,0 +1,117 @@
+/* The review games (src/pro/games.ts): the question panel every game uses, and each game's board. Imported by the
+   games themselves, so a game looks the same in the Pro screen and in a classmate duel (src/friends). */
+/* the question panel */
+.gq { border: 1px solid var(--line); border-radius: 18px; padding: 14px; background: var(--desk); display: grid; gap: 10px; transition: opacity .2s; }
+.gq.held { opacity: .55; }
+.gq.flash-good { animation: gqgood .6s ease-out; } .gq.flash-bad { animation: gqbad .45s ease-out; }
+@keyframes gqgood { 30% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 45%, transparent); } }
+@keyframes gqbad { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.gqtop { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.gqfrom { display: inline-flex; align-items: center; gap: 6px; font: 500 11.5px var(--mono); color: var(--muted); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gqfrom i { width: 8px; height: 8px; border-radius: 50%; background: var(--qc); flex: 0 0 auto; }
+.gqstreak { font: 700 12px var(--display); color: var(--g2); white-space: nowrap; }
+.gqq { margin: 0; font: 600 16px/1.35 var(--display); }
+.gqch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gqc { display: flex; align-items: center; gap: 10px; text-align: left; border: 1.5px solid var(--line); background: var(--paper); border-radius: 12px; padding: 9px 12px; font-size: 14px; line-height: 1.3; transition: border-color .12s, transform .12s; }
+.gqc kbd { font: 600 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+@media (hover: hover) { .gqc:not(:disabled):hover { border-color: var(--cobalt); transform: translateY(-1px); } }
+.gqc.right { border-color: var(--good); background: color-mix(in srgb, var(--good) 14%, var(--paper)); opacity: 1; }
+.gqc.wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, var(--paper)); opacity: 1; }
+.gq.compact .gqq { font-size: 15px; }
+
+/* Tower Siege */
+.ts { display: grid; gap: 10px; }
+.tshud { display: flex; align-items: center; justify-content: space-between; font: 600 14px var(--display); }
+.tsside b { font: 700 13px var(--mono); padding: 2px 8px; border-radius: 99px; color: #fff; }
+.tsside.me b { background: var(--g5); } .tsside.foe b { background: var(--g1); }
+.tsclock { font: 700 18px var(--mono); font-variant-numeric: tabular-nums; padding: 2px 12px; border-radius: 10px; background: var(--desk); border: 1px solid var(--line); }
+.tsclock.ot { color: var(--bad); border-color: var(--bad); animation: tsot 1s ease-in-out infinite; }
+@keyframes tsot { 50% { transform: scale(1.06); } }
+.tsfield { position: relative; border-radius: 18px; border: 1px solid var(--line); background: radial-gradient(120% 90% at 50% 100%, color-mix(in srgb, var(--g4) 16%, var(--paper)), var(--paper)); overflow: hidden; }
+.tsfield canvas { display: block; width: 100%; }
+.tsbanner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); font: 700 14px var(--display); padding: 6px 14px; border-radius: 99px; background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow); white-space: nowrap; }
+.tsbanner[data-k="good"] { color: #fff; background: var(--good); border-color: var(--good); } .tsbanner[data-k="bad"] { color: #fff; background: var(--bad); border-color: var(--bad); }
+.tsbanner.on { animation: tsban .3s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes tsban { from { transform: translateX(-50%) scale(.6); opacity: 0; } }
+.tsdeck { display: flex; gap: 12px; align-items: stretch; flex-wrap: wrap; }
+.tsink { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 14px; background: var(--desk); border: 1px solid var(--line); }
+.tsinkl { font: 600 11px var(--mono); text-transform: uppercase; color: var(--muted); }
+.tsinkbar { display: flex; gap: 3px; }
+.tsinkbar i { width: 12px; height: 22px; border-radius: 4px; background: linear-gradient(to top, var(--g6) calc(var(--f, 0) * 100%), color-mix(in srgb, var(--ink) 10%, transparent) 0); }
+.tsink b { font: 800 18px var(--mono); min-width: 20px; color: var(--g6); }
+.tscards { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; min-width: 280px; }
+.tscard { position: relative; display: grid; justify-items: center; gap: 2px; padding: 8px 6px 6px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--paper); transition: transform .12s, border-color .12s; }
+.tscard .ico { font-size: 26px; line-height: 1; }
+.tscard .nm { font: 600 11.5px var(--display); text-align: center; line-height: 1.15; }
+.tscard .cost { position: absolute; top: -8px; right: -6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--g6); color: #fff; font: 800 12px var(--mono); }
+@media (hover: hover) { .tscard:not(:disabled):hover { transform: translateY(-3px); border-color: var(--g6); } }
+.tscard:disabled { opacity: .4; filter: grayscale(.6); }
+
+/* Fleet Hunt */
+.fh { display: grid; gap: 12px; }
+.fhstatus { text-align: center; font: 700 15px var(--display); padding: 8px; border-radius: 12px; background: var(--desk); border: 1px solid var(--line); }
+.fhstatus[data-k="good"] { color: var(--good); } .fhstatus[data-k="bad"] { color: var(--bad); }
+.fhboards { display: flex; gap: 18px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
+.fhside { width: clamp(220px, 46vw, 400px); }
+.fhside.mine { width: clamp(150px, 26vw, 280px); }
+.fhside h4 { margin: 0 0 6px; font: 700 14px var(--display); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; }
+.fhside h4 small { font: 500 12px var(--mono); color: var(--muted); }
+.fhgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 8px; border-radius: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--g4) 22%, var(--paper)), color-mix(in srgb, var(--g5) 22%, var(--paper))); border: 1px solid var(--line); }
+.fhside.mine .fhgrid { opacity: .92; gap: 3px; padding: 6px; }
+.fhc { aspect-ratio: 1; border: 0; border-radius: 7px; padding: 0; background: color-mix(in srgb, var(--paper) 55%, transparent); display: grid; place-items: center; font-size: clamp(12px, 2vw, 18px); transition: transform .12s, background .12s; }
+.fhgrid.armed { box-shadow: 0 0 0 3px color-mix(in srgb, var(--g1) 45%, transparent); }
+.fhgrid.armed .fhc:not(:disabled) { cursor: crosshair; }
+@media (hover: hover) { .fhgrid.armed .fhc:not(:disabled):hover { background: color-mix(in srgb, var(--g1) 35%, var(--paper)); transform: scale(1.08); } }
+.fhc:disabled { opacity: 1; cursor: default; }
+.fhc.ship { background: color-mix(in srgb, var(--ink) 35%, transparent); }
+.fhc.ship u { width: 50%; height: 50%; border-radius: 3px; background: color-mix(in srgb, var(--paper) 55%, transparent); }
+.fhc.miss i { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 40%, transparent); }
+.fhc.hit { background: color-mix(in srgb, var(--g2) 45%, var(--paper)); animation: fhhit .4s ease-out; }
+.fhc.sunk { background: color-mix(in srgb, var(--g1) 55%, var(--paper)); }
+@keyframes fhhit { from { transform: scale(1.4); } }
+
+/* Marker Rush */
+.mr { display: grid; gap: 10px; }
+.mrhud { display: flex; align-items: center; justify-content: space-between; }
+.mrhearts i { font-style: normal; font-size: 22px; color: color-mix(in srgb, var(--ink) 18%, transparent); margin-right: 2px; transition: color .2s, transform .2s; }
+.mrhearts i.on { color: var(--g1); }
+.mrscore { font: 600 14px var(--display); color: var(--muted); } .mrscore b { font: 800 22px var(--mono); color: var(--ink); }
+.mrcombo { font: 800 18px var(--mono); padding: 2px 10px; border-radius: 10px; background: var(--desk); border: 1px solid var(--line); }
+.mrcombo.hot { color: #fff; background: linear-gradient(100deg, var(--g2), var(--g1)); border-color: transparent; animation: tsot .8s ease-in-out infinite; }
+.mrq { margin: 0; font: 700 17px/1.35 var(--display); text-align: center; min-height: 2.7em; }
+.mrfield { --lane: 1; --p: 0; position: relative; height: clamp(300px, 46vh, 420px); display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(to bottom, var(--desk), color-mix(in srgb, var(--g3) 14%, var(--paper))); overflow: hidden; }
+.mrfield.good { animation: gqgood .6s ease-out; } .mrfield.bad { animation: gqbad .45s ease-out; }
+.mrlane { position: relative; border-radius: 12px; background: color-mix(in srgb, var(--paper) 50%, transparent); cursor: pointer; }
+.mrlane:nth-child(odd) { background: color-mix(in srgb, var(--paper) 30%, transparent); }
+.mrblock { position: absolute; left: 4px; right: 4px; top: calc(var(--p) * (100% - 100px)); padding: 8px; border-radius: 12px; background: var(--paper); border: 1.5px solid var(--line); box-shadow: 0 6px 16px -8px rgba(20, 16, 60, .35); font: 600 13px/1.3 var(--display); text-align: center; overflow-wrap: anywhere; max-height: 92px; overflow: hidden; transition: background .2s, border-color .2s, opacity .3s; }
+.mrblock.right { border-color: var(--good); background: color-mix(in srgb, var(--good) 22%, var(--paper)); }
+.mrblock.wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 18%, var(--paper)); }
+.mrblock.gone { opacity: .25; }
+.mrcatch { position: absolute; bottom: 8px; left: calc(6px + var(--lane) * (100% - 12px) / 4); width: calc((100% - 12px) / 4); height: 34px; display: grid; place-items: center; transition: left .14s cubic-bezier(.3, .9, .4, 1.2); pointer-events: none; }
+.mrcatch span { font-size: 28px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .25)); }
+.mrcatch::before { content: ""; position: absolute; inset: 22px 10% 0; border-radius: 99px; background: var(--mark); opacity: .8; }
+.mrhelp { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.mrnews { min-height: 18px; margin-top: -4px; text-align: center; font: 700 13px var(--display); opacity: 0; }
+.mrnews.on { animation: mrnews 2.4s ease-out; } .mrnews[data-k="good"] { color: var(--good); } .mrnews[data-k="bad"] { color: var(--bad); }
+@keyframes mrnews { 0% { opacity: 0; transform: translateY(6px); } 12%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.mrhelp kbd, .gmend kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; margin-right: 3px; }
+
+@media (max-width: 760px) {
+  .tscards { min-width: 0; }
+  .tscard .nm { font-size: 10px; }
+  .mrblock { font-size: 11.5px; padding: 6px 4px; }
+}
+@media (max-width: 480px) { .gqch { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .gq, .mrfield, .tsclock, .mrcombo { animation: none !important; } }
+
+/* what a game earned (src/pro/gain.ts): after a solo game, and after a classmate duel */
+.gmgain { display: grid; gap: 8px; justify-items: center; margin: 0 0 12px; width: min(420px, 100%); }
+.gmxprow { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 10px; width: 100%; }
+.gmxpn { font: 800 15px var(--display); color: var(--g6); }
+.gmlv { font-size: 12.5px; color: var(--muted); white-space: nowrap; } .gmlv b { color: var(--ink); }
+.gmbar { height: 10px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
+.gmbar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--g6), var(--g7)); transition: width .8s cubic-bezier(.2, .8, .3, 1); }
+.gmup { grid-column: 1 / -1; justify-self: center; font: 800 14px var(--display); color: #fff; padding: 4px 12px; border-radius: 99px; background: linear-gradient(90deg, var(--g6), var(--g7)); animation: gmup .5s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes gmup { from { transform: scale(.4); opacity: 0; } }
+.gmtopics { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 12.5px; color: var(--muted); }
+.gmtopics b { color: var(--ink); } .gmtopics em { font-style: normal; font: 700 11px var(--mono); margin-left: 4px; } .gmtopics em.up { color: var(--good); } .gmtopics em.down { color: var(--bad); }

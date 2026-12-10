@@ -48,7 +48,7 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `nothing runs off the side ${tag}`);
 
     // write a note, mark it, and the marker opens
-    await p.click(".hbtn[data-act='blank']"); await p.waitForSelector("#editor .ProseMirror");
+    await p.click(".hbtn[data-act='blank']"); await p.click("[data-newpaper='blank']"); await p.waitForSelector("#editor .ProseMirror");
     await p.click("#editor .ProseMirror"); await p.keyboard.type("Osmosis moves water across a membrane toward the higher solute concentration.");
     await p.evaluate(() => {
       const t = document.querySelector("#editor p").firstChild, r = document.createRange(); r.setStart(t, 0); r.setEnd(t, 30);

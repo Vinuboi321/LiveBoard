@@ -588,11 +588,11 @@ export type ParentSubject = { name: string; color: string; unsure: number; getti
 /** One marker as a parent sees it: its subject, which note it's in (a number, never the note), type, how well it's known, when, and whether it's up for review. */
 export type ParentStar = { s: number; m: number; at: number; n?: number; t?: string; d?: boolean };
 export type ParentProgress = { name: string; studyDays: string[]; days: Record<string, DayProgress>; subjects: ParentSubject[]; stars: ParentStar[] };
-const call = async <T>(fn: string, args: Record<string, unknown> = {}): Promise<T> => {
+const call = async <T>(fn: string, args: Record<string, unknown> = {}, what = "Parents"): Promise<T> => {
   if (!sb) throw new Error("This needs an account, which isn't set up in this version.");
   const { data, error } = await sb.rpc(fn, args);
   // the database hasn't had this version's schema run yet: say so plainly instead of a server error
-  if (error) throw new Error(error.code === "PGRST202" || /Could not find the function/i.test(error.message) ? "Parents aren't switched on for this server yet. Try again soon." : error.message);
+  if (error) throw new Error(error.code === "PGRST202" || /Could not find the function/i.test(error.message) ? `${what} aren't switched on for this server yet. Try again soon.` : error.message);
   return data as T;
 };
 export const parentInvite = async () => ((await call<{ code: string; expires_at: string }[]>("parent_invite")) || [])[0];
@@ -603,3 +603,65 @@ export const parentRedeem = (code: string, name: string) => call<string>("parent
 export const parentRequest = (email: string, name: string) => call<string>("parent_request", { p_email: email, p_name: name });
 export const myStudents = () => call<ChildLink[]>("my_students").then(r => r || []);
 export const parentProgress = (id: string) => call<ParentProgress>("parent_progress", { p_id: id });
+
+/* ---------- classmate challenges (supabase/schema.sql, "Classmate challenges and the study crew") ----------
+   Two people in the same class play the same questions, live or one after the other, and compare scores. */
+export type Classmate = { classId: string; className: string; userId: string; name: string; pages: number; markers: number; mastered: number };
+export type ChallengeQ = { q: string; a: string; choices: string[]; from?: string };
+/** What a challenge is played as: a Quiz Duel, or one of the Pro review games (src/pro/games.ts). */
+export type ChallengeGame = "quiz" | "siege" | "fleet" | "rush";
+export const CHALLENGE_GAMES: ChallengeGame[] = ["quiz", "siege", "fleet", "rush"];
+export type Challenge = { id: string; classId: string; game: ChallengeGame; live: boolean; title: string; mine: boolean; them: string; questions: ChallengeQ[];
+  myScore: number | null; myRight: number | null; myDetail: number[] | null; theirScore: number | null; theirRight: number | null; theirDetail: number[] | null;
+  declined: boolean; createdAt: number; finishedAt: number | null };
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+const pts = (v: unknown) => (Array.isArray(v) ? v.map(Number) : null);
+const asChallenge = (r: Record<string, unknown>): Challenge => ({
+  id: String(r.id), classId: String(r.class_id), game: CHALLENGE_GAMES.includes(r.game as ChallengeGame) ? (r.game as ChallengeGame) : "quiz", live: !!r.live, title: String(r.title || ""), mine: !!r.mine, them: String(r.them || "Classmate"),
+  questions: Array.isArray(r.questions) ? (r.questions as ChallengeQ[]) : [], myScore: num(r.my_score), myRight: num(r.my_right), myDetail: pts(r.my_detail),
+  theirScore: num(r.their_score), theirRight: num(r.their_right), theirDetail: pts(r.their_detail), declined: !!r.declined,
+  createdAt: Date.parse(String(r.created_at)) || Date.now(), finishedAt: r.finished_at ? Date.parse(String(r.finished_at)) : null
+});
+/** Everyone you share a class with, and the pages and markers they finished since `since` (ms) in the course they linked. */
+export const classMates = (since: number) => call<Record<string, unknown>[]>("class_mates", { p_since: Math.round(since) }, "Challenges").then(rows => (rows || []).map(r => ({
+  classId: String(r.class_id), className: String(r.class_name || ""), userId: String(r.user_id), name: String(r.display_name || "Classmate"),
+  pages: Number(r.pages) || 0, markers: Number(r.markers) || 0, mastered: Number(r.mastered) || 0
+} as Classmate)));
+export const sendChallenge = (classId: string, to: string, live: boolean, title: string, questions: ChallengeQ[], game: ChallengeGame = "quiz") =>
+  call<string>("challenge_send", { p_class: classId, p_to: to, p_live: live, p_title: title, p_questions: questions, p_game: game }, "Challenges");
+export const myChallenges = () => call<Record<string, unknown>[]>("my_challenges", {}, "Challenges").then(rows => (rows || []).map(asChallenge));
+export const finishChallenge = (id: string, score: number, right: number, detail: number[]) =>
+  call<{ my_score: number; their_score: number | null }[]>("challenge_finish", { p_id: id, p_score: score, p_right: right, p_detail: detail }, "Challenges").then(r => (r || [])[0] || null);
+export const declineChallenge = (id: string) => call<null>("challenge_decline", { p_id: id }, "Challenges");
+let challengeSubs = 0;
+/** A challenge sent to you, or one of yours being played or turned down (row level security sends only your own). */
+export function subscribeChallenges(cb: (id: string, kind: "new" | "changed") => void): () => void {
+  if (!sb || !session) return () => {};
+  const client = sb;
+  // each listener gets its own channel: asking again for a name already subscribed hands back that channel, which can't take more
+  const ch = client.channel(`challenges-${++challengeSubs}`).on("postgres_changes", { event: "*", schema: "public", table: "challenges" }, (p: { eventType: string; new: Record<string, unknown> }) => {
+    if (p.new?.id) cb(String(p.new.id), p.eventType === "INSERT" ? "new" : "changed");
+  }).subscribe();
+  return () => { void client.removeChannel(ch); };
+}
+/** A live duel's channel: both players send what they do (joined, answered, their score in a game, a streak that hits the
+    other's game, finished, left) and hear the other's. Nothing is stored. */
+export function duelChannel(id: string, onMsg: (event: string, payload: Record<string, unknown>) => void) {
+  if (!sb || !session) return null;
+  const client = sb;
+  let up = false, gone = false, ch: ReturnType<typeof client.channel> | null = null;
+  const open = () => {
+    if (gone) return;
+    const c = ch = client.channel(`duel:${id}`, { config: { broadcast: { self: false } } });
+    for (const ev of ["hi", "go", "ans", "st", "atk", "done", "bye"]) c.on("broadcast", { event: ev }, (m: { payload?: Record<string, unknown> }) => onMsg(ev, m.payload || {}));
+    c.subscribe(status => { up = status === "SUBSCRIBED"; if (up) onMsg("joined", {}); });
+  };
+  // a channel of the same name still closing (you left this duel a moment ago) would be handed back, and can't take new
+  // listeners: wait for it to go
+  const old = client.getChannels().find(c => c.topic === `realtime:duel:${id}`);
+  if (old) void client.removeChannel(old).finally(open); else open();
+  return {
+    send: (event: string, payload: Record<string, unknown> = {}) => { if (up && ch) void ch.send({ type: "broadcast", event, payload }); },
+    leave: () => { gone = true; up = false; if (ch) void client.removeChannel(ch); }
+  };
+}

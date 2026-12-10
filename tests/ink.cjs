@@ -76,12 +76,12 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok((await ink()).length === 2, "with Ink on, the mouse writes");
 
   /* ----- highlighter, eraser, undo ----- */
-  await p.click('.inkbar [data-t="hl"]');
+  await p.click('.notetools .nt[data-t="hl"]');
   await stroke(line(X, Y + 60, X + 180, Y + 60));
   await p.waitForTimeout(300);
   s = await ink();
   ok(s.length === 3 && s[2].tool === "hl", "the highlighter draws a highlighter stroke");
-  await p.click('.inkbar [data-t="erase"]');
+  await p.click('.notetools .nt[data-t="erase"]');
   await stroke(line(X + 90, Y - 14, X + 90, Y + 10, 8));
   await p.waitForTimeout(300);
   s = await ink();
@@ -108,7 +108,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok((await ink()).length === 3, "and undo puts that sweep back too");
 
   /* ----- a loop around handwriting puts a marker on it ----- */
-  await p.click('.inkbar [data-t="lasso"]');
+  await p.click('.notetools .nt[data-t="lasso"]');
   await stroke(loop(X + 110, Y + 5, 150, 30));
   await p.waitForSelector(".mws");
   ok(/Your handwriting here/.test(await p.textContent(".mws")), "looping handwriting places a marker on it and opens it");
@@ -155,7 +155,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   s = await ink();
   ok(s.length === 1 && s[0].page === 0 && s[0].pts[0] > 0.15 && s[0].pts[0] < 0.25 && s[0].pts[1] > 0.45 && s[0].pts[1] < 0.55, "on a PDF page, ink is kept as fractions of that page");
   ok(await inked(".pdfpage canvas.pdfink"), "and drawn on the page");
-  await p.click('.inkbar [data-t="lasso"]');
+  await p.click('.notetools .nt[data-t="lasso"]');
   await stroke(loop(pg.x + pg.width * 0.4, pg.y + pg.height * 0.51, pg.width * 0.3, 40));
   await p.waitForSelector(".mws");
   ok((await p.$$(".pdfpin")).length === 1, "looping handwriting on a PDF page puts a marker on the page");
