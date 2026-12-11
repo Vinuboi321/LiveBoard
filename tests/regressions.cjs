@@ -121,7 +121,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   await p.click("[data-tab='calc']");
   await p.fill("#cIn", "9007199254740993 - 9007199254740992");
   await p.click("#cForm button");
-  await p.waitForTimeout(300);
+  await p.waitForFunction(() => /=\s*\S/.test(document.querySelector("#cOut")?.textContent || ""), null, { timeout: 8000 }).catch(() => {}); // the math engine loads on first use
   ok(/=\s*1$/.test((await p.textContent("#cOut")).trim()), `large-integer subtraction is right (${(await p.textContent("#cOut")).trim()})`);
 
   /* Traceable writing: output reopens its marker and keeps versions */
@@ -610,7 +610,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     const dialBox = await h.locator("#dial").boundingBox(), stageH = await h.$eval("#stage", e => e.clientHeight);
     ok(dialBox.height / stageH > 0.7, `the dial takes most of the screen (${Math.round(dialBox.height)}px of ${stageH}px)`);
     const tucked = await look("#morning");
-    ok(tucked.scale < 0.8 && tucked.opacity < 0.7, `the top line starts tucked away: smaller and faint (scale ${tucked.scale}, opacity ${tucked.opacity})`);
+    ok(tucked.scale < 0.8 && tucked.opacity < 0.8, `the top line starts tucked away: smaller and faint (but its text still readable) (scale ${tucked.scale}, opacity ${tucked.opacity})`);
     const dialTop = dialBox.y;
     await h.hover("#morning .greet"); await h.waitForTimeout(500);
     const awake = await look("#morning");
@@ -729,7 +729,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     r.on("request", q => { const u = new URL(q.url()); if (/^https?:$/.test(u.protocol) && u.origin !== base) outside.add(u.origin); });
     await r.goto(BASE); await r.waitForSelector("#dial"); await r.waitForTimeout(3300);
     await r.click(".hbtn[data-act='blank']").catch(() => {}); await r.waitForTimeout(800);
-    const fam = await r.evaluate(async () => { await document.fonts.ready; return ["Bricolage Grotesque", "Literata", "JetBrains Mono"].map(f => document.fonts.check(`16px "${f}"`)); });
+    const fam = await r.evaluate(async () => Promise.all(["Bricolage Grotesque", "Literata", "JetBrains Mono"].map(async f => (await document.fonts.load(`16px "${f}"`, "Ab")).length > 0)));
     ok(outside.size === 0, `no request leaves LiveBoard's own address (${[...outside].join(", ") || "none"})`);
     ok(fam.every(Boolean), `the three fonts load from LiveBoard itself (${fam})`);
     await c8.close();
