@@ -34,3 +34,18 @@ export async function draftQuiz(slide: Slide, build: boolean, marker?: { id: str
   }
   return { id: crypto.randomUUID(), prompt, image, marker: marker?.id };
 }
+
+/* A web image's credit stays one plain URL (the Commons file page), so rooms, sync and the Flutter app see a string as
+   before; who made it and its licence ride in the fragment, which the file page ignores. */
+// The server keeps credits up to 440 characters (supabase/schema.sql, room quizzes): shorten the text to fit, never the URL.
+export function withCredit(url: string, text: string) {
+  const base = url.split('#')[0];
+  for (let t = text.trim(); t; t = t.slice(0, -4).trim()) { const u = `${base}#credit=${encodeURIComponent(t)}`; if (u.length <= 440) return u; }
+  return base;
+}
+export function creditLabel(url?: string) {
+  if (!url) return '';
+  const m = /#credit=([^#]*)$/.exec(url);
+  let t = ''; try { t = m ? decodeURIComponent(m[1]) : ''; } catch { t = ''; }
+  return t ? `Image: ${t} (Wikimedia Commons)` : 'Image: Wikimedia Commons';
+}

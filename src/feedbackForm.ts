@@ -1,4 +1,5 @@
 import "./feedbackSheet.css";
+import { legalUrl } from "./legal";
 
 /* The Feedback form itself: a sheet from the right with the questions that matter for the pilot. Every question is
    optional and what you type is kept on this device until it's sent. It doesn't know where answers go: the notes side
@@ -45,6 +46,7 @@ export function openFeedbackForm(o: FeedbackOpts) {
       ${teacher ? text("switch", "What do you teach with now? Would you switch?", "e.g. Google Slides, Nearpod, Kahoot") : text("switch", "What do you use for notes now? Would you switch?", "e.g. GoodNotes, Notion, paper")}
       ${text("other", "Anything else?", "", 3)}
       <div class="fbfoot"><button class="btn primary" id="fbSend" ${online ? "" : "disabled"}>Send feedback</button><span class="muted small" id="fbStatus" role="status"></span></div>
+      <p class="muted small fbprivacy">What you write here, and your account if you're signed in, goes to the person who runs LiveBoard, only to improve it. Please leave out anything private. <a href="${legalUrl("privacy")}" target="_blank" rel="noopener">Privacy Policy</a></p>
     </form></div>`;
   document.body.appendChild(wrap);
   const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel);

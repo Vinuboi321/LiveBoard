@@ -201,7 +201,13 @@ const U1 = "11111111-1111-4111-8111-111111111111", U2 = "22222222-2222-4222-8222
   await D.click("#settingsBtn");
   await D.fill("#sEmail", "student@test.edu");
   await D.click("#sIn button");
+  await D.waitForTimeout(400);
+  ok(await D.isHidden("#sCode") && !fake.otp, "no sign-in email until they tick 13 or older and agree to the Terms and Privacy Policy");
+  ok(await D.$eval('#sIn a[href$="terms.html"]', a => a.target === "_blank") && await D.isVisible('#sIn a[href$="privacy.html"]'), "the Terms and Privacy Policy are linked right there");
+  await D.check("#sAgree");
+  await D.click("#sIn button");
   await D.waitForSelector("#sCode:not([hidden])");
+  ok(fake.otp?.data?.age_13_plus === true && /^\d{4}-\d{2}-\d{2}$/.test(fake.otp?.data?.terms_version || "") && !!fake.otp?.data?.terms_agreed_at, `a new account keeps when they agreed, and to which version (${JSON.stringify(fake.otp?.data)})`);
   await D.fill("#sCodeIn", "000000");
   await D.click("#sCode button");
   await D.waitForTimeout(600);
