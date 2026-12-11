@@ -1,0 +1,16 @@
+/* The Privacy Policy and Terms pages: plain, readable, in LiveBoard's colours, no outside fonts. */
+@font-face { font-family: "Bricolage Grotesque"; src: url("/fonts/bricolage.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+:root { color-scheme: light dark; --bg: #F7F7FB; --paper: #FFFFFF; --ink: #1B1730; --muted: #5E5873; --line: #E4E1EE; --accent: #6A2BD9; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14112A; --paper: #1D1938; --ink: #EDEAF7; --muted: #ABA4C4; --line: #312B55; --accent: #B794FF; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 28px 20px 64px; }
+.back { margin: 0 0 22px; }
+h1 { font-size: clamp(30px, 5vw, 40px); line-height: 1.1; margin: 0 0 4px; }
+.updated { margin: 0 0 26px; color: var(--muted); font-size: 14px; }
+h2 { font-size: 20px; margin: 32px 0 6px; }
+p, li { color: var(--ink); }
+ul { padding-left: 22px; } li { margin: 6px 0; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.also { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); }

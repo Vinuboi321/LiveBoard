@@ -412,9 +412,13 @@ export async function initSync(h: Hooks): Promise<boolean> {
   return ok;
 }
 
-export async function signIn(email: string) {
+/** The version of the Terms and Privacy Policy someone agrees to at sign-in (public/terms.html, public/privacy.html). */
+export const TERMS_VERSION = "2026-12-10";
+export async function signIn(email: string, agreed = false) {
   if (!sb) throw new Error("Accounts aren't set up on this server yet.");
-  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin } });
+  if (!agreed) throw new Error("Tick the box to say you're 13 or older and agree to the Terms and Privacy Policy.");
+  // kept with a new account (Supabase stores `data` as the user's metadata when it creates them): when they agreed, and to which version
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin, data: { terms_version: TERMS_VERSION, terms_agreed_at: new Date().toISOString(), age_13_plus: true } } });
   if (error) throw new Error(/rate|seconds/i.test(error.message) ? "Too many sign-in emails just now. Wait a minute and try again." : error.message);
 }
 /** The email also carries a code (6 to 8 digits, set in Supabase). Typing it signs in right here, which matters on iPad: links open in Safari,

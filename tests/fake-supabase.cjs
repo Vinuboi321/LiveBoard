@@ -81,6 +81,7 @@ class FakeSupabase {
         if (body.token !== "123456") return route.fulfill({ status: 403, json: { code: 403, error_code: "otp_expired", msg: "Token has expired or is invalid" } });
         return route.fulfill({ json: FakeSupabase.session(this.codeUser) });
       }
+      if (url.pathname === "/auth/v1/otp") this.otp = JSON.parse(req.postData() || "{}"); // what a sign-in email request carried
       if (url.pathname.startsWith("/auth/v1/")) return route.fulfill({ json: {} });
       const json = (b, status = 200) => route.fulfill({ status, json: b, headers: { "content-type": "application/json" } });
       // functions granted to anon in the real schema (send_feedback) can be called without signing in, if a test opts in

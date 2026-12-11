@@ -150,7 +150,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       ${backlinks.length ? `<div class="backlinks">Linked from ${backlinks.map(m => { const src = note(m.noteId); return src ? `<button data-open="${src.id}">${esc(src.title)}</button>` : ""; }).join("")}</div>` : ""}
       <div class="hint" id="hint">${n.pdf ? "Select words on a page to add a marker, or tap <b>+ Marker</b> to drop one on a picture or diagram." : "Select text to add a marker, or tap <b>+ Marker</b> to drop one anywhere."}</div>
       <div class="sughint" id="sugHint" hidden></div>
-      <div class="editorwrap" id="ewrap"><svg class="strings" id="strings" aria-hidden="true"></svg><div id="editor"></div><div class="stringtags" id="stringTags"></div><div class="rail" id="rail" aria-label="Markers on this page"></div></div>
+      <div class="editorwrap" id="ewrap"><svg class="strings" id="strings" aria-hidden="true"></svg><div id="editor"></div><div class="stringtags" id="stringTags"></div><div class="rail" id="rail" role="region" aria-label="Markers on this page"></div></div>
       <button class="tapzone" id="tapzone" aria-label="Add a line at the end">Tap here to keep writing</button>
       <button class="addpage" id="addPage" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Add page</button>
     </article>`;

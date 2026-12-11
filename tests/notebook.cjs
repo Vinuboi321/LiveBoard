@@ -349,6 +349,13 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click('.themepop [data-palette-pick="halloween"]');
   await p.waitForTimeout(500);
   ok(await p.evaluate(() => { const r = document.documentElement; return r.dataset.palette === "halloween" && r.dataset.season === "halloween" && /svg/.test(getComputedStyle(document.body).backgroundImage); }), "with Pro, Halloween applies with its pattern across the desk");
+  // Your colour: one colour in, the theme follows the golden ratio
+  await p.$eval(".themepop [data-own-in]", i => { i.value = "#e8590c"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); });
+  await p.waitForTimeout(400);
+  const own = await p.evaluate(() => { const r = document.documentElement, cs = getComputedStyle(r); return { pal: r.dataset.palette, g5: cs.getPropertyValue("--g5").trim(), g7: cs.getPropertyValue("--g7").trim(), chips: document.querySelectorAll(".themepop .thchip").length, used: document.querySelector(".themepop [data-palette-pick=own]")?.getAttribute("aria-pressed") }; });
+  ok(own.pal === "own" && own.g5 === "#E8590C" && own.g7 !== own.g5 && own.chips === 4 && own.used === "true", `picking your own colour themes the app from it, with its accent, light and dark shown (${JSON.stringify(own)})`);
+  await p.click('.themepop [data-palette-pick="halloween"]'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => !document.documentElement.style.getPropertyValue("--g5")), "switching away clears your colour from the page");
   await p.keyboard.press("Escape");
   await p.evaluate(() => localStorage.setItem("lb-pro", JSON.stringify({ on: false, trial: true })));
   await p.evaluate(() => dispatchEvent(new StorageEvent("storage", { key: "lb-palette" })));

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { quizPicture } from './slideQuiz';
+import { quizPicture, withCredit } from './slideQuiz';
 
-type Hit={pageid:number;title:string;imageinfo?:{thumburl?:string;descriptionurl:string}[]};
+type Meta={value?:string};
+type Hit={pageid:number;title:string;imageinfo?:{thumburl?:string;descriptionurl:string;extmetadata?:{Artist?:Meta;LicenseShortName?:Meta}}[]};
+/** Who made it and under what licence, from Commons' own metadata (the Artist field is HTML: keep its text). */
+const attribution=(h:Hit)=>{const m=h.imageinfo?.[0].extmetadata,div=document.createElement('div');div.innerHTML=m?.Artist?.value||'';const by=(div.textContent||'').replace(/\s+/g,' ').trim().slice(0,80),lic=(m?.LicenseShortName?.value||'').trim().slice(0,40);return [by,lic].filter(Boolean).join(' · ')};
 export default function QuizImageSearch({onPick,onClose}:{onPick:(image:string,source:string)=>void;onClose:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
   const request=useRef<AbortController|null>(null);
@@ -11,7 +14,7 @@ export default function QuizImageSearch({onPick,onClose}:{onPick:(image:string,s
     request.current?.abort();
     const controller=new AbortController();request.current=controller;
     setHits([]);setStatus('Searching Wikimedia Commons…');
-    const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',gsrnamespace:'6',gsrsearch:query.trim()+' filetype:bitmap',gsrlimit:'18',prop:'imageinfo',iiprop:'url',iiurlwidth:'480'});
+    const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',gsrnamespace:'6',gsrsearch:query.trim()+' filetype:bitmap',gsrlimit:'18',prop:'imageinfo',iiprop:'url|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName',iiurlwidth:'480'});
     try{
       const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params,{signal:controller.signal});
       if(!response.ok)throw Error();
@@ -25,7 +28,7 @@ export default function QuizImageSearch({onPick,onClose}:{onPick:(image:string,s
     const controller=new AbortController();request.current=controller;setStatus('Adding image…');
     try{const r=await fetch(info.thumburl!,{signal:controller.signal});if(!r.ok)throw Error();
       const url=URL.createObjectURL(await r.blob());
-      try{const image=await quizPicture(url);if(!controller.signal.aborted)onPick(image,info.descriptionurl)}finally{URL.revokeObjectURL(url)}
+      try{const image=await quizPicture(url);if(!controller.signal.aborted)onPick(image,withCredit(info.descriptionurl,attribution(hit)))}finally{URL.revokeObjectURL(url)}
     }catch{if(!controller.signal.aborted)setStatus('Could not add this image. Choose another result.')}
   }
   return <dialog ref={dialog} className="image-search-dialog" aria-label="Search web images" onCancel={onClose}>

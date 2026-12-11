@@ -7,6 +7,7 @@ import { MAX_BACKUP_BYTES, validateBackup } from "./backup";
 import { $, armButton, esc, toast } from "./util";
 import { setTheme, themeChoice, type ThemeChoice } from "./theme";
 import { themeCardsHTML, wireThemeCards } from "./themePicker";
+import { legalUrl } from "./legal";
 import { classroomUrl, getRole, setRole, type Role } from "./role";
 import { openClassroom } from "./classroom/open";
 import { parentsSectionHTML, wireParentsSection } from "./parents/studentSide";
@@ -45,7 +46,8 @@ export async function openSettings(section?: string, onChanged?: () => void) {
           <div class="row"><button class="btn" id="sOut">Sign out</button><button class="btn" id="sOutRemove" title="Also delete this account's notes from this device once they're uploaded">Sign out and remove from this device</button></div>
           <p class="muted small">Signing out keeps a copy on this device for next time, unless you remove it. Someone else signing in here never sees it.</p>`
         : !ACCOUNTS ? `<p class="muted">In this test version your notes are saved on this device. Export a backup below to keep a copy.</p>`
-        : `<p class="muted">${parent ? "Sign in to connect to your student." : "Sign in to sync notes across devices, use AI markers and join a class."}</p><form class="row" id="sIn"><input type="email" id="sEmail" required placeholder="Your email" autocomplete="email"><button class="btn primary">Email me a sign-in link</button></form>
+        : `<p class="muted">${parent ? "Sign in to connect to your student." : "Sign in to sync notes across devices, use AI markers and join a class."}</p><form id="sIn"><div class="row"><input type="email" id="sEmail" required placeholder="Your email" autocomplete="email" aria-label="Your email"><button class="btn primary">Email me a sign-in link</button></div>
+          <label class="agree"><input type="checkbox" id="sAgree" required> <span>I'm 13 or older and agree to the <a href="${legalUrl("terms")}" target="_blank" rel="noopener">Terms</a> and <a href="${legalUrl("privacy")}" target="_blank" rel="noopener">Privacy Policy</a>.</span></label></form>
           <form class="row" id="sCode" hidden><input id="sCodeIn" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code from the email" aria-label="Code from the email"><button class="btn primary">Sign in</button></form>
           <p class="muted small" id="sCodeHint" hidden>Tap the link in the email, or type the code from it here. On iPad, use the code if you added LiveBoard to your home screen.</p>`}
       ${user && state.meta.erasedAt ? `<div class="restorebox" role="alert"><p><b>This account's online notes were deleted</b> from another device. The notes on this device weren't uploaded again, and they stay here only.</p><div class="row"><button class="btn" data-export>Download a backup</button><button class="btn" id="sReupload">Upload them again as my account's notes</button></div></div>` : ""}
@@ -77,7 +79,7 @@ export async function openSettings(section?: string, onChanged?: () => void) {
       <button class="btn danger" id="sWipe">Delete everything on this device</button>
       ${user ? `<button class="btn danger" id="sDelServer">Delete my account data</button><p class="muted small">Deletes everything this account stored online and the copy on this device, including changes that haven't uploaded. Download a backup first if you want to keep anything. Other devices signed in to this account keep their own copies but can no longer upload them.</p>` : ""}
     </section>
-    <p class="muted small">LiveBoard · notes are stored on your device${syncConfigured() ? " and, when signed in, in your account" : ""}.</p>`;
+    <p class="muted small legalrow">LiveBoard · notes are stored on your device${syncConfigured() ? " and, when signed in, in your account" : ""}. <a href="${legalUrl("privacy")}" target="_blank" rel="noopener">Privacy Policy</a> · <a href="${legalUrl("terms")}" target="_blank" rel="noopener">Terms</a> · <a href="mailto:26menonv@gmail.com">Contact</a></p>`;
   panel.querySelectorAll<HTMLButtonElement>("[data-export]").forEach(b => b.onclick = () => ($("#sExport", panel!) as HTMLButtonElement | null)?.click());
   const tour = $("#sTour", panel); if (tour) tour.onclick = () => { closeSettings(); dispatchEvent(new Event("lb-start-tour")); };
   $("#sFeedback", panel)!.onclick = () => { closeSettings(); openFeedback(); };
@@ -113,7 +115,7 @@ export async function openSettings(section?: string, onChanged?: () => void) {
     e.preventDefault();
     const email = ($("#sEmail", panel!) as HTMLInputElement).value.trim();
     try {
-      await signIn(email);
+      await signIn(email, ($("#sAgree", panel!) as HTMLInputElement).checked);
       toast(`Check ${email} for a sign-in email.`, 5000);
       $("#sCode", panel!)!.hidden = false; $("#sCodeHint", panel!)!.hidden = false;
       ($("#sCodeIn", panel!) as HTMLInputElement).focus();

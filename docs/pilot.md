@@ -52,6 +52,7 @@ sign-in for students (they join with the 8-character code). On your own device, 
 
 5. **Test it yourself before anyone else** (half an hour, on your phone, an iPad if you can, and a laptop):
    - Sign in on two devices with the emailed code, edit a note on one, see it on the other.
+   - Signing in asks students to confirm they are 13 or older and agree to the Terms and Privacy Policy. For a class with students under 13, they use LiveBoard without accounts (notes stay on their device) until parent consent is in place.
    - Import a real lecture PDF, place markers, ask one, run a calculation.
    - Next morning: the recall shows up and works.
    - Turn on airplane mode, write, turn it off: it syncs.

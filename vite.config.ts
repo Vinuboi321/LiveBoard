@@ -43,13 +43,12 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//, /^\/classroom\.html(?:[?#]|$)/], // the classroom is its own page, with or without ?view=…
+        navigateFallbackDenylist: [/^\/api\//, /^\/(privacy|terms)\.html/, /^\/classroom\.html(?:[?#]|$)/], // the classroom is its own page, with or without ?view=…
         // Precache the app shell plus the calculator and PDF import, so they work offline on first use; diagrams are cached once used.
-        globPatterns: ["index.html", "classroom.html", "assets/classroom-*.{js,css}", "assets/feedbackForm-*.{js,css}", "assets/index-*.{js,css}", "assets/main-*.{js,css}", "assets/mathWorker-*.js", "assets/pdf-*.js", "assets/pdf.worker.min-*.mjs", "*.{svg,png,webmanifest}", "icons/*.png"],
+        globPatterns: ["index.html", "classroom.html", "assets/classroom-*.{js,css}", "assets/feedbackForm-*.{js,css}", "assets/index-*.{js,css}", "assets/main-*.{js,css}", "assets/mathWorker-*.js", "assets/pdf-*.js", "assets/pdf.worker.min-*.mjs", "*.{svg,png,webmanifest}", "icons/*.png", "assets/*-latin-*.woff2"],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         runtimeCaching: [
-          { urlPattern: ({ url }) => url.pathname.startsWith("/assets/"), handler: "CacheFirst", options: { cacheName: "liveboard-assets", expiration: { maxEntries: 300 } } },
-          { urlPattern: ({ url }) => url.origin === "https://fonts.googleapis.com" || url.origin === "https://fonts.gstatic.com", handler: "StaleWhileRevalidate", options: { cacheName: "liveboard-fonts" } }
+          { urlPattern: ({ url }) => url.pathname.startsWith("/assets/"), handler: "CacheFirst", options: { cacheName: "liveboard-assets", expiration: { maxEntries: 300 } } }
         ]
       }
     })

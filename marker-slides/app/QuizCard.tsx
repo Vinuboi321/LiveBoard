@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import QuizImageSearch from './QuizImageSearch';
 import SymbolText from './SymbolText';
-import { quizPicture, type SlideQuiz, type ModelAnswer } from './slideQuiz';
+import { creditLabel, quizPicture, type SlideQuiz, type ModelAnswer } from './slideQuiz';
 
 export function AnswerPane({answer,editing,onChange,onError}:{answer?:ModelAnswer;editing:boolean;onChange:(value:ModelAnswer)=>void;onError:(message:string)=>void}){
   return <section className="answer-pane"><h3>Answer</h3>{editing?<SymbolText label="Answer text" value={answer?.text||''} onChange={text=>onChange({...answer,text})}/>:<p>{answer?.text||'No answer added yet.'}</p>}
@@ -31,7 +31,7 @@ export default function QuizCard({ quiz, editing, review, shared, live, busy, on
           const url = URL.createObjectURL(picked);
           try { onChange({...quiz, credit:undefined,image: await quizPicture(url)}); } catch { onError('Could not read that picture.'); } finally { URL.revokeObjectURL(url); }
         }}/></>}</div></div></section><AnswerPane answer={quiz.modelAnswer} editing={editing} onChange={modelAnswer=>onChange({...quiz,modelAnswer})} onError={onError}/></div>
-    {quiz.credit&&<a href={quiz.credit} target="_blank" rel="noreferrer">Image source</a>}
+    {quiz.credit&&<a href={quiz.credit} target="_blank" rel="noreferrer">{creditLabel(quiz.credit)}</a>}
     {web&&<QuizImageSearch onClose={()=>setWeb(false)} onPick={(image,credit)=>{onChange({...quiz,image,credit});setWeb(false)}}/>}
     <footer className="draft-footer"><button className="primary" disabled={busy||!quiz.prompt.trim()} onClick={onComplete}>Complete draft</button></footer>
     {live && !shared && <button className="primary" disabled={!quiz.prompt.trim() || sending} onClick={async () => {setSending(true); try {await onShare()} finally {setSending(false)}}}>Share question with class</button>}
@@ -42,7 +42,7 @@ export default function QuizCard({ quiz, editing, review, shared, live, busy, on
 export function StudentQuiz({quiz, onSubmit}: {quiz: SlideQuiz & {answered?: boolean}; onSubmit:(answer:string)=>Promise<boolean>}) {
   const [value,setValue] = useState(''), [busy,setBusy] = useState(false), [sent,setSent] = useState(false);
   return <form className="ghost-stage student-quiz" onSubmit={async e=>{e.preventDefault();if(!value.trim()||busy)return;setBusy(true);try{if(await onSubmit(value.trim()))setSent(true)}finally{setBusy(false)}}}>
-    <div className="qa-split"><section><h3>Question</h3><div className="ghost-layout"><h2>{quiz.prompt}</h2>{quiz.image&&<img src={quiz.image} alt="Question visual"/>}{quiz.credit&&/^https:\/\/commons\.wikimedia\.org\//.test(quiz.credit)&&<a className="image-credit" href={quiz.credit} target="_blank" rel="noreferrer">Image: Wikimedia Commons</a>}</div></section><section className="answer-pane"><h3>Answer</h3>
+    <div className="qa-split"><section><h3>Question</h3><div className="ghost-layout"><h2>{quiz.prompt}</h2>{quiz.image&&<img src={quiz.image} alt="Question visual"/>}{quiz.credit&&/^https:\/\/commons\.wikimedia\.org\//.test(quiz.credit)&&<a className="image-credit" href={quiz.credit} target="_blank" rel="noreferrer">{creditLabel(quiz.credit)}</a>}</div></section><section className="answer-pane"><h3>Answer</h3>
     {sent||quiz.answered ? <p role="status">Answer submitted</p> : <><label>Your answer<textarea required maxLength={2000} value={value} onChange={e=>setValue(e.target.value)}/></label><button className="primary" disabled={busy||!value.trim()}>Submit answer</button></>}
   </section></div></form>;
 }

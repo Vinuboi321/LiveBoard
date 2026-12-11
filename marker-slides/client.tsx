@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import Page from "./app/page";
+import "../src/fonts/fonts.css";
 import "./app/globals.css";
 import { initTheme, isDark, onTheme } from "../src/theme";
 import { supabaseRooms } from "../src/classroom/rooms";

@@ -720,6 +720,21 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     await c6.close();
   }
 
+  // Opening LiveBoard and a note contacts nobody but LiveBoard itself: fonts are served locally, there's no tracking.
+  {
+    const c8 = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+    await c8.addInitScript(noAutoRecall);
+    await c8.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
+    const r = await c8.newPage(), base = new URL(BASE).origin, outside = new Set();
+    r.on("request", q => { const u = new URL(q.url()); if (/^https?:$/.test(u.protocol) && u.origin !== base) outside.add(u.origin); });
+    await r.goto(BASE); await r.waitForSelector("#dial"); await r.waitForTimeout(3300);
+    await r.click(".hbtn[data-act='blank']").catch(() => {}); await r.waitForTimeout(800);
+    const fam = await r.evaluate(async () => { await document.fonts.ready; return ["Bricolage Grotesque", "Literata", "JetBrains Mono"].map(f => document.fonts.check(`16px "${f}"`)); });
+    ok(outside.size === 0, `no request leaves LiveBoard's own address (${[...outside].join(", ") || "none"})`);
+    ok(fam.every(Boolean), `the three fonts load from LiveBoard itself (${fam})`);
+    await c8.close();
+  }
+
   // The Themes pop-up covers the dial: no folder, note card or side tab shows through it.
   {
     const c7 = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
