@@ -1,8 +1,10 @@
 import "./styles.css";
-import { initTheme, isDark, onTheme, toggleTheme } from "./theme";
+import { applyTheme, initTheme, isDark, onTheme, setProCheck, toggleTheme } from "./theme";
+import { isPro, onPro } from "./pro/plan";
 import { closeThemePicker, toggleThemePicker } from "./themePicker";
 import { initSession } from "./session";
 initTheme(); // before anything renders, so there is no flash of the other theme
+setProCheck(isPro); onPro(applyTheme); // seasonal themes are Pro: they switch on and off with it
 import { cardFor, destroyHome, diveInto, queueRecall, takeSwipe, installHomeListeners, renderHome, setFocusNote, homeAlive, inRecall } from "./home/home";
 import { destroyNote, flushNote, renderNote } from "./editor/noteView";
 import { fileToHtml } from "./importers";
@@ -301,6 +303,7 @@ async function boot() {
   $("#searchBtn")!.onclick = () => openSearch(openNote);
   // LiveBoard Pro (review games, lecture summaries): its own screen, loaded the first time it's opened
   $("#proBtn")!.onclick = () => { void import("./pro/pro").then(m => m.openPro({ openNote, onClose: refresh })); };
+  addEventListener("lb-open-pro", () => { void import("./pro/pro").then(m => m.openPro({ openNote, onClose: refresh })); }); // a locked seasonal theme
   document.addEventListener("keydown", e => {
     const typing = (e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable='true']");
     if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) { e.preventDefault(); openSearch(openNote); }

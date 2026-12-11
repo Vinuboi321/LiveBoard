@@ -720,6 +720,22 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     await c6.close();
   }
 
+  // The Themes pop-up covers the dial: no folder, note card or side tab shows through it.
+  {
+    const c7 = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+    await c7.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date())); } catch {} });
+    const r = await c7.newPage();
+    await r.goto(BASE); await r.waitForSelector("#dial"); await r.waitForTimeout(3300);
+    await r.click("#paletteBtn"); await r.waitForSelector(".themepop");
+    const through = await r.evaluate(() => {
+      const q = document.querySelector(".themepop").getBoundingClientRect(), bad = [];
+      for (let x = q.left + 6; x < q.right - 6; x += 24) for (let y = q.top + 6; y < q.bottom - 6; y += 24) { const e = document.elementFromPoint(x, y); if (e && !e.closest(".themepop")) bad.push(e.className || e.tagName); }
+      return [...new Set(bad)];
+    });
+    ok(through.length === 0, `nothing on the home screen shows through the Themes pop-up (${through.join(", ")})`);
+    await c7.close();
+  }
+
   await b.close();
   console.log(errs.length ? "\nFAILURES:\n" + errs.join("\n") : "\nALL REGRESSIONS PASS");
   process.exit(errs.length ? 1 : 0);

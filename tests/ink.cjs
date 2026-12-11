@@ -15,6 +15,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
   const p = await ctx.newPage();
   p.setDefaultTimeout(15000);
+  /* the notebook tools live in the note's Marker menu: open it first when a click is aimed at them */
+  { const raw = p.click.bind(p); p.click = async (sel, o) => { if (/\.notetools/.test(sel) && await p.waitForTimeout(80).then(() => p.$("#markMenu[hidden]"))) await raw(await p.isVisible("#fbTools") ? "#fbTools" : "#markTools"); return raw(sel, o); }; }
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -155,7 +157,14 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   s = await ink();
   ok(s.length === 1 && s[0].page === 0 && s[0].pts[0] > 0.15 && s[0].pts[0] < 0.25 && s[0].pts[1] > 0.45 && s[0].pts[1] < 0.55, "on a PDF page, ink is kept as fractions of that page");
   ok(await inked(".pdfpage canvas.pdfink"), "and drawn on the page");
+  ok(await p.isVisible("#fbTools"), "scrolled down a long note, the Format bar has a Tools button (the Marker control is out of sight)");
+  await p.click("#fbTools");
+  const fm = await p.evaluate(() => { const m = document.querySelector("#markMenu").getBoundingClientRect(), t = document.querySelector("#fbTools").getBoundingClientRect(); return { shown: m.height > 0, under: m.top >= t.bottom - 1 && m.top < t.bottom + 30 && m.bottom <= innerHeight + 1 }; });
+  ok(fm.shown && fm.under, `it opens the tools right there, without scrolling back up (${JSON.stringify(fm)})`);
   await p.click('.notetools .nt[data-t="lasso"]');
+  const closed = await p.waitForSelector("#markMenu", { state: "hidden", timeout: 3000 }).then(() => true, () => false);
+  const pg2 = await (await p.$(".pdfpage")).boundingBox();
+  ok(closed && Math.abs(pg2.y - pg.y) < 3, `picking a tool there keeps your place on the page and closes the menu (moved ${Math.round(pg2.y - pg.y)}px)`);
   await stroke(loop(pg.x + pg.width * 0.4, pg.y + pg.height * 0.51, pg.width * 0.3, 40));
   await p.waitForSelector(".mws");
   ok((await p.$$(".pdfpin")).length === 1, "looping handwriting on a PDF page puts a marker on the page");

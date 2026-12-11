@@ -42,6 +42,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
       try {
         if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student");
         localStorage.setItem("lb-toured", "1");
+        localStorage.setItem("lb-recall-auto", (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date())); // the morning's auto recall isn't what this tests
         if (!localStorage.getItem(key)) localStorage.setItem(key, session);
         if (pro && !localStorage.getItem("lb-pro")) localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: false }));
       } catch {}

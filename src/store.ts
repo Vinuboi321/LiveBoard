@@ -66,7 +66,7 @@ export const state = {
   blocked: new Map<string, BlockReason>()
 };
 
-const defaultMeta = (): Meta => ({ key: "meta", studyDays: [], points: 0, scope: "due", showTools: false, lastPull: 0, displayName: "", updatedAt: Date.now(), seeded: false });
+const defaultMeta = (): Meta => ({ key: "meta", studyDays: [], points: 0, scope: "due", showTools: true, lastPull: 0, displayName: "", updatedAt: Date.now(), seeded: false });
 const SYNCED_META: (keyof Meta)[] = ["studyDays", "points", "displayName", "deadlines", "progress"];
 
 /** Open the database for this owner (null = signed out) and load it. Nothing renders before this resolves. */
