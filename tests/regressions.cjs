@@ -723,7 +723,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   // The Themes pop-up covers the dial: no folder, note card or side tab shows through it.
   {
     const c7 = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
-    await c7.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", new Date().toDateString()); } catch {} });
+    await c7.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date())); } catch {} });
     const r = await c7.newPage();
     await r.goto(BASE); await r.waitForSelector("#dial"); await r.waitForTimeout(3300);
     await r.click("#paletteBtn"); await r.waitForSelector(".themepop");
