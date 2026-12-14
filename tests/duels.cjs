@@ -88,6 +88,18 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await f.click('#friends [data-metric="pages"]');
   ok(await f.isVisible('#friends [data-metric="pages"][aria-pressed="true"]') && /2/.test(await f.textContent('#friends .frbar:has-text("Gus") > b')), "the board re-ranks by pages");
 
+  await f.click('#friends [data-tab="crew"]');
+  await f.click("#frAdd");
+  await f.fill("#frName", "Casey");
+  await f.locator(".fremojis button").last().click();
+  ok(await f.locator(".fremojis button").evaluateAll(buttons => buttons.every(b => {
+    const r = b.getBoundingClientRect();
+    return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  })), "all avatars sit above the sticky navigation");
+  ok(await f.inputValue("#frName") === "Casey", "selecting an avatar preserves the name");
+  await f.keyboard.press("Escape");
+  ok(await f.isVisible("#frAdd") && !await f.isVisible("#frName"), "Escape returns to Crew");
+
   // ---- "beat my score": Fran sends five questions and plays them first
   await f.click('#friends [data-tab="duels"]');
   await f.waitForSelector('#friends .frmate:has-text("Gus")');

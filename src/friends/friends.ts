@@ -26,7 +26,7 @@ interface Crew { friends: Friend[]; feed: Event[]; goal: number }
 type Tab = "board" | "duels" | "crew";
 type Metric = "points" | "pages" | "markers" | "mastered";
 
-const KEY = "lb-friends";
+const KEY = import.meta.env?.VITE_SHOWCASE ? "lb-friends-showcase" : "lb-friends";
 const KUDOS = [["🔥", "On fire"], ["👏", "Nice work"], ["🧠", "Big brain"], ["⭐", "Star"]] as const;
 const AVATARS = ["🦊", "🐼", "🐸", "🦁", "🐙", "🦄", "🐧", "🐨", "🐯", "🦉"];
 const COLORS = ["#3A86FF", "#FF7A1A", "#10C49B", "#A24BFF", "#FF4FA3", "#FFB703", "#00B4D8", "#FF5A5F"];
@@ -81,7 +81,9 @@ let pickGame: ChallengeGame | null = null, unhookAnswers: (() => void) | null = 
 
 export function openFriends(o: { onClose?: () => void; openNote?: (id: string) => void; tab?: Tab; play?: string; game?: ChallengeGame } = {}) {
   closeFriends();
-  crew = load(); open = true; onClose = o.onClose || null; if (o.openNote) openNoteFn = o.openNote;
+  crew = load();
+  if (import.meta.env?.VITE_SHOWCASE && !crew.friends.length && !crew.feed.length) sampleCrew();
+  open = true; onClose = o.onClose || null; if (o.openNote) openNoteFn = o.openNote;
   pickGame = o.game && o.game !== "quiz" ? o.game : null;
   counted = false;
   adding = false; logFor = null; view = null; tab = o.tab || tab;
@@ -112,7 +114,8 @@ function onEsc(e: KeyboardEvent) {
   if (e.key !== "Escape") return;
   if (inGame()) { $<HTMLButtonElement>("#friends .frback")?.click(); return; }
   if (view) { view = null; render(); return; }
-  if (logFor || adding) { logFor = null; adding = false; render(); } else closeFriends();
+  if (adding) { $("#frCancel")?.click(); return; }
+  if (logFor) { logFor = null; adding = false; render(); } else closeFriends();
 }
 
 async function refreshMates() {
@@ -132,7 +135,7 @@ function ring(pct: number, color: string, inner: string, size = 54) {
 /* ---------- the hub ---------- */
 function render() {
   const el = $("#friends");
-  if (!el || inGame()) return;
+  if (!el || inGame() || (adding && el.querySelector("#frName"))) return;
   if (view?.kind === "result") { renderResult(el, view); return; }
   const w = myWeek();
   const toPlay = (chs || []).filter(c => !c.mine && c.myScore === null && !c.declined).length;
@@ -149,11 +152,11 @@ function render() {
           <button role="tab" data-tab="crew" aria-selected="${tab === "crew"}">👥 Crew</button>
         </div>
         <div class="frpanel" role="tabpanel">${tab === "board" ? boardTab(w) : tab === "duels" ? duelsTab() : crewTab()}</div>
-        ${adding ? addForm() : ""}
       </div>
       <aside class="frfeed"><h3>Activity</h3>${crew.feed.length ? `<ol>${crew.feed.slice(0, 16).map(e => `<li><span class="fe">${e.emoji}</span><span>${esc(e.text)}<small>${agoLong(e.at)}</small></span></li>`).join("")}</ol>` : `<p class="frnone">Pages, kudos and duels show up here.</p>`}
         <p class="frfine">Your crew and this feed are kept on this device. Classmates and duels go through your account.</p></aside>
-    </div></section>`;
+    </div>${adding ? addForm() : ""}</section>`;
+  if (adding) el.querySelectorAll<HTMLElement>(".frhead, .frbody").forEach(node => node.inert = true);
   wire(el);
   if (!counted) { counted = true; countUp(el); }
 }
@@ -358,10 +361,10 @@ function card(f: Friend) {
   </article>`;
 }
 function addForm() {
-  return `<div class="frform" role="dialog" aria-label="Add a friend"><h3>Add a friend</h3>
+  return `<div class="frform" role="dialog" aria-modal="true" aria-label="Add a friend"><div class="frinvite"><span class="frkick">Study crew</span><h3>Add a friend</h3>
     <label><span>Name</span><input id="frName" maxlength="24" placeholder="e.g. Maya" autocomplete="off"></label>
     <div><span class="frlbl">Avatar</span><div class="fremojis">${AVATARS.map(a => `<button data-av="${a}" aria-pressed="${a === newEmoji}">${a}</button>`).join("")}</div></div>
-    <div class="row"><button class="btn primary" id="frSave">Add to crew</button><button class="btn" id="frCancel">Cancel</button></div></div>`;
+    <div class="row"><button class="btn primary" id="frSave">Add to crew</button><button class="btn" id="frCancel">Cancel</button></div></div></div>`;
 }
 
 /** Redraws without losing the place: the main column scrolls on wide screens, the whole body on narrow ones. */
@@ -406,7 +409,7 @@ function wire(el: HTMLElement) {
   el.querySelector<HTMLButtonElement>("#frAdd")?.addEventListener("click", () => { adding = true; render(); el.querySelector<HTMLInputElement>("#frName")?.focus(); });
   el.querySelector<HTMLButtonElement>("#frSample")?.addEventListener("click", sampleCrew);
   on("[data-av]", b => { newEmoji = b.dataset.av!; el.querySelectorAll("[data-av]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
-  el.querySelector<HTMLButtonElement>("#frCancel")?.addEventListener("click", () => { adding = false; keepScroll(render); });
+  el.querySelector<HTMLButtonElement>("#frCancel")?.addEventListener("click", () => { adding = false; keepScroll(render); el.querySelector<HTMLElement>("#frAdd")?.focus(); });
   const name = el.querySelector<HTMLInputElement>("#frName");
   const add = () => {
     const n = name?.value.trim().replace(/\s+/g, " ").slice(0, 24);

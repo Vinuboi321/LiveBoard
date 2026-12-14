@@ -52,7 +52,7 @@ const MAX_SPREAD = 16;
 
 interface Item { b: Band; label: string; ns: Note[]; w: number; loose?: boolean; more?: boolean; custom?: Course; add?: boolean; span: number; ang: number; W: number; x: number; y: number; near: number; tilt: number }
 /** One recall session. `typed` is what the student wrote from memory for the current question; `missed` collects the ones answered "Again". */
-interface Recall { queue: string[]; i: number; revealed: boolean; got: number; done: boolean; k: number; typed: string; missed: string[]; cram: string | null; ai: string | null; checking: boolean; flipped?: boolean; results: boolean[]; spoke?: boolean; quiz?: QuizRun }
+interface Recall { grading?: boolean; queue: string[]; i: number; revealed: boolean; got: number; done: boolean; k: number; typed: string; missed: string[]; cram: string | null; ai: string | null; checking: boolean; flipped?: boolean; results: boolean[]; spoke?: boolean; quiz?: QuizRun }
 /** A teacher's pop quiz being taken: its questions, the student's marks and words so far, and how sending went. */
 interface QuizRun { id: string; title: string; className: string; teacher: string; required: boolean;
   /** In the order this student sees them: each with its place in the teacher's list (orig) and the order of its options (view). */
@@ -1112,8 +1112,12 @@ async function aiCheck(id: string, q: string, a: string) {
   showRecall();
 }
 async function grade(m: Marker, good: boolean) {
-  if (!R) return;
-  await gradeMarker(m, good);
+  if (!R || R.grading || R.done || R.queue[R.i] !== m.id) return;
+  const run = R;
+  run.grading = true;
+  try { await gradeMarker(m, good); }
+  finally { run.grading = false; }
+  if (R !== run) return;
   if (good) R.got++; else R.missed.push(m.id);
   R.results.push(good);
   R.i++;
@@ -1125,7 +1129,7 @@ async function grade(m: Marker, good: boolean) {
     R.done = true;
     if (!doneToday()) await putMeta({ studyDays: [...state.meta.studyDays, dayKey(Date.now())] });
   }
-  showRecall();
+  if (R === run) showRecall();
 }
 /* ---------- pop quizzes ----------
    A teacher's pop quiz runs in the same sheet as recall, one question at a time: answer from memory (typed or out
@@ -1362,7 +1366,7 @@ function renderSlip(due: number, overdue: number) {
   }
   // The first time LiveBoard is opened each day with something due, recall opens by itself, once the dial has settled.
   // Not over the welcome, the tour, or a sheet that's already open; if it can't open now it waits for the next visit today.
-  if (due && !doneToday() && !quiz) {
+  if (!import.meta.env.VITE_SHOWCASE && due && !doneToday() && !quiz) {
     let opened = "";
     try { opened = localStorage.getItem(RECALL_DAY) || ""; } catch { /* storage blocked: still open it */ }
     if (opened !== dayKey(Date.now()) && !autoTimer) autoTimer = setTimeout(() => {

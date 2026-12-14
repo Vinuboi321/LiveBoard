@@ -9,7 +9,7 @@ import { esc } from "./util";
    that to send someone back to the notes side). */
 export type Role = "individual" | "student" | "teacher" | "parent";
 const ROLES: Role[] = ["individual", "student", "teacher", "parent"];
-const KEY = "liveboard-role";
+const KEY = import.meta.env?.VITE_SHOWCASE ? "liveboard-role-showcase" : "liveboard-role";
 let memo: Role | null = null; // used when storage is blocked, so the choice still holds for this visit
 
 export const isRole = (r: unknown): r is Role => ROLES.includes(r as Role);

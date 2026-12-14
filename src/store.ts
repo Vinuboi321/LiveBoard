@@ -35,7 +35,7 @@ class LiveBoardDB extends Dexie {
   }
 }
 
-export const ANON_DB = "liveboard";
+export const ANON_DB = import.meta.env?.VITE_SHOWCASE ? "liveboard-showcase-v1" : "liveboard";
 export const dbNameFor = (owner: string | null) => (owner ? `liveboard-u-${owner.replace(/[^\w-]/g, "")}` : ANON_DB);
 export let db: LiveBoardDB = new LiveBoardDB(ANON_DB);
 export const openDb = (name: string) => new LiveBoardDB(name);

@@ -73,7 +73,7 @@ async function welcome(p, pick) {
       seen.push([await p.textContent("#tourTitle"), await p.evaluate(() => !document.querySelector("#tour").classList.contains("nohole"))]);
     }
     const titles = seen.map(x => x[0]);
-    ok(["Your learning map", "The dial is time", "Settings"].every(t => titles.includes(t)) && titles.length <= 4, `then a few stops: the learning map, the dial and Settings (${titles.join(" / ")}) ${tag}`);
+    ok(["Your learning map", "The dial is time", "Study together", "Settings"].every(t => titles.includes(t)) && titles.length <= 5, `then a few stops: the learning map, the dial and Settings (${titles.join(" / ")}) ${tag}`);
     ok(seen.every(([, hole]) => hole), `every stop spotlights what it's about ${tag}`);
     await p.click("#tourFinish"); await p.waitForSelector("#tour", { state: "detached" });
     ok(await p.evaluate(() => localStorage.getItem("lb-toured")) === "1", `finishing marks it done ${tag}`);
