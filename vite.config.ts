@@ -1,7 +1,18 @@
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-const artifact = !!process.env.ARTIFACT; // single-file build for a claude.ai artifact preview
+// Only this PR's Vercel preview uses the populated showcase at the root.
+// Keep Vite's external script and style tags to respect the hosted CSP.
+const previewDemo = process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "feature/investor-walkthrough";
+if (previewDemo || process.env.VITE_SHOWCASE === "1") {
+  process.env.VITE_SHOWCASE = "1";
+  process.env.VITE_DEV_SWITCH = "0";
+  process.env.VITE_SUPABASE_URL = "";
+  process.env.VITE_SUPABASE_ANON_KEY = "";
+  process.env.LIVEBOARD_PRO_CHECKOUT_URL = "";
+  process.env.LIVEBOARD_ACCOUNTS = "0";
+}
+const artifact = previewDemo || !!process.env.ARTIFACT; // single-file build for a claude.ai artifact preview
 const artifactPage = process.env.ARTIFACT_PAGE || "index"; // "classroom" builds the teacher side's preview instead
 
 export default defineConfig({
@@ -58,6 +69,6 @@ export default defineConfig({
     proxy: { "/api/rooms": process.env.CLASSROOM_API_PROXY || "http://127.0.0.1:5173", ...(process.env.API_PROXY ? { "/api/marker": process.env.API_PROXY } : {}) }
   },
   build: artifact
-    ? { target: "es2022", outDir: artifactPage === "classroom" ? "dist-artifact-classroom" : "dist-artifact", cssCodeSplit: false, assetsInlineLimit: 100_000_000, modulePreload: false, chunkSizeWarningLimit: 99999, rollupOptions: { ...(artifactPage === "classroom" ? { input: "classroom.html" } : {}), output: { inlineDynamicImports: true } } }
+    ? { target: "es2022", outDir: previewDemo ? "dist" : artifactPage === "classroom" ? "dist-artifact-classroom" : "dist-artifact", cssCodeSplit: false, assetsInlineLimit: 100_000_000, modulePreload: false, chunkSizeWarningLimit: 99999, rollupOptions: { ...(artifactPage === "classroom" ? { input: "classroom.html" } : {}), output: { inlineDynamicImports: true } } }
     : { target: "es2022", chunkSizeWarningLimit: 1600, rollupOptions: { input: { main: "index.html", classroom: "classroom.html" } } }
 });
