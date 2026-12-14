@@ -13,7 +13,7 @@ export const PLANS: Record<PlanId, { label: string; price: string; per: string; 
   yearly: { label: "Yearly", price: "$39.99", per: "/ year", note: "Save 33%" }
 };
 
-const KEY = "lb-pro";
+const KEY = import.meta.env?.VITE_SHOWCASE ? "lb-pro-showcase" : "lb-pro";
 interface ProState { on: boolean; plan: PlanId; since: number; trial: boolean }
 const listeners = new Set<() => void>();
 
