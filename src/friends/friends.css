@@ -79,7 +79,13 @@
 .frempty-art span { font-size: 30px; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: var(--desk); border: 2px solid var(--paper); margin-left: -12px; animation: pwfloat 3s ease-in-out infinite; animation-delay: calc(var(--i) * .25s); }
 @keyframes pwfloat { 50% { transform: translateY(-7px) rotate(-4deg); } }
 
-.frform { position: absolute; inset: 0; z-index: 2; display: grid; align-content: center; justify-items: stretch; gap: 14px; padding: 24px max(24px, calc(50% - 220px)); background: color-mix(in srgb, var(--paper) 92%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fadein .2s; }
+.frform { position: absolute; inset: 0; z-index: 6; display: flex; overflow: auto; overscroll-behavior: contain; padding: 16px; background: color-mix(in srgb, var(--desk) 74%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.frinvite { margin: auto; width: min(100%, 480px); min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; padding: clamp(18px, 4vw, 32px); border: 1px solid var(--line); border-radius: 24px; background: radial-gradient(ellipse at top right, color-mix(in srgb,var(--g6) 14%, transparent), transparent 55%), var(--paper); box-shadow: 0 22px 70px #100b3033; }
+.frinvite .frkick { margin-bottom: -12px; }
+.frinvite input { min-width: 0; width: 100%; color: var(--ink); }
+.frinvite .row { flex-wrap: wrap; }
+.frinvite .fremojis { display: grid; grid-template-columns: repeat(5, 42px); justify-content: space-between; gap: 10px 2px; }
+@media (max-width: 320px) { .frinvite .fremojis { grid-template-columns: repeat(4, 42px); } }
 .frform h3 { margin: 0; font: 800 22px var(--display); }
 .frform label { display: grid; gap: 6px; }
 .frform label span, .frlbl { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
@@ -487,3 +493,7 @@
 .dlresult .gmgain { margin: -4px 0 0; }
 @media (max-width: 760px) { .frgames { grid-template-columns: 1fr 1fr; } .vgbar { grid-template-columns: 1fr 1fr; } .vgmid { display: none; } .vgp strong { font-size: 19px; } }
 @media (prefers-reduced-motion: reduce) { .vgzap, .frpick, .vgp strong.bump { animation: none !important; } }
+
+@container (max-width: 420px) {
+  .frtabs button { flex: 1 1 auto; min-width: 0; flex-wrap: wrap; gap: 3px; font-size: 12px; padding: 6px 2px; }
+}
