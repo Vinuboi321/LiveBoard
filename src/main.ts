@@ -18,7 +18,7 @@ import { pickPaper } from "./paperPicker";
 import { newMarker } from "./store";
 import { renderTeacher } from "./teacher/workspace";
 import { mdToNoteHtml } from "./md";
-import { getRole, pickRole, roleFromAddress } from "./role";
+import { getRole, pickRole, roleFromAddress, setRole } from "./role";
 import { FRESH, installDevSwitch } from "./devSwitch";
 import { ANON_DB } from "./store";
 import { sb } from "./sync";
@@ -268,7 +268,8 @@ async function boot() {
   applyPilot(openFeedback);
   roleFromAddress();
   if (!PILOT) installDevSwitch(); // the dev switch is for development only (see src/devSwitch.ts); testers never see it
-  const fresh = !PILOT && await freshStart();
+  const fresh = !import.meta.env.VITE_SHOWCASE && !PILOT && await freshStart();
+  if (import.meta.env.VITE_SHOWCASE && !["student", "individual"].includes(getRole() || "")) setRole("student");
   let role = getRole();
   const firstRun = !role;
   if (role) document.documentElement.dataset.role = role;
@@ -314,6 +315,7 @@ async function boot() {
   // the marker tour: once, right after the welcome, for the notes side (src/tour.ts); Settings → Help replays it
   const tour = () => startTour({ openNote, goHome });
   addEventListener("lb-start-tour", () => { if (location.hash) goHome(); setTimeout(tour, 350); });
+  if (import.meta.env.VITE_SHOWCASE) (await import("./showcase")).showcase(openNote, tour);
   if (firstRun && role !== "teacher" && role !== "parent" && !tourDone()) setTimeout(tour, 900);
   // a parent asked to follow this student's progress: say so on the home screen
   if (role === "student") void noticeParentAsks(() => openSettings("parents", refresh));

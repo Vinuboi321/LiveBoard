@@ -104,6 +104,7 @@ export async function localIntent(raw: string, examDate?: string | null): Promis
 /* ---------- AI ---------- */
 let health: Promise<{ ai: boolean; model?: string }> | null = null;
 export function aiHealth() {
+  if (import.meta.env?.VITE_SHOWCASE) return Promise.resolve({ ai: false, model: undefined });
   if (!health) {
     health = fetch("/api/marker", { method: "GET" })
       .then(r => (r.ok ? r.json() : { ai: false }))

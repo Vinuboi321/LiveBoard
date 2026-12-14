@@ -2301,7 +2301,9 @@ body:has(.fcback) .focuscue { display: none; }
 .tourcard h3 { margin: 8px 0 6px; font: 800 20px/1.15 var(--display); letter-spacing: -.01em; }
 .tourcard p { margin: 0; font-size: 14.5px; line-height: 1.45; color: color-mix(in srgb, var(--ink) 85%, transparent); }
 .tourtop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.tourdots { display: flex; gap: 5px; }
+.tourdots { display: flex; flex: 1; gap: 4px; min-width: 0; }
+.tourcard { max-height: calc(100dvh - 28px); overflow: auto; overscroll-behavior: contain; }
+.tourskip { flex: none; }
 .tourdots i { width: 7px; height: 7px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 15%, transparent); transition: width .3s, background .3s; }
 .tourdots i.past { background: color-mix(in srgb, var(--g7) 55%, transparent); }
 .tourdots i.now { width: 20px; background: linear-gradient(90deg, var(--g6), var(--g7)); }

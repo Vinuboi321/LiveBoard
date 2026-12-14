@@ -71,7 +71,7 @@ const openPractice = () => { const m = practiceMarker(); return m ? document.que
    of the app gets a stop or two at the end. */
 function build(h: H): Step[] {
   return [
-    { key: "intro", title: "Markers, in two minutes", body: "In LiveBoard you don't hunt through toolbars. You mark the words that matter, and the marker does the rest: explains, draws, calculates, formats, and quizzes you on it later. Let's make one on a practice note.",
+    { key: "intro", title: "Markers, in two minutes", body: "Mark a sentence you want to remember. Attach a question or calculation, then bring it back for practice tomorrow. Try it on a sample page.",
       actions: [{ id: "tourGo", label: "Start", primary: true, run: async () => { noteId = await practiceNote(); h.openNote(noteId); go(step("select")); } }] },
     { key: "select", target: firstPara, title: "Select a sentence", body: "Drag across the first sentence. On a phone or iPad, press and hold a word, then drag.",
       actions: [{ id: "tourSelect", label: "Select it for me", run: selectFirstSentence }],
@@ -80,7 +80,7 @@ function build(h: H): Step[] {
       done: () => !!document.querySelector(".mws") && !!practiceMarker(),
       lost: () => (visible(document.querySelector(".floatbtn.place")) || document.querySelector(".mws") ? null : step("select")) },
     { key: "tell", target: () => document.querySelector(".mws"), title: "Tell it what you want", body: "Type what you want in plain words: explain it, give an example, calculate, make it a list. Try asking it to bring this back tomorrow.",
-      actions: [{ id: "tourRemind", label: "Type “remind me tomorrow”", primary: true, run: () => {
+      actions: [{ id: "tourRemind", label: "Remind me tomorrow", primary: true, run: () => {
         const ta = document.querySelector<HTMLTextAreaElement>("#mIn"), form = document.querySelector<HTMLFormElement>("#aForm");
         if (!ta || !form) return;
         ta.value = "remind me tomorrow"; ta.dispatchEvent(new Event("input", { bubbles: true })); form.requestSubmit();
@@ -105,13 +105,17 @@ function build(h: H): Step[] {
       before: () => topOfHome(), skip: () => !visible(document.querySelector(".mrail")), actions: [next()] },
     { key: "pin", target: () => document.querySelector("#mPin .mpstem"), title: "Your latest marker, pinned", body: "The marker you made last stands out of the dial like a pin, with its words on the flag. Tap it any time to jump straight back to it.",
       before: () => topOfHome(), skip: () => !document.querySelector("#mPin"), actions: [next()] },
-    { key: "recall", target: () => document.querySelector("#recallSlip"), title: "Every morning: Recall", body: "Recall, on the left edge, quizzes you on what you marked. Your practice marker comes back tomorrow morning. Answering keeps your streak going and moves markers toward mastered.",
+    { key: "recall", target: () => document.querySelector("#recallSlip"), title: "Every morning: Recall", body: "Recall, on the left edge, quizzes you on what you marked. Use a reminder to bring a marker back tomorrow. Answering keeps your streak going and moves markers toward mastered.",
       actions: [next()] },
     { key: "map", target: () => document.querySelector("#follow"), title: "Your learning map", body: "Scroll down from the dial: your latest markers, and a sky where every marker is a star, brighter as you master it. <b>Open your map</b> shows all of it over time.",
       before: () => document.querySelector("#follow")?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" }),
       skip: () => !document.querySelector("#follow"), actions: [next()] },
-    { key: "dial", target: () => document.querySelector("#dial"), title: "The dial is time", body: "Notes sit around the dial by when you last opened them. Spin it to go back in time; older weeks fold into coloured folders. The wheel on the right edge has them by subject.",
+    { key: "dial", target: () => document.querySelector("#dial"), title: "The dial is time", body: "Notes sit around the dial by when you last opened them. Spin it to go back in time; older weeks fold into coloured folders. Use the wheel on the right to browse by subject.",
       before: () => topOfHome(), actions: [next()] },
+    { key: "plan", target: () => document.querySelector("#calBtn"), skip: () => !visible(document.querySelector("#calBtn")),
+      title: "Plan your next session", body: getRole() === "student" ? "Put an exam on the calendar. Its countdown opens a Cram session built from your course notes and markers." : "Pick a day to start a dated note, or set a repeating study block for a project.", actions: [next()] },
+    { key: "crew", target: () => document.querySelector("#frBtn"), skip: () => !visible(document.querySelector("#frBtn")),
+      title: "Study together", body: "Set a weekly page goal in Crew. Track progress with friends, send kudos and try a practice challenge with Pro.", actions: [next()] },
     { key: "settings", target: () => document.querySelector("#settingsBtn"), title: "Settings", body: `Sign in to keep your notes on every device, ${getRole() === "student" ? "let a parent follow your progress (<b>Parents</b>), " : ""}change the look, and replay this tour from <b>Help</b>.`,
       actions: [PILOT ? next() : { id: "tourFinish", label: "Got it", primary: true, run: () => finish(true) }] },
     // the test build ends on the Feedback button

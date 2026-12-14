@@ -40,7 +40,7 @@ export async function openSettings(section?: string, onChanged?: () => void) {
   $("#sBody", panel)!.innerHTML = `
     <section id="account"><h3>Account</h3>
       <p class="muted classroom-row">You're using LiveBoard ${{ individual: "for <b>yourself</b>: notes, notebooks and a calendar, with no class features.", student: `as a <b>student</b>. In class, <a class="classroom-link" id="studentDiscussion" href="${esc(classroomUrl("student"))}">join a live lesson</a> with your teacher's code.`, teacher: `as a <b>teacher</b>: <a class="classroom-link" id="teacherPresentation" href="${esc(classroomUrl("teacher"))}">Presentations</a> and live classes, plus <a class="classroom-link" href="#teacher">Worksheets</a> from your PDFs.`, parent: "as a <b>parent</b>: you follow how your student is doing, once they allow it." }[role]}</p>
-      <div class="seg roleseg" id="sRole" role="radiogroup" aria-label="Use LiveBoard as">${(["individual", "student", "parent", "teacher"] as const).map(r => `<button role="radio" data-to="${r}" aria-checked="${role === r}">${{ individual: "Just me", student: "Student", teacher: "Teacher", parent: "Parent" }[r]}</button>`).join("")}</div>
+      <div class="seg roleseg" id="sRole" role="radiogroup" aria-label="Use LiveBoard as">${(["individual", "student", "parent", "teacher"] as const).filter(r => !import.meta.env.VITE_SHOWCASE || r === "student" || r === "individual").map(r => `<button role="radio" data-to="${r}" aria-checked="${role === r}">${{ individual: "Just me", student: "Student", teacher: "Teacher", parent: "Parent" }[r]}</button>`).join("")}</div>
       ${!syncConfigured() ? `<p class="muted">Notes are saved on this device only. Export a backup to move them.</p>`
         : user ? `<p>Signed in as <b>${esc(user.email)}</b>. Notes sync across your devices.${pendingCount() ? ` <span class="muted">${pendingCount()} change${pendingCount() === 1 ? "" : "s"} waiting to upload.</span>` : ""}</p>
           <div class="row"><button class="btn" id="sOut">Sign out</button><button class="btn" id="sOutRemove" title="Also delete this account's notes from this device once they're uploaded">Sign out and remove from this device</button></div>
@@ -95,6 +95,7 @@ export async function openSettings(section?: string, onChanged?: () => void) {
     if (!to || to === role) return;
     closeSettings();
     setRole(to);
+    if (import.meta.env.VITE_SHOWCASE) { location.reload(); return; }
     if (to === "teacher") void openClassroom("teacher");
     else if (location.hash) location.hash = ""; else onChanged?.();
   });
