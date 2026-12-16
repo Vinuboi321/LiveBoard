@@ -3080,3 +3080,9 @@ html.themefade, html.themefade *, html.themefade *::before, html.themefade *::af
 .agree { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 2px; font-size: 13px; line-height: 1.45; color: var(--muted); cursor: pointer; }
 .agree input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--cobalt); }
 .agree a, .legalrow a { color: var(--cobalt); text-underline-offset: 2px; }
+
+/* a marker dropped on a PDF page shows the words it read there */
+.wsanchor .readfrom { display: block; margin-bottom: 4px; font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.readingdots::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: readdots 1.2s steps(4) infinite; }
+@keyframes readdots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+@media (prefers-reduced-motion: reduce) { .readingdots::after { animation: none; } }

@@ -1,7 +1,8 @@
 import DOMPurify from "dompurify";
 import { mdToNoteHtml } from "../md";
 import { openPdf, fileHash, pdfjs } from "../pdf";
-import { getFile, markersOf, newMarker, note, onChange, pdfPlain, putFile, putMarker, state } from "../store";
+import { getFile, markersOf, newMarker, note, onChange, patchNote, pdfPlain, putFile, putMarker, state } from "../store";
+import { linesFromTextLayer, ocrLines, passageNear, reading, type Line } from "./pdfRead";
 import type { Marker, Note, PdfCard } from "../types";
 import { esc, toast, uid } from "../util";
 import { paintPin, renderMermaid } from "./extensions";
@@ -300,8 +301,55 @@ export function mountPdf(host: HTMLElement, n: Note, opts: Opts) {
     state.markers.set(m.id, m);
     void putMarker(m);
     paintPage(+pg.dataset.page!);
+    reading.add(m.id);
     setTimeout(() => opts.openBox(m.id, pg.querySelector(`[data-pin="${CSS.escape(m.id)}"]`)), 30);
+    void readSpot(m.id, +pg.dataset.page!, (x - box.left) / box.width, (y - box.top) / box.height);
     return true;
+  }
+
+  /* ----- reading the words where a marker was dropped (src/editor/pdfRead.ts) ----- */
+  const ocrd = new Map<number, Promise<Line[]>>(); // page -> its lines, read once per visit
+  /** The page drawn sharp enough to read (about 1800px wide), on this device; then its lines. A page that had no text
+      layer keeps what was read as its text, so later markers, Related and search see it too. */
+  function pageByOcr(i: number): Promise<Line[]> {
+    let p = ocrd.get(i);
+    if (!p) {
+      p = (async () => {
+        if (!doc) throw new Error("The PDF isn't open on this device.");
+        const page = await doc.getPage(i + 1);
+        const vp = page.getViewport({ scale: Math.min(4, 1800 / (pdf.size[i]?.[0] || 612)) });
+        const c = document.createElement("canvas");
+        c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+        const g = c.getContext("2d")!;
+        g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+        await page.render({ canvasContext: g, viewport: vp }).promise;
+        const { lines, text } = await ocrLines(c);
+        const cur = (note(noteId) || n).pdf;
+        if (cur && text && !(cur.text[i] || "").trim()) {
+          const t = [...cur.text]; t[i] = text.slice(0, 6000);
+          await patchNote(noteId, { pdf: { ...cur, text: t } });
+        }
+        return lines;
+      })();
+      ocrd.set(i, p);
+      p.catch(() => ocrd.delete(i));
+    }
+    return p;
+  }
+  async function readSpot(id: string, i: number, px: number, py: number) {
+    try {
+      const hasText = ((note(noteId) || n).pdf?.text[i] || "").trim().length > 20;
+      let lines = hasText ? linesFromTextLayer(pages[i]) : [];
+      if (!lines.length) lines = await pageByOcr(i);
+      const passage = passageNear(lines, px, py);
+      const latest = state.markers.get(id);
+      if (passage && latest && !latest.text) await putMarker({ ...latest, text: passage });
+    } catch {
+      toast("This part of the page couldn't be read. You can still ask the marker about it.");
+    } finally {
+      reading.delete(id);
+      dispatchEvent(new CustomEvent("lb-marker-read", { detail: id }));
+    }
   }
 
   /* ----- what the marker card asks of the note, for markers on these pages ----- */
