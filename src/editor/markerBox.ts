@@ -2,6 +2,7 @@ import { bindJourney, journeyHTML, compareMarker, closeComparison } from "./jour
 import { bindResize, endResize, markerSize, onCardSize } from "./resizeCard";
 import { aiHealth, askMarker, evaluate, localIntent, type LocalAction } from "../ai";
 import { mdToHtml, mdToNoteHtml } from "../md";
+import { reading } from "./pdfRead";
 import { course, courseName, liveMarkers, liveNotes, newMarker, newNote, note, putCourse, putMarker, putNote, state, onChange } from "../store";
 import type { Marker, MarkerType, Mastery, Note, Paper, ThreadMsg } from "../types";
 import { $, agoLong, armButton, DAY, debounce, esc, toast } from "../util";
@@ -240,6 +241,16 @@ function threadHTML(items: [ThreadMsg, number][]) {
 }
 
 // Update provenance labels without rebuilding the student's in-progress form.
+/* A marker dropped on a PDF page reads the words there (src/editor/pdfRead.ts) after its card opens: show them once
+   they're in, unless the student has started typing. */
+addEventListener("lb-marker-read", e => {
+  const id = (e as CustomEvent<string>).detail, latest = state.markers.get(id);
+  if (!ws || current?.id !== id || !latest) return;
+  if (ws.querySelector<HTMLTextAreaElement>("#mIn")?.value) { current = latest; return; }
+  if (latest.text && !current.text && tab === "write") tab = "ask"; // words to ask about: open on Ask, like a highlighted passage
+  current = latest;
+  render();
+});
 onChange(kind => {
   if (!ws || !current || (kind !== 'notes' && kind !== 'markers')) return;
   const latest=state.markers.get(current.id); if(!latest)return;
@@ -277,7 +288,7 @@ function render() {
     </div>
     <div class="wsanchor">
       ${m.detachedAt ? `<div class="detached" role="status"><b>Source removed.</b> The ${m.text ? "passage" : "point"} this marker sat on was deleted from the note. Everything in the marker is kept.<div class="wsrow"><button class="btn2" id="mReattach">Put back at the end of the note</button><button class="textlink danger" id="mForget">Delete marker</button></div></div>` : ""}
-      ${m.text ? `<blockquote>${esc(m.text)}</blockquote>` : `<blockquote class="blank">${m.ink?.length ? "Your handwriting here." : isFree(m.id) ? "A free point on your page." : "A blank point in your note."} Write, draft or generate here.</blockquote>`}
+      ${m.text ? `<blockquote>${m.pdf && m.pdf.rects.length === 1 && !m.pdf.rects[0][2] ? `<small class="readfrom">Read from the page</small>` : ""}${esc(m.text)}</blockquote>` : `<blockquote class="blank">${reading.has(m.id) ? `<span class="readingdots" role="status">Reading this part of the page…</span>` : m.pdf ? "No words right here, like a picture or diagram." : m.ink?.length ? "Your handwriting here." : isFree(m.id) ? "A free point on your page." : "A blank point in your note."}${reading.has(m.id) ? "" : " Write, draft or generate here."}</blockquote>`}
       <div class="wsmeta"><span>Anchored in ${esc(n?.title || "this note")}${n?.from && note(n.from.note) && !note(n.from.note)!.deleted ? `, a page from <button class="trail" data-trail="${n.from.marker}" data-note="${n.from.note}">${esc(note(n.from.note)!.title)}</button>` : ""}</span><span>${esc(courseName(n?.courseId))}</span><span>Placed ${agoLong(m.createdAt)}</span></div>
       ${m.closedAt ? `<div class="closedout" role="status"><i aria-hidden="true">✓</i><span><b>Closed out ${new Date(m.closedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}.</b> Out of recall and off your home page, kept in your learning map.</span><button class="btn2" id="mReopen">Reopen</button></div>` : ""}
       <div class="wschips">${mastOpen

@@ -167,6 +167,104 @@ const DIR = fs.mkdtempSync(path.join(os.tmpdir(), "lb-pdf-"));
   await p.waitForTimeout(400);
   ok((await files()).length === 0, "deleting the note deletes the PDF from the device");
 
+  /* ----- a marker dropped on words reads them: from the text layer, or from a scanned page by reading the picture ----- */
+  {
+    const mk = await (await b.newContext()).newPage();
+    await mk.setContent(`<style>body{font:16px Georgia;margin:60px}</style><h1>Lecture 10: Limits</h1>
+      <p>Some opening remarks about the course and the week ahead.</p>
+      <p style="margin-top:80px">Definition. A function is continuous at a point when its limit there equals its value.</p>
+      <p style="margin-top:80px">Office hours are on Thursday.</p>`);
+    const textPdf = path.join(DIR, "Lecture-10.pdf"), scanPdf = path.join(DIR, "Scanned-handout.pdf");
+    await mk.pdf({ path: textPdf });
+    // a "scan": the same kind of page as a picture only, so it has no text layer at all
+    const png = await mk.evaluate(() => {
+      const c = document.createElement("canvas"); c.width = 1700; c.height = 2200;
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#111";
+      g.font = "bold 64px Georgia"; g.fillText("Handout 3", 140, 220);
+      g.font = "46px Georgia"; g.fillText("Some notes about the reading for this week.", 140, 420);
+      g.fillText("Definition. A sequence converges if its", 140, 900); g.fillText("terms approach a single limit.", 140, 970);
+      g.fillText("Bring a calculator on Friday.", 140, 1500);
+      return c.toDataURL("image/png");
+    });
+    await mk.setContent(`<style>@page{size:8.5in 11in;margin:0}body{margin:0}img{display:block;width:8.5in;height:11in}</style><img src="${png}">`);
+    await mk.pdf({ path: scanPdf, width: "8.5in", height: "11in", printBackground: true });
+    await mk.close();
+
+    const c2 = await b.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: "block" });
+    await c2.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
+    const q = await c2.newPage();
+    q.setDefaultTimeout(20000);
+    q.on("pageerror", e => errs.push("pageerror: " + e.message));
+    const asks2 = [];
+    await q.route("**/api/marker", r => {
+      if (r.request().method() === "GET") return r.fulfill({ json: { ai: true, model: "mock" } });
+      asks2.push(r.request().postDataJSON());
+      return r.fulfill({ json: { kind: "insert", type: "explain", markdown: "It means the terms settle on one number.", recall: { q: "What does converge mean?", a: "The terms approach one limit." } } });
+    });
+    await q.goto(BASE); await q.waitForSelector("#dial");
+    const dropOn = async (fx, fy) => {
+      await q.click("#dropBtn");
+      const pt = await q.evaluate(([fx, fy]) => {
+        // bring that exact spot to the middle of the screen (not under the sticky Format bar)
+        const pg = document.querySelector(".pdfpage[data-page='0']"), probe = document.createElement("i");
+        probe.style.cssText = `position:absolute;left:${fx * 100}%;top:${fy * 100}%;width:1px;height:1px`;
+        pg.appendChild(probe); probe.scrollIntoView({ block: "center" }); probe.remove();
+        const r = pg.getBoundingClientRect(); return { x: r.left + r.width * fx, y: r.top + r.height * fy };
+      }, [fx, fy]);
+      await q.waitForTimeout(250);
+      await q.mouse.click(pt.x, pt.y);
+      await q.waitForSelector(".mws", { timeout: 5000 }).catch(async e => { await q.screenshot({ path: "/tmp/dropfail.png" }); console.log("DBG", await q.evaluate(() => [document.querySelector("#dropBtn")?.getAttribute("aria-pressed"), document.querySelector("#dropBtn")?.className, document.querySelectorAll(".pdfpin").length].join(" "))); throw e; });
+    };
+    const readDone = () => q.waitForFunction(() => !document.querySelector(".mws .readingdots"), null, { timeout: 60000 });
+
+    // text PDF: drop just right of the definition's line
+    await q.setInputFiles("#fileIn", textPdf);
+    await q.waitForSelector(".pdfpage .textLayer span");
+    await q.waitForTimeout(600);
+    const def = await q.evaluate(() => { const s = [...document.querySelectorAll(".pdfpage .textLayer span")].find(x => /Definition/.test(x.textContent)); const pg = s.closest(".pdfpage").getBoundingClientRect(), r = s.getBoundingClientRect(); return { fx: (r.left - pg.left) / pg.width + 0.05, fy: (r.top + r.height / 2 - pg.top) / pg.height }; });
+    await dropOn(def.fx, def.fy);
+    await readDone();
+    let shown = await q.$eval(".mws .wsanchor blockquote", e => e.textContent);
+    ok(/continuous at a point/.test(shown) && /Read from the page/.test(shown) && !/Office hours|opening remarks/.test(shown), `a marker dropped beside a definition reads that definition from the PDF, and nothing around it (${shown.slice(0, 120)})`);
+    ok(await q.$eval('.mws [data-tab="ask"]', t => t.getAttribute("aria-selected") === "true" || t.classList.contains("on")).catch(() => false) || await q.isVisible(".mws #mIn"), "and it opens ready to ask about it");
+    await q.fill(".mws [data-autofocus]", "explain this definition");
+    await q.keyboard.press("Enter");
+    await q.waitForFunction(() => document.querySelectorAll(".pdfcard").length === 1);
+    let a2 = asks2[asks2.length - 1] || {};
+    ok(/continuous at a point/.test(a2.passage || "") && /Lecture 10/.test(JSON.stringify(a2)), "asking about it sends the definition as the passage, with the lecture as context");
+    await q.keyboard.press("Escape");
+    await q.click("#backBtn").catch(() => q.goto(BASE));
+    await q.waitForSelector("#dial");
+
+    // scanned PDF: no text layer, so the page is read on the device
+    await q.setInputFiles("#fileIn", scanPdf);
+    await q.waitForSelector(".pdfpage canvas");
+    await q.waitForTimeout(800);
+    ok(await q.evaluate(() => !document.querySelector(".pdfpage .textLayer span")), "the scanned handout has no text layer (nothing to select)");
+    const outside = [];
+    q.on("request", r => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && u.origin !== new URL(BASE).origin) outside.push(u.origin); });
+    await dropOn(0.62, 910 / 2200);
+    await readDone();
+    shown = await q.$eval(".mws .wsanchor blockquote", e => e.textContent);
+    ok(/converge/i.test(shown) && /limit/i.test(shown) && !/calculator|reading for this week/i.test(shown), `on a scanned page it reads the definition from the picture (${shown.slice(0, 120)})`);
+    ok(outside.length === 0, `the page is read on this device: nothing goes anywhere but LiveBoard (${outside.join(", ") || "none"})`);
+    const kept = await q.evaluate(() => new Promise(res => { const rq = indexedDB.open("liveboard"); rq.onsuccess = () => { const t = rq.result.transaction("notes").objectStore("notes").getAll(); t.onsuccess = () => res(t.result.find(n => n.pdf && /Scanned/.test(n.pdf.name))?.pdf.text[0] || ""); }; }));
+    ok(/converge/i.test(kept) && /calculator/i.test(kept), "what was read is kept as the page's text, so search, Related and later markers see it too");
+    await q.fill(".mws [data-autofocus]", "explain the definition");
+    await q.keyboard.press("Enter");
+    await q.waitForFunction(() => document.querySelectorAll(".pdfcard").length === 1);
+    a2 = asks2[asks2.length - 1] || {};
+    ok(/converge/i.test(a2.passage || "") && /calculator/i.test(JSON.stringify(a2)), "asking sends what was read as the passage, and the rest of the page as context");
+    await q.keyboard.press("Escape");
+
+    // a spot with no words near it (the blank bottom of the page) says so instead of guessing
+    await dropOn(0.5, 0.92);
+    await readDone();
+    shown = await q.$eval(".mws .wsanchor blockquote", e => e.textContent);
+    ok(/No words right here/.test(shown), "a spot with no words nearby says so instead of reading something far away");
+    await c2.close();
+  }
+
   await b.close();
   fs.rmSync(DIR, { recursive: true, force: true });
   if (errs.length) { console.log("\nFAILURES:\n" + errs.join("\n")); process.exit(1); }
