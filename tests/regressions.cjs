@@ -735,6 +735,24 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     await c8.close();
   }
 
+  // On a short window: the Pro games screen keeps its margins (the notebook's page class once stretched it edge to edge),
+  // and the Crew panel's own weekly card isn't squeezed into a sliver above the tabs.
+  {
+    const c9 = await b.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: "block" });
+    await c9.addInitScript(noAutoRecall);
+    await c9.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true })); } catch {} });
+    const r = await c9.newPage();
+    await r.goto(BASE); await r.waitForSelector("#dial"); await r.waitForTimeout(3300);
+    await r.click("#proBtn"); await r.waitForSelector("#proBody > *");
+    const inset = await r.evaluate(() => { const s = document.querySelector(".prosheet").getBoundingClientRect(), c = document.querySelector("#proBody").firstElementChild.getBoundingClientRect(); return Math.round(Math.min(c.left - s.left, s.right - c.right)); });
+    ok(inset >= 14, `the Pro games screen sits inside the sheet with room at the sides (${inset}px)`);
+    await r.click("#pro .proclose").catch(() => r.keyboard.press("Escape")); await r.waitForTimeout(500);
+    await r.click("#frBtn"); await r.waitForSelector(".frme");
+    const me = await r.evaluate(() => { const e = document.querySelector(".frme"), b = e.getBoundingClientRect(), kids = [...e.children].map(k => k.getBoundingClientRect()); return { h: Math.round(b.height), over: Math.round(Math.max(...kids.map(k => k.bottom)) - b.bottom) }; });
+    ok(me.over <= 0 && me.h > 150, `Crew's weekly card shows in full above the tabs (${me.h}px tall, nothing cut off: ${me.over}px)`);
+    await c9.close();
+  }
+
   // The Themes pop-up covers the dial: no folder, note card or side tab shows through it.
   {
     const c7 = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });

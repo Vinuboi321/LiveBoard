@@ -11,7 +11,7 @@
 .frgoal b { font: 800 16px var(--mono); color: var(--ink); min-width: 22px; text-align: center; }
 .frstep { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); padding: 0; font: 700 15px var(--display); line-height: 1; }
 .frbody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 270px; }
-.frmain { overflow: auto; padding: clamp(14px, 2.4vw, 24px); display: grid; gap: 18px; align-content: start; position: relative; }
+.frmain { overflow: auto; padding: clamp(14px, 2.4vw, 24px); display: grid; gap: 18px; align-content: start; grid-auto-rows: max-content; position: relative; } /* max-content: a card that clips its glow (overflow: hidden) must not shrink to a sliver when the panel below is tall; the column scrolls instead */
 
 .frstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .frstats div { padding: 12px 14px; border-radius: 16px; background: var(--desk); border: 1px solid var(--line); display: grid; }

@@ -241,8 +241,13 @@ const quizAsks = [];
       check(await p.evaluate(() => { const r = document.querySelector("#recallSheet .rspanel").getBoundingClientRect(); return r.left === 0 && r.width > innerWidth * 0.6 && r.width < innerWidth; }), "it pulls a sheet out from the left over most of the screen, with the notes still behind it");
       await p.screenshot({ path: `${OUT}/05-recall.png` });
       let g = 0;
-      while ((await p.$("#reveal")) && g++ < 12) { await p.click("#reveal"); await p.click(".racts .got"); await p.waitForTimeout(150); }
-      check(!!(await p.$("#recallSheet #doneBtn")), "recall finishes in the sheet");
+      // after each answer, wait for the next card or the finish (cards animate in, and grading is guarded against double taps)
+      while (g++ < 12) {
+        const next = await p.waitForSelector("#recallSheet #reveal, #recallSheet #doneBtn", { timeout: 5000 }).catch(() => null);
+        if (!next || await next.getAttribute("id") === "doneBtn") break;
+        await p.click("#reveal"); await p.click(".racts .got"); await p.waitForTimeout(150);
+      }
+      check(!!(await p.waitForSelector("#recallSheet #doneBtn", { timeout: 5000 }).catch(() => null)), "recall finishes in the sheet");
       await p.click("#doneBtn");
       await p.waitForSelector("#recallSheet", { state: "detached" });
       check(await p.isDisabled("#recallSlip"), "done: the sheet slides back and the slip goes quiet");
