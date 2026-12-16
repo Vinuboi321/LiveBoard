@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16 # the official image, from AWS's mirror: Docker Hub rate-limits shared CI runners
         env:
           POSTGRES_PASSWORD: postgres
         ports: ["5432:5432"]
