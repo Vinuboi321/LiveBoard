@@ -1,3 +1,4 @@
+import { seasonArt } from "./seasonArt";
 import { canUse, goldenOf, inSeason, ownColour, setOwnColour, isDark, onTheme, PALETTES, paletteChoice, setPalette, setTheme, themeChoice, type Palette, type ThemeChoice } from "./theme";
 
 /* Choosing a theme: a card for each app theme, drawn in its own colours (a little desk, sheet and accent), and Light /
@@ -9,14 +10,15 @@ export function themeCardsHTML() {
   const cur = paletteChoice(), side = isDark() ? "dark" : "light";
   const card = (p: Palette) => {
     const [desk, paper, acc] = p[side], locked = !canUse(p), now = inSeason(p);
-    return `<button type="button" class="thcard${locked ? " locked" : ""}" data-palette-pick="${p.id}" aria-pressed="${cur === p.id}"${locked ? ` aria-label="${p.name}, comes with Pro"` : ""} style="--td:${desk};--tp:${paper};--ta:${acc}${p.art ? `;--tart:${p.art.replace(/"/g, "&quot;")}` : ""}">${locked ? `<span class="thpro" aria-hidden="true">✦ Pro</span>` : ""}<span class="thprev${p.art ? " art" : ""}" aria-hidden="true"><i></i><b></b><u></u></span><span class="thname">${p.name}${now ? `<span class="thnow">Now</span>` : ""}</span><small>${p.sub}</small></button>`;
+    const art = p.months ? seasonArt(p.id, side === "dark") : "";
+    return `<button type="button" class="thcard${locked ? " locked" : ""}" data-palette-pick="${p.id}" aria-pressed="${cur === p.id}"${locked ? ` aria-label="${p.name}, comes with Pro"` : ""} style="--td:${desk};--tp:${paper};--ta:${acc}${art ? `;--tart:${art.replace(/"/g, "&quot;")}` : ""}">${locked ? `<span class="thpro" aria-hidden="true">✦ Pro</span>` : ""}<span class="thprev${art ? " art" : ""}" aria-hidden="true">${art ? "" : "<i></i><b></b><u></u>"}</span><span class="thname">${p.name}${now ? `<span class="thnow">Now</span>` : ""}</span><small>${p.sub}</small></button>`;
   };
   // seasonal ones in season come first, then the rest in calendar order
   const seasonal = PALETTES.filter(p => p.months).sort((a, b) => Number(inSeason(b)) - Number(inSeason(a)));
   return PALETTES.filter(p => !p.pro).map(card).join("")
     + `<h6 class="thsec" style="grid-column:1/-1">Your colour <span class="thpro">✦ Pro</span></h6>` + ownCardHTML(cur === "own")
     + `<h6 class="thsec" style="grid-column:1/-1">Seasonal <span class="thpro">✦ Pro</span></h6>`
-    + seasonal.map(card).join("");
+    + `<div class="season-grid">${seasonal.map(card).join("")}</div>`;
 }
 /** "Your colour": pick one colour and see the four the golden ratio gives (main, accent, light, dark). */
 function ownCardHTML(on: boolean) {
@@ -61,6 +63,8 @@ export function wireThemeCards(root: HTMLElement, render: () => void, modes = tr
     else if (modes && b.dataset.themePick) fade(() => setTheme(b.dataset.themePick as ThemeChoice));
     else return;
     render();
+    const attr = b.dataset.palettePick ? "data-palette-pick" : "data-theme-pick";
+    root.querySelector<HTMLElement>(`[${attr}="${b.getAttribute(attr)}"]`)?.focus({preventScroll:true});
   });
 }
 
@@ -76,7 +80,7 @@ export function toggleThemePicker(anchor: HTMLElement) {
   pop.className = "themepop";
   pop.setAttribute("role", "dialog");
   pop.setAttribute("aria-label", "Themes");
-  const render = () => { if (pop) pop.innerHTML = `<h5>App theme</h5><div class="thgrid">${themeCardsHTML()}</div>${modeSegHTML()}<p class="pophint">Each note can have its own sheet colour too: open a note, then Page → Sheet colour.</p>`; };
+  const render = () => { if (pop) pop.innerHTML = `<h5>App theme</h5>${modeSegHTML()}<div class="thgrid">${themeCardsHTML()}</div><p class="pophint">Each note can have its own sheet colour too: open a note, then Page → Sheet colour.</p>`; };
   render();
   document.body.append(pop);
   const r = anchor.getBoundingClientRect();

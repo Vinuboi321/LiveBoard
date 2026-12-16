@@ -348,7 +348,13 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok((await p.$$(".themepop .thcard.locked")).length === 0, "with Pro nothing is locked");
   await p.click('.themepop [data-palette-pick="halloween"]');
   await p.waitForTimeout(500);
-  ok(await p.evaluate(() => { const r = document.documentElement; return r.dataset.palette === "halloween" && r.dataset.season === "halloween" && /svg/.test(getComputedStyle(document.body).backgroundImage); }), "with Pro, Halloween applies with its pattern across the desk");
+  ok(await p.evaluate(() => { const r = document.documentElement; return r.dataset.palette === "halloween" && r.dataset.season === "halloween" && /svg/.test(getComputedStyle(document.querySelector('#desk'), '::before').backgroundImage); }), "with Pro, Halloween applies with its scene behind the desk");
+  const scenes = () => p.$$eval(".themepop .thprev.art", cards => cards.map(c => getComputedStyle(c).backgroundImage));
+  const night = await scenes();
+  await p.click('.themepop [data-theme-pick="light"]');
+  const day = await scenes();
+  ok(day.length === 7 && night.length === 7 && new Set([...day, ...night]).size === 14 && [...day, ...night].every(s => s.includes("image/svg+xml")), "all seven seasonal cards have distinct day and night artwork");
+  await p.click('.themepop [data-theme-pick="dark"]');
   // Your colour: one colour in, the theme follows the golden ratio
   await p.$eval(".themepop [data-own-in]", i => { i.value = "#e8590c"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); });
   await p.waitForTimeout(400);
