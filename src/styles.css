@@ -3004,23 +3004,42 @@ body:has(.fcback) .focuscue { display: none; }
 @media (hover: hover) { .pgsheet:hover { transform: translateY(-1px) scale(1.05); } }
 
 /* ---------- choosing a theme: cards drawn in each theme's own colours (themePicker.ts) ---------- */
-.themepop { position: fixed; z-index: 990; /* over the dial's folders (250) and the side tabs (820) */ width: min(360px, calc(100vw - 16px)); max-height: calc(100dvh - 80px); overflow: auto; padding: 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); box-shadow: 0 18px 50px -18px rgb(0 0 0 / .45); display: flex; flex-direction: column; gap: 10px; animation: thpop .16s ease-out; }
+.themepop { position: fixed; z-index: 990; /* over the dial's folders (250) and the side tabs (820) */ width: min(420px, calc(100vw - 16px)); max-height: calc(100dvh - 80px); overflow: auto; overscroll-behavior: contain; padding: 14px; border-radius: 20px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); box-shadow: 0 18px 50px -18px rgb(0 0 0 / .45); display: flex; flex-direction: column; gap: 10px; animation: thpop .16s ease-out; }
 @keyframes thpop { from { opacity: 0; transform: translateY(-4px); } }
-.themepop h5 { margin: 0; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.themepop .pophint { margin: 0; font: 12px var(--display); color: var(--muted); }
-.themepop .seg { align-self: flex-start; }
-.thgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; margin-bottom: 10px; }
-.themepop .thgrid { margin: 0; }
-.thcard { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 6px 6px 8px; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--ink); text-align: left; cursor: pointer; transition: transform .12s, border-color .12s; }
-.thcard small { font: 11px/1.25 var(--display); color: var(--muted); }
-.thname { font: 600 12.5px var(--display); padding: 0 2px; }
-.thcard small { padding: 0 2px; }
-.thprev { position: relative; display: block; height: 52px; border-radius: 8px; background: var(--td); overflow: hidden; margin-bottom: 3px; box-shadow: inset 0 0 0 1px rgb(127 127 127 / .18); }
-.thprev i { position: absolute; left: 14%; right: 14%; top: 10px; bottom: -4px; border-radius: 5px 5px 0 0; background: var(--tp); box-shadow: 0 2px 8px -3px rgb(0 0 0 / .35); }
-.thprev b { position: absolute; left: 14%; right: 14%; top: 10px; height: 4px; border-radius: 5px 5px 0 0; background: linear-gradient(90deg, var(--ta), color-mix(in srgb, var(--ta) 45%, #ff4fa3)); }
-.thprev u { position: absolute; left: 24%; right: 30%; top: 22px; height: 14px; background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--ta) 45%, transparent) 0 2px, transparent 2px 7px); border-radius: 1px; }
-.thcard[aria-pressed="true"] { border-color: transparent; box-shadow: 0 0 0 2px var(--g6); }
-@media (hover: hover) { .thcard:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--g6) 45%, var(--line)); } }
+/* On small screens the header button is too far left for the inline right offset. */
+@media (max-width: 720px) { .themepop { right: 8px !important; } }
+@media (prefers-reduced-motion: reduce) { .themepop { animation: none; } }
+.themepop h5 { margin: 0; font: 700 17px var(--display); letter-spacing: -.02em; }
+.themepop .pophint { margin: 0; font: 12px/1.45 var(--display); color: var(--muted); }
+.themepop .seg { flex: none; }
+.themepop .seg button { flex: auto; min-height: 34px; padding-inline: 6px; }
+.thgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100px, 100%), 1fr)); gap: 10px; margin-bottom: 10px; }
+.themepop .thgrid { margin: 4px 0; }
+.thcard {
+  position: relative; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+  padding: 5px 5px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--paper);
+  color: var(--ink); text-align: left; cursor: pointer; overflow-wrap: anywhere;
+}
+.thcard small { padding: 0 4px; font: 11.5px/1.35 var(--display); color: var(--muted); }
+.thname { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 0 4px; font: 650 13px/1.3 var(--display); }
+.thprev { position: relative; display: block; height: 58px; border-radius: 9px; background: var(--td); overflow: hidden; margin-bottom: 4px; box-shadow: inset 0 0 0 1px rgb(127 127 127 / .18); }
+/* Two sheets, a ribbon bookmark and a short passage in the palette's own ink. */
+.thprev i, .thprev b { position: absolute; inset: 10px 18% -8px; border-radius: 5px; box-shadow: 0 2px 8px rgb(0 0 0 / .16); }
+.thprev i { background: var(--ta); transform: translate(-6%, 2px) rotate(-9deg); }
+.thprev b { background: var(--tp); }
+.thprev b::after { content: ""; position: absolute; right: 12%; width: 13%; height: 17px; background: var(--ta); clip-path: polygon(0 0,100% 0,100% 100%,50% 75%,0 100%); }
+.thprev u { position: absolute; left: 26%; top: 21px; width: 26%; height: 4px; background: var(--ta); border-radius: 2px; }
+.thprev u::after { content: ""; position: absolute; top: 11px; width: 175%; height: 2px; background: var(--ta); opacity: .45; box-shadow: 0 6px var(--ta), 0 12px var(--ta); }
+.thcard[aria-pressed="true"], .thown:has([aria-pressed="true"]) { border-color: var(--cobalt); box-shadow: 0 0 0 1px var(--cobalt); }
+.thcard[aria-pressed="true"] .thprev::after {
+  content: "✓"; position: absolute; right: 4px; top: 4px; display: grid; place-items: center;
+  width: 19px; height: 19px; border-radius: 50%; background: var(--cobalt); color: var(--oncobalt);
+  box-shadow: 0 0 0 2px var(--paper); font: 700 13px var(--display);
+}
+.thcard:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (hover: hover) {
+  .thcard:hover, .thown.locked:hover { border-color: var(--cobalt); }
+}
 .palettebtn[aria-expanded="true"] { background: color-mix(in srgb, var(--g6) 16%, transparent); }
 html.themefade, html.themefade *, html.themefade *::before, html.themefade *::after { transition: background-color .4s ease, color .4s ease, border-color .4s ease, fill .4s ease !important; }
 
@@ -3065,24 +3084,14 @@ html.themefade, html.themefade *, html.themefade *::before, html.themefade *::af
 @media (forced-colors: active), print {
   :root[data-season] .desk::before { display: none; }
 }
-.thcard.locked { position: relative; }
-.thcard.locked .thprev::after { content: ""; position: absolute; inset: 0; background: rgb(255 255 255 / .18); }
-.thpro { position: absolute; top: 8px; right: 8px; z-index: 2; padding: 1px 7px; border-radius: 99px; font: 700 10px var(--display); color: #fff; background: linear-gradient(90deg, #8338EC, #FF4FA3); }
-.thnow { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 99px; font: 700 9.5px var(--display); letter-spacing: .04em; text-transform: uppercase; color: var(--g6); background: color-mix(in srgb, var(--g6) 12%, transparent); }
-.season-grid { grid-column: 1/-1; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr)); }
-.season-grid .thcard { min-width: 0; padding: 4px 4px 10px; background: color-mix(in srgb, var(--td) 30%, var(--paper)); }
-.season-grid .thname { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 0 5px; font-weight: 700; }
-.season-grid .thname::after { content: ""; width: 9px; height: 9px; margin-left: auto; border-radius: 50%; background: var(--ta); }
-.season-grid small { padding: 0 5px; }
+.thpro, .thnow { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 99px; font: 700 10px/1.3 var(--display); letter-spacing: .01em; }
+.thpro { position: absolute; top: 10px; right: 10px; z-index: 1; color: var(--ink); background: var(--paper); box-shadow: 0 1px 4px rgb(0 0 0 / .18); }
+.thnow { color: var(--oncobalt); background: var(--cobalt); }
+.season-grid { grid-column: 1/-1; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(146px, 100%), 1fr)); }
 .thprev.art { height: auto; aspect-ratio: 2.2; background: var(--tart) center / 100% 100% no-repeat; }
-.season-grid .thcard[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ta); }
-.season-grid .thcard[aria-pressed="true"] .art::after {
-  content: "✓"; position: absolute; right: 6px; top: 6px; display: grid; place-items: center;
-  width: 19px; height: 19px; border-radius: 50%; background: var(--ta); color: var(--oncobalt); font: 700 13px var(--display);
-}
-.themepop > .seg { flex-shrink: 0; }
-.thsec { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; font: 700 12px var(--display); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-.thsec .thpro { position: static; }
+.thsec { display: flex; align-items: center; gap: 8px; margin: 14px 0 1px; font: 700 15px var(--display); color: var(--ink); }
+.thsec::after { content: ""; height: 1px; flex: 1; background: var(--line); }
+.thsec .thpro { position: static; background: color-mix(in srgb, var(--cobalt) 12%, var(--paper)); box-shadow: none; }
 
 /* the notebook tools, in the Marker menu: pen, highlighter, eraser, shapes, text box, lasso, tape; colors, Insert,
    Transcribe, Page; undo, redo, more. The top of the note keeps only the Format bar. */
@@ -3106,8 +3115,7 @@ html.themefade, html.themefade *, html.themefade *::before, html.themefade *::af
 /* Your colour (Pro): the colour well, then the four colours the golden ratio gives */
 .thown { position: relative; display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 12px; border: 1px solid var(--line); }
 .thown.locked { cursor: pointer; }
-.thown.locked > * { opacity: .8; }
-.thown > .thpro { opacity: 1; }
+.thown > .thpro { display: none; }
 .thownpick { position: relative; flex: none; width: 56px; height: 56px; border-radius: 14px; overflow: hidden; cursor: pointer; }
 .thownpick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 .thownwell { display: block; width: 100%; height: 100%; background: conic-gradient(from 0deg, var(--c), color-mix(in srgb, var(--c) 60%, #fff), var(--c)); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); }
