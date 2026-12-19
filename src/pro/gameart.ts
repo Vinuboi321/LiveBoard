@@ -12,7 +12,11 @@ export interface GameColors { me: string; foe: string; good: string; ink: string
 export function gameColors(): GameColors {
   const css = getComputedStyle(document.documentElement);
   const col = (v: string, d: string) => css.getPropertyValue(v).trim() || d;
-  return { me: col("--g5", "#3A86FF"), foe: col("--g1", "#FF5A5F"), good: col("--good", "#12B679"), ink: col("--ink", "#1D1B2E"), line: col("--line", "#E7E6EF"), mark: col("--mark", "#FFB800") };
+  return {
+    me: col("--g5", "#3A86FF"), foe: col("--g1", "#FF5A5F"),
+    good: col("--good", "#12B679"), ink: col("--ink", "#1D1B2E"),
+    line: col("--line", "#E7E6EF"), mark: col("--mark", "#FFB800")
+  };
 }
 
 /* ---------- Tower Siege (canvas, in a W×H world scaled to the canvas width) ---------- */
@@ -21,97 +25,206 @@ export function gameColors(): GameColors {
     `still`: the player asked for reduced motion. */
 export interface SiegeScene { W: number; H: number; lane: number; t: number; me: SiegeTower; foe: SiegeTower; units: SiegeUnit[]; fx: SiegeFx[]; still?: boolean }
 
-const EMOJI = `system-ui, "Apple Color Emoji", "Segoe UI Emoji"`;
+type Pen = CanvasRenderingContext2D;
+const edge = "#252644";
+const paths = new Map<string, Path2D>();
+function shape(ctx: Pen, d: string, fill: string, outline = 0) {
+  let path = paths.get(d);
+  if (!path) { path = new Path2D(d); paths.set(d, path); }
+  ctx.fillStyle = fill; ctx.fill(path);
+  if (outline) { ctx.strokeStyle = edge; ctx.lineWidth = outline; ctx.stroke(path); }
+}
+function box(ctx: Pen, x: number, y: number, w: number, h: number, radius: number, color: string) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(x, y, w, h, radius); ctx.fill();
+}
+function oval(ctx: Pen, x: number, y: number, rx: number, ry: number, color: string) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI); ctx.fill();
+}
 
-/** One frame: clears the canvas and draws the lane, both towers, the units back to front, then the effects. */
+/** Draw in world coordinates. The game's positions and hit timers stay untouched. */
 export function drawSiege(ctx: CanvasRenderingContext2D, s: SiegeScene, C: GameColors) {
   const k = ctx.canvas.width / s.W;
   ctx.setTransform(k, 0, 0, k, 0, 0);
   ctx.clearRect(0, 0, s.W, s.H);
+  ctx.save();
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
   drawLane(ctx, s.W, s.lane, C);
-  ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (const tw of [s.me, s.foe]) drawTower(ctx, tw, s.still ? 0 : s.t, s.lane, C);
   for (const u of [...s.units].sort((a, b) => a.y - b.y)) drawUnit(ctx, s.still ? { ...u, bob: 0 } : u, C);
   for (const f of s.fx) drawFx(ctx, f, s.W, C, s.still);
+  ctx.restore();
 }
 
-/** The lane: a rounded band shading from your colour to the rival's, with a dashed halfway line. */
+/** A river divides the two camps. The plank bridge marks the halfway line. */
 export function drawLane(ctx: CanvasRenderingContext2D, W: number, lane: number, C: GameColors) {
-  const g = ctx.createLinearGradient(0, 0, W, 0);
-  g.addColorStop(0, C.me + "33"); g.addColorStop(0.5, C.line + "55"); g.addColorStop(1, C.foe + "33");
-  ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(20, lane - 70, W - 40, 140, 70); ctx.fill();
-  ctx.setLineDash([10, 14]); ctx.strokeStyle = C.line; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(W / 2, lane - 80); ctx.lineTo(W / 2, lane + 80); ctx.stroke(); ctx.setLineDash([]);
+  ctx.save();
+  ctx.scale(W / 1000, lane / 150);
+  // Translucent washes let the theme's paper show through.
+  ctx.globalAlpha = .17;
+  box(ctx, 0, 0, 1000, 300, 0, C.me);
+  ctx.globalAlpha = .8;
+  oval(ctx, 704, 50, 29, 29, C.mark);
+  ctx.globalAlpha = .5;
+  for (const x of [193, 624, 815]) {
+    oval(ctx, x, 39, 24, 13, "#fff"); oval(ctx, x + 24, 45, 22, 7, "#fff");
+    oval(ctx, x - 19, 44, 23, 8, "#fff");
+  }
+  ctx.globalAlpha = .24;
+  shape(ctx, "M0 85 Q145 5 288 64 T560 57 T840 78 L1000 44 V300 H0Z", C.good);
+  shape(ctx, "M0 100 Q110 120 285 79 T600 90 T915 70 L1000 76 V300 H0Z", C.good);
+  ctx.globalAlpha = .65;
+  shape(ctx, "M405 56 Q550 71 450 175 T490 310 H638 Q532 250 539 181 T405 56", C.me);
+  ctx.globalAlpha = .55;
+  for (const [x, y, scale] of [[148,93,.8],[175,98,.56],[359,91,.45],[806,96,.65],[837,95,1],[218,269,.9],[249,262,.62],[738,260,.73],[765,270,1]]) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+    shape(ctx, "M0 -62 L-17 -29 H-10 L-24 -6 H-4 V3 H4 V-6 H24 L10 -29 H17Z", C.good);
+    ctx.restore();
+  }
+  ctx.globalAlpha = .76;
+  box(ctx, 12, 91, 976, 130, 65, C.line);
+  ctx.globalAlpha = .14;
+  box(ctx, 12, 91, 488, 130, 65, C.me);
+  box(ctx, 500, 91, 488, 130, 65, C.foe);
+  ctx.globalAlpha = .32;
+  for (let x = 168; x < 860; x += 44) box(ctx, x, 153, 17, 4, 2, C.ink);
+  ctx.globalAlpha = .85;
+  box(ctx, 427, 87, 146, 138, 8, "#735144");
+  for (let x = 430; x < 573; x += 18) {
+    box(ctx, x, 85, 15, 135, 3, x % 4 ? "#e5b781" : "#f3cc96");
+    for (const y of [93,212]) oval(ctx, x + 7, y, 2, 2, edge);
+  }
+  ctx.globalAlpha = .4;
+  for (const x of [33,112,305,345,653,856,955]) {
+    const y = 257 + x % 30;
+    oval(ctx, x, y, 9, 3, C.good); oval(ctx, x + 15, y - 6, 5, 2, C.good);
+  }
+  ctx.restore();
 }
 
-/** A tower (yours: side 1, on the left) with its health bar; it shakes for a moment when hit, and fades when it falls. */
+/** Keep the flags and shields facing the opposing side. */
 export function drawTower(ctx: CanvasRenderingContext2D, tw: SiegeTower, t: number, lane: number, C: GameColors) {
-  const shake = tw.hit * 4 * Math.sin(t * 60);
-  ctx.font = `92px ${EMOJI}`; ctx.fillStyle = "#000";
-  ctx.globalAlpha = tw.hp > 0 ? 1 : 0.3;
-  ctx.fillText(tw.side === 1 ? "🏰" : "🏯", tw.x + shake, lane - 22);
-  ctx.globalAlpha = 1;
-  drawBar(ctx, tw.x - 50, lane - 92, 100, 10, tw.hp / tw.max, tw.side === 1 ? C.me : C.foe);
+  const team = tw.side === 1 ? C.me : C.foe;
+  ctx.save();
+  ctx.translate(tw.x + tw.hit * 3 * Math.sin(t * 40), lane); ctx.scale(tw.side, 1);
+  if (tw.hp <= 0) ctx.globalAlpha = .35;
+  oval(ctx, 0, 36, 62, 12, "#15183242");
+  box(ctx, -5, -111, 5, 47, 2, edge);
+  shape(ctx, "M0 -110 L45 -100 L32 -93 L42 -82 L0 -89Z", team, 3);
+  shape(ctx, "M-48 35 L-39 -36 H39 L48 35Z", "#fff1d4", 5);
+  shape(ctx, "M19 -33 H39 L48 35 H22Z", "#cebfae");
+  for (const y of [-19, -3, 13]) box(ctx, -35, y, 14, 6, 2, "#d5bda4");
+  shape(ctx, "M-51 -65 H-30 V-51 H-11 V-65 H11 V-51 H30 V-65 H51 V-30 H-51Z", team, 5);
+  box(ctx, -54, -35, 108, 9, 4, edge);
+  box(ctx, -15, 1, 30, 38, 15, edge);
+  box(ctx, -15, 20, 30, 17, 0, edge);
+  shape(ctx, "M-14 -27 H14 V-15 Q14 -6 0 -2 Q-14 -6 -14 -15Z", team, 3);
+  shape(ctx, "M0 -23 L5 -16 L0 -9 L-5 -16Z", "#fff");
+  box(ctx, -53, 32, 106, 8, 4, edge);
+  ctx.restore();
+  drawBar(ctx, tw.x - 50, lane - 135, 100, 10, tw.hp / tw.max, team);
 }
 
-/** A unit: its shadow, its figure (yours: the card's icon; the rival's: the card's foe, facing left), a glow when hit,
-    and a small health bar. `u.card.id` says which card it is, for art that differs per card. */
+/** A tiny stationery party against the rival's ghost, bat, stone golem and bugs. */
 export function drawUnit(ctx: CanvasRenderingContext2D, u: SiegeUnit, C: GameColors) {
-  const r = u.card.size;
-  ctx.fillStyle = (u.side === 1 ? C.me : C.foe) + "40";
-  ctx.beginPath(); ctx.ellipse(u.x, u.y + r * 0.45, r * 0.55, r * 0.18, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.font = `${r}px ${EMOJI}`;
-  ctx.fillStyle = "#000"; // emoji take their transparency from the fill, so draw them with a solid one
-  ctx.save(); ctx.translate(u.x, u.y - Math.abs(Math.sin(u.bob)) * 3); if (u.side === -1) ctx.scale(-1, 1);
-  if (u.hit) { ctx.shadowColor = "#fff"; ctx.shadowBlur = 14 * u.hit; }
-  ctx.fillText(u.side === 1 ? u.card.icon : u.card.foe, 0, 0); ctx.restore();
-  drawBar(ctx, u.x - r * 0.45, u.y - r * 0.85, r * 0.9, 4, u.hp / u.card.hp, u.side === 1 ? C.me : C.foe);
+  const r = u.card.size, team = u.side === 1 ? C.me : C.foe;
+  oval(ctx, u.x, u.y + r * .49, r * .53, r * .12, "#161b3944");
+  ctx.save(); ctx.translate(u.x, u.y - Math.abs(Math.sin(u.bob)) * 3);
+  ctx.scale(u.side * r / 44, r / 44);
+  const id = u.card.id;
+  if (u.side === 1) {
+    if (id === "knight") {
+      shape(ctx, "M-13 17 V-12 L0 -29 L13 -12 V17Z", C.mark, 4);
+      shape(ctx, "M-11 -12 L0 -26 L11 -12Z", "#ffe9be");
+      shape(ctx, "M-5 -20 L0 -27 L5 -20Z", edge);
+      box(ctx, -18, 6, 35, 12, 5, team);
+    } else if (id === "archer") {
+      shape(ctx, "M-15 19 V-10 L-9 -15 V-21 L8 -27 V-15 L15 -10 V19Z", "#f9f398", 4);
+      box(ctx, -15, 9, 30, 9, 3, team);
+    } else if (id === "golem") {
+      shape(ctx, "M-22 17 L-16 -18 H21 L15 17Z", "#ffa5a5", 4);
+      shape(ctx, "M-20 4 H17 L15 16 H-22Z", team);
+    } else {
+      shape(ctx, "M-19 -18 H19 V6 L6 19 H-19Z", "#ffea80", 4);
+      shape(ctx, "M5 19 V5 H19Z", team);
+    }
+  } else if (id === "knight") {
+    shape(ctx, "M-18 18 V-3 A18 18 0 0 1 18 -3 V18 L9 11 L0 18 L-9 11Z", "#fff", 4);
+  } else if (id === "archer") {
+    shape(ctx, "M0 3 Q-19 -23 -30 -9 L-22 6 L-11 5 L0 15 L11 5 L22 6 L30 -9 Q19 -23 0 3", edge);
+    shape(ctx, "M-14 9 V-21 L0 -11 L14 -21 V9 L0 18Z", team, 3);
+  } else if (id === "golem") {
+    shape(ctx, "M-22 17 L-18 -15 L-9 -21 H13 L21 -11 V17Z", "#a498ac", 4);
+    box(ctx, -12, 8, 24, 5, 2, edge);
+  } else {
+    for (const x of [-18, -5, 9]) oval(ctx, x, 0, 10, 13, edge);
+    shape(ctx, "M-14 -6 L-22 -23 L-5 -9 L-12 22 L-18 22Z M9 -6 L19 -22 L15 0 L21 20 H14Z", edge);
+  }
+  box(ctx, -9, -8, 25, 12, 6, edge);
+  for (const x of [-2, 9]) oval(ctx, x, -2, 2, 3, "#fff");
+  if (u.hit) { ctx.globalAlpha = u.hit; box(ctx, -15, -14, 34, 3, 1, "#fff"); }
+  ctx.restore();
+  drawBar(ctx, u.x - r * .45, u.y - r * .85, r * .9, 4, u.hp / u.card.hp, team);
 }
 
 /** How long each effect lasts, in seconds (the game drops an effect once its `t` passes this). */
 export const FX_LIFE: Record<SiegeFx["kind"], number> = { text: 1.1, blast: 0.7, shot: 0.35, pop: 0.35 };
 
-/** One effect: a shot (a line that travels to its target), a pop (a unit falling), floating text, or the Focus Blast.
-    `still`: shown in place, fading, instead of travelling or spreading. */
-export function drawFx(ctx: CanvasRenderingContext2D, f: SiegeFx, W: number, _C: GameColors, still = false) {
-  if (still) {
-    const life = FX_LIFE[f.kind];
-    ctx.globalAlpha = Math.max(0, 1 - f.t / life);
-    if (f.kind === "shot") { ctx.strokeStyle = f.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x2!, f.y2!); ctx.stroke(); }
-    if (f.kind === "pop") { ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(f.x, f.y, 14, 0, Math.PI * 2); ctx.fill(); }
-    if (f.kind === "text") { ctx.fillStyle = f.color; ctx.font = "700 22px system-ui"; ctx.fillText(f.text!, f.x, f.y); }
-    if (f.kind === "blast") { ctx.globalAlpha *= 0.35; ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(W * 0.75, f.y, 260, 0, Math.PI * 2); ctx.fill(); }
-    ctx.globalAlpha = 1;
-    return;
+/** Reduced motion fixes each effect at its final position and fades it out. */
+export function drawFx(ctx: CanvasRenderingContext2D, f: SiegeFx, W: number, C: GameColors, still = false) {
+  const age = Math.min(1, f.t / FX_LIFE[f.kind]);
+  ctx.save(); ctx.globalAlpha = 1 - age;
+  if (f.kind === "shot") {
+    const p = still ? 1 : Math.min(1, age * 2.4);
+    const x = f.x + (f.x2! - f.x) * p, y = f.y + (f.y2! - f.y) * p;
+    ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(x, y);
+    ctx.strokeStyle = f.color; ctx.lineWidth = 4; ctx.stroke();
+    oval(ctx, x, y, 6, 6, edge); oval(ctx, x, y, 4, 4, f.color);
+  } else if (f.kind === "pop" || f.kind === "blast") {
+    const blast = f.kind === "blast";
+    const radius = (blast ? W * .26 : 20) * (still ? 1 : .35 + age * .85);
+    ctx.beginPath(); ctx.arc(blast ? W * .75 : f.x, f.y, radius, 0, 2 * Math.PI);
+    ctx.strokeStyle = f.color; ctx.lineWidth = blast ? 11 : 4; ctx.stroke();
+    ctx.globalAlpha *= .14; ctx.fillStyle = f.color; ctx.fill();
+  } else {
+    const y = f.y - (still ? 0 : age * 25);
+    box(ctx, f.x - 49, y - 16, 98, 32, 16, edge);
+    ctx.font = '700 21px "Bricolage Grotesque", system-ui';
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff"; ctx.fillText(f.text!, f.x, y);
+    oval(ctx, f.x - 38, y, 4, 4, C.good);
   }
-  if (f.kind === "shot") { ctx.strokeStyle = f.color; ctx.lineWidth = 3; ctx.globalAlpha = 1 - f.t / 0.35; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x + (f.x2! - f.x) * Math.min(1, f.t / 0.15), f.y + (f.y2! - f.y) * Math.min(1, f.t / 0.15)); ctx.stroke(); }
-  if (f.kind === "pop") { ctx.globalAlpha = 1 - f.t / 0.35; ctx.fillStyle = f.color; for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.arc(f.x + Math.cos(a) * f.t * 90, f.y + Math.sin(a) * f.t * 90, 4, 0, Math.PI * 2); ctx.fill(); } }
-  if (f.kind === "text") { ctx.globalAlpha = 1 - f.t / 1.1; ctx.fillStyle = f.color; ctx.font = "700 22px system-ui"; ctx.fillText(f.text!, f.x, f.y - f.t * 30); }
-  if (f.kind === "blast") { ctx.globalAlpha = 0.5 * (1 - f.t / 0.7); ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(W * 0.75, f.y, 40 + f.t * 700, 0, Math.PI * 2); ctx.fill(); }
-  ctx.globalAlpha = 1;
+  ctx.restore();
 }
 
-/** A rounded health bar, `p` from 0 to 1. */
+/** A continuous dark rim keeps the remaining health readable over either camp. */
 export function drawBar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, p: number, c: string) {
-  ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill();
-  ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x, y, Math.max(0, w * Math.max(0, Math.min(1, p))), h, h / 2); ctx.fill();
+  const rim = h > 5 ? 2 : 1;
+  box(ctx, x - rim, y - rim, w + 2 * rim, h + 2 * rim, h, edge);
+  if (p > 0) box(ctx, x, y, w * Math.min(1, p), h, h / 2, c);
 }
 
-/* ---------- Fleet Hunt (DOM): what's inside a cell ---------- */
-
-/** The inner HTML of a Fleet Hunt cell. `hit`, `sunk`, `miss` are shots; `ship` is one of your own ships, unshot. */
+// Decorative art only. The surrounding buttons carry the labels and interaction.
+const icon = (d: string) => `<svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor"><path d="${d}"/></svg>`;
 export function fleetMark(kind: "hit" | "sunk" | "miss" | "ship" | "") {
-  return kind === "sunk" ? "🔥" : kind === "hit" ? "💥" : kind === "miss" ? "<i></i>" : kind === "ship" ? "<u></u>" : "";
+  if (kind === "miss") return "<i></i>";
+  if (kind === "ship") return icon("M3 16H29L23 24H9ZM8 14V10H13V6H19V10H24V14Z");
+  if (kind === "hit") return icon("M16 2L20 12L30 16L20 20L16 30L12 20L2 16L12 12Z");
+  if (kind === "sunk") return icon("M4 8L8 4L16 12L24 4L28 8L20 16L28 24L24 28L16 20L8 28L4 24L12 16Z");
+  return "";
 }
 
-/* ---------- Marker Rush (DOM) ---------- */
-
-/** The highlighter that catches answers (inside `.mrcatch`). */
-export const rushCatcher = () => `<span>🖍️</span>`;
-
-/* ---------- the games tab: each game card's art (inside `.pgart`) ---------- */
+const marker = `<svg aria-hidden="true" viewBox="0 0 48 38" stroke="#252644" stroke-width="2.6" stroke-linejoin="round"><title>Highlighter</title>
+  <path fill="var(--mark)" d="M5 34L8 25L31 3Q34 0 37 3L44 10Q46 13 43 16L20 34Z"/>
+  <path fill="#fff" d="M8 25L15 18L27 29L20 34H13Z"/>
+  <path d="M25 10L37 21M5 34L12 31" fill="none"/>
+</svg>`;
+export const rushCatcher = () => `<span>${marker}</span>`;
 
 export function cardArt(id: GameId) {
-  if (id === "siege") return `<span class="a1">🏰</span><span class="a2">✏️</span><span class="a3">👻</span><span class="a4">🏯</span>`;
-  if (id === "fleet") return `<span class="grid">${[...Array(25)].map((_, i) => `<i class="${[6, 7, 8, 17, 22].includes(i) ? "s" : [12, 3].includes(i) ? "h" : ""}"></i>`).join("")}</span>`;
-  return `<span class="lanes"><i style="--d:0s">A</i><i style="--d:.5s">B</i><i style="--d:1s">C</i><i style="--d:1.5s">D</i></span><span class="hl">🖍️</span>`;
+  if (id === "siege") return `<span class="a1"></span><span class="a2">${marker}</span><span class="a3">${icon("M3 29V15A13 13 0 0 1 29 15V29L22 24L16 29L10 24ZM9 11V17H13V11ZM19 11V17H23V11Z")}</span><span class="a4"></span>`;
+  if (id === "fleet") return `<span class="grid">${Array.from({ length: 25 }, (_, i) => {
+    const hit = i === 12 || i === 3;
+    return `<i class="${hit ? "h" : [6, 7, 8, 17, 22].includes(i) ? "s" : ""}">${hit ? fleetMark("hit") : ""}</i>`;
+  }).join("")}</span>`;
+  return `<span class="lanes"><i>A</i><i>B</i><i>C</i><i>D</i></span><span class="hl">${marker}</span>`;
 }
