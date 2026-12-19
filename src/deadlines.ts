@@ -67,7 +67,8 @@ const own = (id: string) => id.split("@")[0]; // a weekly showing's id is the en
 export const setDeadlineDone = (id: string, done: boolean) => { const d = liveDeadlines().find(x => x.id === own(id)); return d ? save({ ...d, done, updatedAt: Date.now() }) : Promise.resolve(); };
 export const removeDeadline = (id: string) => { const d = liveDeadlines().find(x => x.id === own(id)); return d ? save({ ...d, deleted: true, updatedAt: Date.now() }) : Promise.resolve(); };
 
-/** Everything with a date, in one list: your entries, reminders set from markers, and (for students) course exams.
+/** Everything with a date, in one list: your entries, reminders set from markers, and course exams (for students) or
+ *  what a notebook is getting ready for (for someone using LiveBoard for themselves, called what they called it).
  *  An entry that repeats weekly shows once a week from its first date, up to `until` (a YYYY-MM-DD, default about
  *  four months on); each showing has the entry's id plus "@" and the date. */
 export interface AgendaItem { kind: EntryKind | "reminder"; id: string; title: string; date: string; color: string; done?: boolean; noteId?: string; markerId?: string;
@@ -91,6 +92,8 @@ export function agenda(until?: string): AgendaItem[] {
     const n = note(m.noteId); if (!n || n.deleted) continue;
     out.push({ kind: "reminder", id: m.id, title: (m.text || n.title || "Reminder").slice(0, 80), date: dateKey(new Date(m.remindAt)), color: color(n.courseId), noteId: n.id, markerId: m.id, courseId: n.courseId });
   }
-  if (getRole() === "student") for (const c of courses) if (c.examDate && DATE.test(c.examDate)) out.push({ kind: "exam", id: "exam:" + c.id, title: `${c.name} exam`, date: c.examDate, color: c.color, courseId: c.id });
+  const role = getRole();
+  if (role === "student") for (const c of courses) if (c.examDate && DATE.test(c.examDate)) out.push({ kind: "exam", id: "exam:" + c.id, title: `${c.name} exam`, date: c.examDate, color: c.color, courseId: c.id });
+  if (role === "individual") for (const c of courses) if (c.examDate && DATE.test(c.examDate)) out.push({ kind: "deadline", id: "exam:" + c.id, title: c.goal?.trim() || c.name, date: c.examDate, color: c.color, courseId: c.id });
   return out.sort((a, b) => a.date.localeCompare(b.date) || (a.time || "99").localeCompare(b.time || "99"));
 }

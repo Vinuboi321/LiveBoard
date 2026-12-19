@@ -180,6 +180,30 @@ function renderCrewTab() {
 const ring = (pct: number, color: string, cls = "") => `<span class="ering ${cls}" style="--p:${pct};--c:${color}"></span>`;
 const inDays = (d: number) => (d === 0 ? "today" : d === 1 ? "tomorrow" : `in ${d} days`);
 
+/** For someone using LiveBoard for themselves: a countdown to each thing a notebook is getting ready for (named their
+ *  way, or after the notebook), each opening a cram for it. Without a date, one "Get ready" chip lists the notebooks
+ *  to practice from instead; with countdowns showing, that list is a link in the first one's pop-up, so the strip
+ *  never holds more than two chips of its own. */
+function goalChips(goals: ReturnType<typeof upcomingExams>) {
+  const books = liveCourses().filter(c => liveNotes().some(n => n.courseId === c.id));
+  if (!goals.length && !books.length) return "";
+  const list = `<div class="lbpop exampop readypop" data-pop="ready" ${pop === "ready" ? "" : "hidden"}><h3>Get ready for something</h3>
+      <p class="note">Practice one notebook: what you marked, plus new questions from your notes.</p>
+      <div class="readylist">${books.map(c => `<button class="readybook" data-cram="${c.id}" style="--c:${c.color}"><span>${esc(c.goal?.trim() || c.name)}</span></button>`).join("")}</div>
+      <button class="linkbtn" id="readyDate">Set a date for a countdown</button></div>`;
+  if (!goals.length) return `<div class="lbwrap"><button class="chip readychip" data-popbtn="ready" aria-expanded="${pop === "ready"}" title="Practice a notebook before the day it counts"><span class="readyico" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 13.5V3M3.5 3.5h8l-1.8 2.700 1.800 2.800h-8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><small>Get ready</small></button>${list}</div>`;
+  return goals.map((x, xi) => {
+    const name = x.goal || x.name, left = x.counts[0] + x.counts[1];
+    return `<div class="lbwrap ${xi ? "later" : ""}"><button class="chip examchip goalchip" data-popbtn="exam:${x.courseId}" aria-expanded="${pop === "exam:" + x.courseId}" title="${esc(name)} ${inDays(x.days)} · ${x.pct}% ready">${ring(x.pct, x.color)}<b>${x.days === 0 ? "Today" : x.days + "d"}</b><small>${esc(name)}</small></button>
+      <div class="lbpop exampop" data-pop="exam:${x.courseId}" ${pop === "exam:" + x.courseId ? "" : "hidden"}><h3>${esc(name)} · ${inDays(x.days)}</h3>
+        ${x.markers.length ? `<div class="ebig">${ring(x.pct, x.color, "big")}<span class="epct"><b>${x.pct}%</b>ready</span>
+          <div class="ebars">${(["Unsure", "Getting it", "Mastered"] as const).map((l, i) => `<div><span>${l}</span><i><u style="width:${Math.round(100 * x.counts[i] / x.markers.length)}%;background:${i === 2 ? "var(--good)" : i ? x.color : "var(--line)"}"></u></i><b>${x.counts[i]}</b></div>`).join("")}</div></div>
+          <button class="recallbtn cram" data-cram="${x.courseId}" data-tip="${left ? "Practice your weak spots, plus new questions from your notes." : "Everything here is mastered."}">Get ready <span class="cnt">${left || x.markers.length}</span></button>`
+        : `<button class="recallbtn cram" data-cram="${x.courseId}" data-tip="Nothing marked in ${esc(x.name)} yet. Practice with questions from your notes.">Get ready from your notes</button>`}
+        ${!xi && books.length > 1 ? `<button class="linkbtn readyother" data-popbtn="ready">Practice another notebook</button>` : ""}</div>${xi ? "" : list}</div>`;
+  }).join("");
+}
+
 async function renderMorning() {
   const el = $("#morning");
   if (!el) return;
@@ -191,8 +215,10 @@ async function renderMorning() {
   const wk = [...Array(7)].map((_, i) => { const back = 6 - i, k = dayKey(Date.now() - back * DAY); return `<i class="${state.meta.studyDays.includes(k) ? "on" : ""} ${back === 0 ? "today" : ""}"></i>`; }).join("");
   const c = course(cid);
   const fc = forecast(), fcMax = Math.max(1, ...fc.map(d => d.n));
-  const student = getRole() === "student"; // exams, cram and classes are school things; everyone gets the calendar
+  const role = getRole(), student = role === "student"; // exams and classes are school things; everyone gets the calendar
   const exams = student ? upcomingExams().slice(0, 2) : [];
+  // someone using LiveBoard for themselves crams too: for what a notebook is getting ready for, called what they called it
+  const goals = role === "individual" ? upcomingExams().slice(0, 2) : [];
   // The greeting and what's waiting are the heading. Everything else sits quietly either side of it on one line:
   // the streak to the left, exams and class to the right. Where you recall from is a word in the sentence.
   const scopeWord = { due: "everything due", night: "last night", week: "this week", unit: courseName(cid) }[state.meta.scope];
@@ -214,7 +240,7 @@ async function renderMorning() {
           <div class="ebars">${(["Unsure", "Getting it", "Mastered"] as const).map((l, i) => `<div><span>${l}</span><i><u style="width:${Math.round(100 * x.counts[i] / x.markers.length)}%;background:${i === 2 ? "var(--good)" : i ? x.color : "var(--line)"}"></u></i><b>${x.counts[i]}</b></div>`).join("")}</div></div>
           <button class="recallbtn cram" data-cram="${x.courseId}" data-tip="${left ? "Practice your weak spots, plus new questions from your notes." : "Everything here is mastered."}">Cram for this exam <span class="cnt">${left || x.markers.length}</span></button>`
         : `<button class="recallbtn cram" data-cram="${x.courseId}" data-tip="No markers in ${esc(x.name)} yet. Practice with questions from your notes.">Cram from your notes</button>`}</div></div>`;
-    }).join("")}
+    }).join("")}${role === "individual" ? goalChips(goals) : ""}
     ${!student ? "" : `<div class="lbwrap" id="lbWrap">${c?.classId && currentUser()
       ? `<button class="chip lbchip" id="lbBtn" data-popbtn="lb" aria-expanded="${pop === "lb"}" aria-controls="lbPop"><span class="lbico" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.4" fill="currentColor"/><path d="M1.6 13c.3-2.5 2-3.9 4.4-3.9s4.1 1.4 4.4 3.9z" fill="currentColor"/><circle cx="11.6" cy="6.2" r="1.8" fill="currentColor" opacity=".6"/><path d="M11 9.4c2 .1 3.2 1.3 3.5 3.6h-2.6" fill="currentColor" opacity=".6"/></svg></span><b id="lbRank">#–</b><small>in ${esc(c.name)}</small></button><div class="lbpop" id="lbPop" data-pop="lb" ${pop === "lb" ? "" : "hidden"}><h3>${esc(c.name)} · this week</h3><div id="lbRows">Loading…</div></div>`
       : `<button class="chip lbchip" id="lbJoin" title="Join your class to see its leaderboard"><span class="lbico" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.4" fill="currentColor"/><path d="M1.6 13c.3-2.5 2-3.9 4.4-3.9s4.1 1.4 4.4 3.9z" fill="currentColor"/><circle cx="11.6" cy="6.2" r="1.8" fill="currentColor" opacity=".6"/><path d="M11 9.4c2 .1 3.2 1.3 3.5 3.6h-2.6" fill="currentColor" opacity=".6"/></svg></span><small>Classes</small><svg class="lbgo" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}</div>`}</div>`;
@@ -234,8 +260,10 @@ async function renderMorning() {
   // cramming is a longer sitting than daily recall, so it opens its own screen (cram.ts)
   el.querySelectorAll<HTMLButtonElement>("[data-cram]").forEach(b => b.onclick = () => {
     closePop();
-    openCram({ courseId: b.dataset.cram!, openNote: (noteId, markerId) => { if (markerId) setPendingOpen(markerId); handlers?.openNote(noteId); }, onClose: () => { if (alive && $("#dial") && handlers) renderHome($("#stage")!, handlers, true); } });
+    const goal = role === "individual" ? { purpose: "goal" as const, goalName: course(b.dataset.cram!)?.goal?.trim() || undefined } : {};
+    openCram({ ...goal, courseId: b.dataset.cram!, openNote: (noteId, markerId) => { if (markerId) setPendingOpen(markerId); handlers?.openNote(noteId); }, onClose: () => { if (alive && $("#dial") && handlers) renderHome($("#stage")!, handlers, true); } });
   });
+  el.querySelector<HTMLButtonElement>("#readyDate")?.addEventListener("click", () => { closePop(); handlers?.openSettings("classes"); });
   wireCalendar(el, renderMorning,(noteId, markerId) => { closePop(); if (markerId) setPendingOpen(markerId); handlers?.openNote(noteId); });
   const join = $("#lbJoin");
   if (join) join.onclick = () => { location.hash = "classes"; };

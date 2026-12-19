@@ -550,6 +550,13 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     ok(await role() === "individual" && !(await r.$(".welcome")), "choosing Just me opens the notes and remembers it");
     ok(!(await r.isVisible("#discussionJoin")) && !(await r.$("#lbWrap")) && !(await r.$(".examchip")) && !(await r.isVisible("#teacherLink")), "an individual has no Join class, class or exam chips, or teaching tools");
     ok(/Personal/i.test(await r.textContent(".fcard")), "their first notebook is called Personal, not a course");
+    // getting ready for something without a date: one "Get ready" chip lists the notebooks, and one tap crams from one
+    ok((await r.$$(".readychip")).length === 1 && /Get ready/.test(await r.textContent(".readychip")), "an individual has one Get ready chip for practising a notebook");
+    await r.click(".readychip"); await r.waitForSelector(".readypop:not([hidden]) .readybook");
+    ok(/Personal/i.test(await r.textContent(".readypop")) && !/\bexams?\b|\bclass/i.test(await r.textContent(".readypop")), "Get ready lists their notebooks, with no talk of exams or classes");
+    await r.click('.readypop .readybook:has-text("Personal")'); await r.waitForSelector("#cram");
+    ok(await r.isVisible("#cram #crStart"), "a notebook in the Get ready list opens a cram for it");
+    await r.keyboard.press("Escape"); await r.waitForSelector("#cram", { state: "detached" }); await r.waitForSelector(".fcard");
     // the calendar: add a deadline, tick it, and it is still there after a reload
     await r.click("#calBtn"); await r.waitForSelector(".calsheet");
     await r.fill("#calTitle", "Renew passport"); await r.click("#calAdd .btn.primary");
@@ -564,6 +571,24 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     ok(!/Today/.test(await r.textContent("#calBtn")), "ticking a deadline off takes it off the chip, and it stays on its day, ticked, so it can be unticked");
     await r.click("#settingsBtn"); await r.waitForSelector("#sRole");
     ok(/Notebooks/.test(await r.textContent("#classes h3")) && !(await r.isVisible("#classes .exam")) && !(await r.isVisible("#sJoin")), "Settings calls them notebooks for an individual, with no exam dates or class codes");
+    // ...but each notebook can be getting ready for something, named their way, with a date: that's the countdown
+    ok(await r.isVisible("#classes .goal .cgoal") && /Getting ready for/.test(await r.textContent("#classes .goal")), "a notebook in Settings can be getting ready for something");
+    { const soon = new Date(Date.now() + 5 * 864e5), ymd = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, "0")}-${String(soon.getDate()).padStart(2, "0")}`;
+      await r.fill("#classes .cgoal", "AWS cert"); await r.dispatchEvent("#classes .cgoal", "change");
+      await r.fill("#classes .goal .cexam", ymd); await r.dispatchEvent("#classes .goal .cexam", "change");
+      await r.keyboard.press("Escape"); await r.waitForSelector(".goalchip");
+      ok(/5d/.test(await r.textContent(".goalchip")) && /AWS cert/.test(await r.textContent(".goalchip")) && !(await r.$(".readychip")), "a named date brings up a countdown worded their way, in place of the Get ready chip");
+      await r.click(".goalchip"); await r.waitForSelector(".exampop:not([hidden]) [data-cram]");
+      const popText = await r.textContent(".exampop:not([hidden])");
+      ok(/AWS cert · in 5 days/.test(popText) && /Get ready/.test(await r.textContent(".exampop:not([hidden]) [data-cram]")) && !/\bexams?\b|\bclass/i.test(popText), "its pop-up says when, and Get ready, never exam or class");
+      await r.click(".exampop:not([hidden]) [data-cram]"); await r.waitForSelector("#cram #crStart");
+      ok(true, "Get ready opens the cram screen for that notebook");
+      await r.keyboard.press("Escape"); await r.waitForSelector("#cram", { state: "detached" }); await r.waitForSelector(".fcard");
+      await r.click("#calBtn"); await r.waitForSelector(".calsheet");
+      await r.click(`.cwk[data-day="${ymd}"]`);
+      ok(await r.isVisible('.cdaypanel .crow:has-text("AWS cert")') && !/exam/i.test(await r.textContent('.cdaypanel .crow:has-text("AWS cert")')), "the calendar shows it on its day, called what they called it");
+      await r.keyboard.press("Escape"); await r.waitForSelector(".calsheet", { state: "detached" });
+      await r.click("#settingsBtn"); await r.waitForSelector("#sRole"); }
     await r.click('#sRole [data-to="student"]'); await r.waitForSelector("#lbWrap");
     ok(await role() === "student" && await r.isVisible("#discussionJoin") && await r.isVisible("#calBtn"), "switching to Student in Settings brings back the class features and keeps the calendar");
     await r.reload(); await r.waitForSelector(".fcard");

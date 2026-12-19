@@ -1,7 +1,8 @@
 import { esc } from "./util";
 
 /* Who LiveBoard is for on this device.
-     individual  the notes app for anyone: no classes, exams or leaderboards; notebooks and a calendar
+     individual  the notes app for anyone: no classes or leaderboards; notebooks, a calendar, and a countdown and cram
+                 for whatever a notebook is getting ready for (an interview, a certification, a talk)
      student     the notes app with classes, exam countdowns, cram and live lessons
      teacher     the classroom: presentations, live classes, worksheets
      parent      follows how their student is doing (src/parents): progress only, once the student allows it
@@ -62,7 +63,7 @@ const ICON = {
   teacher: `<rect x="3" y="4.500" width="18" height="12" rx="2"/><path d="M12 16.500V20M8 20h8"/><path d="M7.500 12l3-3 2.500 2 3.500-3.500"/>`
 };
 const TOP: Choice[] = [
-  { id: "individual", label: "Just me", blurb: "Notes for work, projects and life.", points: ["Markers that explain, tidy and calculate", "Notebooks instead of folders", "A calendar for deadlines and reminders"], color: "var(--g5)", icon: ICON.me },
+  { id: "individual", label: "Just me", blurb: "Notes for work, projects and life.", points: ["Markers that explain, tidy and calculate", "Notebooks instead of folders", "A calendar, and practice before the day it counts"], color: "var(--g5)", icon: ICON.me },
   { id: "education", label: "Education", blurb: "For school: a student, a parent, or a teacher.", points: ["Students: lecture notes, recall, exam countdowns", "Parents: see how your student is doing, without grades", "Teachers: presentations and live classes"], color: "var(--g7)", icon: ICON.edu }
 ];
 const EDU: Choice[] = [
