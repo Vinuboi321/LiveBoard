@@ -36,6 +36,10 @@ Run the single suite you're changing while you work (`npx vite build && npx vite
 `node tests/<suite>.cjs`). "Tests pass" means you ran them. Name anything you couldn't check (a real iPad, Apple
 Pencil, live hosted services). Look at UI changes in a real browser at desktop and phone sizes, light and dark.
 
+When a UI change is ready for Vinayak to look at, run `npm run sample` in your worktree. It builds `preview-sample.html`
+(the same single file as the claude.ai preview, filled with sample notes, markers, recall and crew) from your branch and
+opens it in his browser. Say in your report that it's open and which branch it shows.
+
 ## Git
 
 - Work on a feature branch in your worktree; open a PR to `main`; merge only after CI (test, classroom, Vercel) is green.
