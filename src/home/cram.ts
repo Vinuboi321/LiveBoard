@@ -20,7 +20,10 @@ import { $, DAY, dayKey, esc, uid } from "../util";
 
 type Res = "got" | "almost" | "again";
 interface Q { id: string; kind: "short" | "choice"; q: string; a: string; choices?: string[]; why?: string; noteId?: string; markerId?: string; made?: "ai" | "device" }
-interface Opts { courseId: string; openNote: (noteId: string, markerId?: string) => void; onClose: () => void }
+/** What the cram is for (docs/cram-plan.md). "exam": a student's course exam (the default). "goal": anything someone is
+ *  getting ready for, called `goalName` in their words ("AWS exam", "the interview"). The date is the course's examDate. */
+export type CramPurpose = "exam" | "goal";
+export interface Opts { courseId: string; openNote: (noteId: string, markerId?: string) => void; onClose: () => void; purpose?: CramPurpose; goalName?: string }
 
 interface State {
   o: Opts; view: "setup" | "run" | "done";
