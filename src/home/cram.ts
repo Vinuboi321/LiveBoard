@@ -181,7 +181,7 @@ function setup(body: HTMLElement) {
   const perNote = (id: string) => { const ms = all.filter(m => m.noteId === id), c = [0, 0, 0]; ms.forEach(m => c[m.mastery]++); return { n: ms.length, c }; };
   const ideas = s.aiOn ? ["Harder, applied questions", "Compare the main ideas", "Definitions I should know", "Common mistakes"] : [];
   body.innerHTML = `${head(`<button class="mapclose" id="crClose" aria-label="Close">Close<kbd>Esc</kbd></button>`)}
-    <div class="crquick"><button class="crstart" id="crQuick" ${quickTotal ? "" : "disabled"}>Start<span class="cnt">${quickTotal}</span></button><button class="crghost" id="crSprint" ${quickTotal ? "" : "disabled"}>5-minute sprint</button><p class="crnote">Weak spots first for ${esc(target())}. ${s.len} marker questions at most, with topics mixed.</p></div><details class="crcustom" open><summary>Choose topics, length or extra questions</summary><div class="crsetup">
+    <div class="crquick"><button class="crstart" id="crQuick" ${quickTotal ? "" : "disabled"}>Start<span class="cnt">${quickTotal}</span></button><button class="crghost" id="crSprint" ${quickTotal ? "" : "disabled"}>5-minute sprint</button><p class="crnote">Weak spots first for ${esc(target())}. ${s.len ? `${s.len} marker questions at most` : "All marker questions"}, with topics mixed.</p></div><details class="crcustom" open><summary>Choose topics, length or extra questions</summary><div class="crsetup">
       <section class="crcol">
         <div class="crready">${ring(r.pct, 76)}<div><b>${r.pct}%</b> ready<small>${r.n ? `${r.counts[2]} mastered · ${r.counts[1]} getting it · ${r.counts[0]} unsure` : "No markers here yet"}</small></div></div>
         <h3>What to go over</h3>
@@ -348,7 +348,7 @@ async function aiCheck(q: Q) {
   s.checking = true; render();
   let verdict: string;
   try {
-    const r = await askMarker({ intent: `I answered a practice question from memory. In at most two short sentences, tell me what I got right and what I missed or got wrong. Be direct and kind. Don't restate the full answer.\nQuestion: ${q.q.slice(0, 160)}\nMy answer: ${s.typed.slice(0, 260)}`, passage: q.a.slice(0, 1500), before: "", after: "", note: "", title: note(q.noteId)?.title || "", course: "", thread: [] });
+    const r = await askMarker({ intent: `I answered a practice question from memory. In at most two short sentences, suggest a grade (Got it, Almost or Again), then tell me what I got right and what I missed or got wrong. Be direct and kind. Don't restate the full answer.\nQuestion: ${q.q.slice(0, 160)}\nMy answer: ${s.typed.slice(0, 260)}`, passage: q.a.slice(0, 1500), before: "", after: "", note: "", title: note(q.noteId)?.title || "", course: "", thread: [] });
     verdict = r.markdown.replace(/[#*_`>]/g, "").trim().slice(0, 320);
   } catch (e) { verdict = (e as Error).message; }
   if (S !== s || s.queue[s.i] !== q || !s.revealed) return;
