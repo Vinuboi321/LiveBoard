@@ -21,14 +21,23 @@ function blockedReasons() {
 }
 let panel: HTMLElement | null = null;
 
-export function closeSettings() { panel?.remove(); panel = null; }
+let opener: HTMLElement | null = null; // what had focus before Settings opened, to go back to when it closes
+export function closeSettings() {
+  if (!panel) return;
+  panel.remove(); panel = null;
+  if (opener?.isConnected) opener.focus({ preventScroll: true });
+  opener = null;
+}
 
 export async function openSettings(section?: string, onChanged?: () => void) {
   closeSettings();
   panel = document.createElement("div");
   panel.className = "sheetwrap";
   panel.innerHTML = `<div class="sheet" role="dialog" aria-label="Settings" aria-modal="true"><div class="sheethead"><h2>Settings</h2><button class="mx" id="sClose" aria-label="Close settings">×</button></div><div class="sheetbody" id="sBody">Loading…</div></div>`;
+  opener ??= document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   document.body.appendChild(panel);
+  // a dialog: focus moves into it, and Tab cycles inside it until it closes
+  panel.querySelector<HTMLElement>("#sClose")?.focus({ preventScroll: true });
   panel.addEventListener("pointerdown", e => { if (e.target === panel) closeSettings(); });
   $("#sClose", panel)!.onclick = closeSettings;
   const ai = await aiHealth();
@@ -79,7 +88,7 @@ export async function openSettings(section?: string, onChanged?: () => void) {
       <button class="btn danger" id="sWipe">Delete everything on this device</button>
       ${user ? `<button class="btn danger" id="sDelServer">Delete my account data</button><p class="muted small">Deletes everything this account stored online and the copy on this device, including changes that haven't uploaded. Download a backup first if you want to keep anything. Other devices signed in to this account keep their own copies but can no longer upload them.</p>` : ""}
     </section>
-    <p class="muted small legalrow">LiveBoard · notes are stored on your device${syncConfigured() ? " and, when signed in, in your account" : ""}. <a href="${legalUrl("privacy")}" target="_blank" rel="noopener">Privacy Policy</a> · <a href="${legalUrl("terms")}" target="_blank" rel="noopener">Terms</a> · <a href="mailto:26menonv@gmail.com">Contact</a></p>`;
+    <p class="muted small legalrow">LiveBoard · notes are stored on your device${syncConfigured() ? " and, when signed in, in your account" : ""}. <a href="${legalUrl("privacy")}" target="_blank" rel="noopener">Privacy Policy</a> · <a href="${legalUrl("terms")}" target="_blank" rel="noopener">Terms</a> · <a href="${legalUrl("cookies")}" target="_blank" rel="noopener">Cookies</a> · <a href="${legalUrl("licenses")}" target="_blank" rel="noopener">Licences</a> · <a href="mailto:26menonv@gmail.com">Contact</a></p>`;
   panel.querySelectorAll<HTMLButtonElement>("[data-export]").forEach(b => b.onclick = () => ($("#sExport", panel!) as HTMLButtonElement | null)?.click());
   const tour = $("#sTour", panel); if (tour) tour.onclick = () => { closeSettings(); dispatchEvent(new Event("lb-start-tour")); };
   $("#sFeedback", panel)!.onclick = () => { closeSettings(); openFeedback(); };
@@ -210,4 +219,14 @@ export async function openSettings(section?: string, onChanged?: () => void) {
   if (section) $(`#${section}`, panel)?.scrollIntoView({ block: "start" });
 }
 
-document.addEventListener("keydown", e => { if (e.key === "Escape" && panel) closeSettings(); });
+document.addEventListener("keydown", e => {
+  if (!panel) return;
+  if (e.key === "Escape") { closeSettings(); return; }
+  if (e.key !== "Tab") return;
+  const all = [...panel.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => !x.hasAttribute("disabled") && x.offsetParent !== null);
+  if (!all.length) return;
+  const first = all[0], last = all[all.length - 1], at = document.activeElement;
+  if (!panel.contains(at)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+});
