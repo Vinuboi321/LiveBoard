@@ -219,11 +219,18 @@
 .gmend .gmbest { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; color: var(--ink); font: 700 14px var(--display); }
 .gmbest span { padding: 5px 12px; border-radius: 99px; background: color-mix(in srgb, var(--g3) 35%, var(--paper)); }
 .gmend .gmunlock { width: min(420px, 100%); padding: 12px; font-size: 14px; color: var(--ink); background: color-mix(in srgb, var(--g6) 10%, var(--paper)); border: 1px dashed var(--g6); border-radius: 12px; }
-/* new: summit, pair up cards — plain, Astra restyles */
-.sucard { position: relative; width: 150px; height: 90px; }
-.sucard i { position: absolute; left: calc(var(--n) * 20px); bottom: calc(var(--n) * 14px); width: 34px; height: 8px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 35%, transparent); }
-.sucard b { position: absolute; left: 104px; bottom: 76px; font-size: 26px; }
-.pucard { display: grid; grid-template-columns: repeat(3, 40px); gap: 6px; }
-.pucard i { display: grid; place-items: center; height: 32px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--paper); font: 700 13px var(--display); font-style: normal; }
-.pucard i.m { border-color: var(--ink); }
-.pgcard[data-g="summit"] .pgart, .pgcard[data-g="pairup"] .pgart { background: var(--desk); }
+/* Summit and Pair Up */
+@media (min-width: 800px) {
+  .pgcards:has(.sucard) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.pgcard[data-g="summit"] { --accent: var(--g2); }
+.pgcard[data-g="pairup"] { --accent: var(--g4); }
+.sucard { z-index: 1; width: 150px; height: 90px; }
+.sucard i { position: absolute; left: calc(var(--n) * 22px); bottom: calc(var(--n) * 12px); width: 34px; height: 6px; border-radius: 3px; background: var(--ink); }
+.sucard i:last-of-type { background: var(--paper); border: 1px dashed var(--ink); }
+.sucard b { position: absolute; left: 86px; bottom: 54px; width: 28px; color: var(--g2); }
+.pgcard[data-g="pairup"] .pgart { background: linear-gradient(130deg, color-mix(in srgb, var(--g5) 35%, var(--paper)), color-mix(in srgb, var(--g4) 28%, var(--paper))); }
+.pucard { display: grid; grid-template-columns: repeat(3, 40px); gap: 8px 10px; transform: rotate(-7deg); }
+.pucard i { display: grid; place-items: center; height: 32px; border-radius: 8px; box-shadow: 0 3px var(--g5); background: var(--paper); font: 800 16px var(--display); font-style: normal; }
+.pucard i:nth-child(odd) { box-shadow: 0 3px var(--g4); }
+.pucard i.m { transform: rotate(11deg); background: var(--ink); color: var(--paper); box-shadow: 0 3px var(--mark); }

@@ -30,7 +30,7 @@ const checkGames = async (b, scheme, pal) => {
   await games.click("#proBtn");
   for (const [width, height] of [[1280, 800], [390, 844]]) {
     await games.setViewportSize({ width, height });
-    for (const [id, selector] of [["picker", ".pgcards"], ["siege", ".tscard"], ["fleet", ".fhc"], ["rush", ".mrblock"]]) {
+    for (const [id, selector] of [["picker", ".pgcards"], ["siege", ".tscard"], ["fleet", ".fhc"], ["rush", ".mrblock"], ["summit", ".suclimber"], ["pairup", ".putile"]]) {
       if (id !== "picker") await games.click(`[data-play="${id}"]`);
       await games.waitForSelector(selector);
       const label = `${id} ${width} ${scheme} ${pal}`;
