@@ -54,7 +54,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//, /^\/(privacy|terms)\.html/, /^\/classroom\.html(?:[?#]|$)/], // the classroom is its own page, with or without ?view=…
+        navigateFallbackDenylist: [/^\/api\//, /^\/(privacy|terms|cookies|delete-account|licenses)\.html/, /^\/classroom\.html(?:[?#]|$)/], // the classroom is its own page, with or without ?view=…
         // Precache the app shell plus the calculator and PDF import, so they work offline on first use; diagrams are cached once used.
         globPatterns: ["index.html", "classroom.html", "assets/classroom-*.{js,css}", "assets/feedbackForm-*.{js,css}", "assets/index-*.{js,css}", "assets/main-*.{js,css}", "assets/mathWorker-*.js", "assets/pdf-*.js", "assets/pdf.worker.min-*.mjs", "*.{svg,png,webmanifest}", "icons/*.png", "assets/*-latin-*.woff2"],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,

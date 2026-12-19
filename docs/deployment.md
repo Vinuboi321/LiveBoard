@@ -52,6 +52,8 @@ Don't give the link to students until each of these is true.
 - [ ] Sign in on an iPad from the home-screen app by typing the code from the email.
 - [ ] Open the deployed site, then DevTools → Console: no "Content Security Policy" errors while importing, calculating and drawing a diagram.
 - [ ] Delete account data with an unsynced edit on one device and a second device offline: the server stays empty after both reconnect, and the second device says its online copy was deleted.
+- [ ] Before turning on payments (`LIVEBOARD_PRO_CHECKOUT_URL`): write the real refund policy into `public/terms.html#pro`, make the checkout page show the price, renewal period and how to cancel, and bump `TERMS_VERSION` in `src/sync.ts`.
+- [ ] Before an app store listing: give the store `https://<your domain>/delete-account.html` as the account-deletion URL and `/privacy.html` as the privacy policy.
 - [ ] Set `AI_DISABLED=true` and redeploy: markers still write, calculate and recall; AI says it's off. Remove it.
 
 ## Status as of November 17, 2026 (main at "so far so good")

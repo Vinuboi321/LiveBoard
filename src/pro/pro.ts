@@ -1,4 +1,5 @@
 import "./pro.css";
+import { legalUrl } from "../legal";
 import { CHECKOUT_URL, isPro, onPro, PLANS, proState, setPro, TRIAL_DAYS, trialLeft, trialUsed, type PlanId } from "./plan";
 import { gameDeck, topicCounts } from "./deck";
 import { bestScores, GAMES, onAnswers, saveBest, type GameId, type Play } from "./games";
@@ -80,7 +81,7 @@ function paywall() {
       <div class="pwplans">
         <div class="pwpick" role="radiogroup" aria-label="Plan">${(Object.keys(PLANS) as PlanId[]).map(id => `<button role="radio" aria-checked="${id === plan}" data-plan="${id}"><span class="pl">${PLANS[id].label}</span><span class="pp"><b>${PLANS[id].price}</b>${PLANS[id].per}</span><span class="pn ${id === "yearly" ? "save" : ""}">${PLANS[id].note}</span></button>`).join("")}</div>
         <button class="btn primary pwgo" id="pwGo" ${!CHECKOUT_URL && trialUsed() ? "disabled" : ""}>${CHECKOUT_URL ? `Upgrade · ${PLANS[plan].price}${PLANS[plan].per}` : trialUsed() ? "Your free trial has ended" : `Start ${TRIAL_DAYS}-day free trial`}</button>
-        <p class="pwfine">${CHECKOUT_URL ? "Checkout opens in a new tab. Everything free in LiveBoard stays free." : trialUsed() ? "Payments aren't connected yet, so Pro can't be bought here. Everything free in LiveBoard stays free." : `Payments aren't connected yet, so this turns Pro on for this device for ${TRIAL_DAYS} days. Everything free in LiveBoard stays free.`}</p>
+        <p class="pwfine">${CHECKOUT_URL ? `${PLANS[plan].price}${PLANS[plan].per}, renewing each ${plan === "yearly" ? "year" : "month"} until you cancel. Cancel any time. <a href="${legalUrl("terms")}#pro" target="_blank" rel="noopener">Renewal and refunds</a>. Checkout opens in a new tab. Everything free in LiveBoard stays free.` : trialUsed() ? "Payments aren't connected yet, so Pro can't be bought here. Everything free in LiveBoard stays free." : `Payments aren't connected yet, so this turns Pro on for this device for ${TRIAL_DAYS} days. No card needed, and it doesn't turn into a paid plan. Everything free in LiveBoard stays free.`}</p>
       </div>
     </div></div>`;
 }
