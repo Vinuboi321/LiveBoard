@@ -12,6 +12,8 @@ export interface Course {
   classId?: string | null;
   classCode?: string | null;
   examDate?: string | null; // YYYY-MM-DD, used by "remind me before the exam"
+  /** For someone using LiveBoard for themselves: what they're getting ready for by examDate, in their words ("AWS exam"). */
+  goal?: string | null;
   /** Set when this course or notebook is one of your own folders on the dial (src/home/folders.ts). */
   folder?: FolderLook | null;
   updatedAt: number;

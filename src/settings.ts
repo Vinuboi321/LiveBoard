@@ -76,12 +76,13 @@ export async function openSettings(section?: string, onChanged?: () => void) {
       <p class="${ai.ai ? "" : "muted"}">${ai.ai ? `Connected${ai.model ? ` · ${esc(ai.model)}` : ""}.` : "Not available. Math, formatting, links and reminders still work."}</p>
     </section>
     <section id="classes" class="${school ? "" : "noclass"}"><h3>${school ? "Courses and classes" : "Notebooks"}</h3>
-      <p class="muted pilothide">${school ? "Share a course as a class to get a class leaderboard. Anyone with the code can join." : "Each notebook has its own colour on the dial. Rename them here."}</p>
+      <p class="muted pilothide">${school ? "Share a course as a class to get a class leaderboard. Anyone with the code can join." : "Each notebook has its own colour on the dial. Rename them here, and give one a date when you're getting ready for something: an exam, an interview, a talk."}</p>
       <div class="clist">${courses.map(c => `<div class="crow" data-id="${c.id}"><span class="dot" style="background:${c.color}"></span><input class="cname" value="${esc(c.name)}" maxlength="32" aria-label="${school ? "Course" : "Notebook"} name">
-        <label class="exam" title="Exam date, used by “remind me before the exam”"><span>Exam</span><input type="date" class="cexam" value="${esc(c.examDate || "")}" aria-label="Exam date for ${esc(c.name)}"></label>
+        ${role === "individual" ? `<span class="goal" role="group" aria-label="What ${esc(c.name)} is getting ready for"><span>Getting ready for</span><input class="cgoal" value="${esc(c.goal || "")}" maxlength="40" placeholder="e.g. AWS exam" aria-label="What you're getting ready for with ${esc(c.name)}"><input type="date" class="cexam" value="${esc(c.examDate || "")}" aria-label="When it is"></span>`
+          : `<label class="exam" title="Exam date, used by “remind me before the exam”"><span>Exam</span><input type="date" class="cexam" value="${esc(c.examDate || "")}" aria-label="Exam date for ${esc(c.name)}"></label>`}
         ${c.classCode ? `<span class="code" title="Class code">${esc(c.classCode)}</span>` : `<button class="btn small" data-share="${c.id}" ${user ? "" : "disabled title='Sign in first'"}>Share as class</button>`}</div>`).join("")}</div>
       ${school ? `<p class="row pilothide"><a class="btn" id="sJoin" href="#classes">Join a class with a code</a><span class="muted small">Your classes, and any live lesson, are under Classes.</span></p>` : ""}
-      ${user ? "" : `<p class="muted small pilothide">${syncConfigured() ? "Sign in to share a course as a class." : "Classes need an account."}</p>`}
+      ${user || !school ? "" : `<p class="muted small pilothide">${syncConfigured() ? "Sign in to share a course as a class." : "Classes need an account."}</p>`}
     </section>`}
     <section><h3>Backup</h3>
       ${import.meta.env.VITE_ARTIFACT ? `<p class="muted small">This is a preview filled with sample notes. Backups download from the installed app.</p><button class="btn" id="sDemo">Remove sample notes</button>` : `<div class="row"><button class="btn" id="sExport">Download backup</button><label class="btn" for="sImport">Restore backup</label><input type="file" id="sImport" accept="application/json,.json" hidden></div>`}
@@ -161,7 +162,11 @@ export async function openSettings(section?: string, onChanged?: () => void) {
   });
   panel.querySelectorAll<HTMLInputElement>(".cexam").forEach(inp => inp.onchange = async () => {
     const c = course(inp.closest<HTMLElement>(".crow")!.dataset.id!);
-    if (c) await putCourse({ ...c, examDate: /^\d{4}-\d\d-\d\d$/.test(inp.value) ? inp.value : null });
+    if (c) { await putCourse({ ...c, examDate: /^\d{4}-\d\d-\d\d$/.test(inp.value) ? inp.value : null }); onChanged?.(); }
+  });
+  panel.querySelectorAll<HTMLInputElement>(".cgoal").forEach(inp => inp.onchange = async () => {
+    const c = course(inp.closest<HTMLElement>(".crow")!.dataset.id!);
+    if (c) { await putCourse({ ...c, goal: inp.value.trim().slice(0, 40) || null }); onChanged?.(); }
   });
   panel.querySelectorAll<HTMLButtonElement>("[data-share]").forEach(b => b.onclick = async () => {
     const c = course(b.dataset.share!);
