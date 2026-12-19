@@ -37,17 +37,18 @@ export function botAnswer(skill: number) {
 }
 
 /** How a practice classmate does in one go at a game: about one question every three or four seconds, right as often
-    as they're good; Marker Rush ends at the third miss, the others with a bonus when they'd win the battle. */
-export function botRun(game: Exclude<ChallengeGame, "quiz">, skill: number, secs = game === "siege" ? 150 : 110): Run {
+    as they're good; Marker Rush ends at the third miss; Summit loses a step on a miss (not below a checkpoint) and Pair
+    Up scores a cleared board; Siege and Fleet end with a bonus when they'd win the battle. */
+export function botRun(game: Exclude<ChallengeGame, "quiz">, skill: number, secs = game === "siege" ? 150 : game === "summit" ? 75 : game === "pairup" ? 60 : 110): Run {
   let score = 0, right = 0, run = 0, misses = 0, t = 0;
   const series = [0];
   while (t < secs) {
     t += 2.6 + Math.random() * 2.2;
-    if (Math.random() < skill) { right++; run++; score += game === "rush" ? 100 * Math.min(8, run) + Math.round(Math.random() * 50) : 100; }
-    else { run = 0; if (game === "rush" && ++misses >= 3) break; }
+    if (Math.random() < skill) { right++; run++; score += game === "rush" ? 100 * Math.min(8, run) + Math.round(Math.random() * 50) : game === "pairup" && right % 6 === 0 ? 300 : 100; }
+    else { run = 0; if (game === "rush" && ++misses >= 3) break; if (game === "summit") score = Math.max(Math.floor(score / 1000) * 1000, score - 100); }
     while (series.length * STEP <= t) series.push(score);
   }
-  if (game !== "rush") score += (Math.random() < skill * 0.85 ? 1000 : 0) + 100 + Math.round(Math.random() * 300);
+  if (game === "siege" || game === "fleet") score += (Math.random() < skill * 0.85 ? 1000 : 0) + 100 + Math.round(Math.random() * 300);
   series.push(score);
   return { score, right, detail: series };
 }

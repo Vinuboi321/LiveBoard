@@ -45,7 +45,7 @@ class FakeChallenges {
         const me = this.mate(b.p_class, uid), them = this.mate(b.p_class, b.p_to);
         if (!me || !them) throw new Error("You can only challenge someone in a class you share.");
         const qs = b.p_questions, game = b.p_game == null ? "quiz" : b.p_game, max = game === "quiz" ? 15 : 30;
-        if (!["quiz", "siege", "fleet", "rush"].includes(game)) throw new Error("Pick a game: quiz, siege, fleet or rush.");
+        if (!["quiz", "siege", "fleet", "rush", "summit", "pairup"].includes(game)) throw new Error("Pick a game: quiz, siege, fleet, rush, summit or pairup.");
         if (!Array.isArray(qs) || qs.length < 3 || qs.length > max) throw new Error(`A challenge needs 3 to ${max} questions.`);
         qs.forEach((q, i) => {
           if (typeof q.q !== "string" || typeof q.a !== "string" || !Array.isArray(q.choices) || !q.q.length || q.q.length > 400 || q.choices.length < 2 || q.choices.length > 4 || !q.choices.includes(q.a)

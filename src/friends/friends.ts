@@ -62,7 +62,9 @@ const GAME_INFO: Record<ChallengeGame, { name: string; icon: string; blurb: stri
   quiz: { name: "Quiz Duel", icon: "⚔️", blurb: "15 seconds a question. Right and fast wins." },
   siege: { name: GAMES.siege.name, icon: GAMES.siege.icon, blurb: "A 2½ minute lane battle. Right answers buy your units." },
   fleet: { name: GAMES.fleet.name, icon: GAMES.fleet.icon, blurb: "Right answers are shots. Sink the hidden fleet." },
-  rush: { name: GAMES.rush.name, icon: GAMES.rush.icon, blurb: "Catch the right answer as it falls. Three misses, you're out." }
+  rush: { name: GAMES.rush.name, icon: GAMES.rush.icon, blurb: "Catch the right answer as it falls. Three misses, you're out." },
+  summit: { name: GAMES.summit.name, icon: GAMES.summit.icon, blurb: "75 seconds up a mountain. Right answers build steps; your streaks drop rocks on theirs." },
+  pairup: { name: GAMES.pairup.name, icon: GAMES.pairup.icon, blurb: "The same board of tiles. Race to match each question to its answer." }
 };
 const gname = (c: { game: ChallengeGame }) => GAME_INFO[c.game].name;
 

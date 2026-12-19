@@ -9,7 +9,9 @@ export interface DailyPlan { day: string; game: GameId; mode?: string; seed: num
 export const DAILY: { game: GameId; mode?: string; secs: number }[] = [
   { game: "fleet", mode: "quick", secs: 60 },
   { game: "siege", mode: "quick", secs: 90 },
-  { game: "rush", mode: "blitz", secs: 60 }
+  { game: "rush", mode: "blitz", secs: 60 },
+  { game: "summit", secs: 75 },
+  { game: "pairup", secs: 60 }
 ];
 
 /** Days since 1 Jan 2025, from a YYYY-MM-DD day (local). */
