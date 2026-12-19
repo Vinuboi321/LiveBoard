@@ -272,7 +272,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(/Gus's rock knocked a step off/.test(await f.textContent("#suNews")) && await f.textContent("#suHeight") === "1", "Gus's three in a row drops a rock: Fran is a step lower");
   await f.waitForFunction(() => document.querySelector(".suclimber.them"), null, { timeout: 3000 }).catch(() => {});
   ok(!!(await f.$(".vg .suclimber.them")) && /Gus is 3 up/.test(await f.getAttribute("#suMtn", "aria-label")), "Fran sees Gus's climber beside hers, three steps up");
-  await Promise.all([f, g].map(p => p.waitForSelector(".dlresult", { timeout: 90000 })));
+  await Promise.all([f, g].map(p => p.waitForSelector(".dlresult", { timeout: 120000 }))); // a 75 second climb, from part way in
   await Promise.all([f, g].map(saved));
   ok(c5.from_score === 100 && c5.to_score === 300 && c5.finished, `both climbs are saved at 100 points a step (${c5.from_score} vs ${c5.to_score})`);
 
@@ -295,7 +295,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok((await layout(f)).split("|").sort().join("|") === fl.split("|").sort().join("|"), "the same tiles, in new places");
   await match(f, true); await match(f, false);
   ok(/−3 seconds/.test(await f.textContent("#puNews")), "a wrong pair costs Fran three seconds");
-  await Promise.all([f, g].map(p => p.waitForSelector(".dlresult", { timeout: 75000 })));
+  await Promise.all([f, g].map(p => p.waitForSelector(".dlresult", { timeout: 100000 }))); // a 60 second board, plus Gus's bonus seconds
   await Promise.all([f, g].map(saved));
   ok(c6.from_score === 100 && c6.to_score === 300 && c6.finished && /You win!/.test(await g.textContent(".dlbig")), `both boards are saved, and three matches beat one (${c6.from_score} vs ${c6.to_score})`);
 
