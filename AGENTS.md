@@ -50,4 +50,7 @@ opens it in his browser. Say in your report that it's open and which branch it s
 
 ## Current parallel work
 
-See `docs/cram-plan.md` for the exam cram work split between two agents, and which files each one owns.
+- `docs/games-plan.md`: the Pro games work (logic, new games and tests; and the look), split between two agents, and
+  which files each one owns.
+- `docs/cram-plan.md`: the exam cram work split between two agents, and which files each one owns (its PRs are still
+  open).

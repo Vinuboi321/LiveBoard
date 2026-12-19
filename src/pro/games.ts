@@ -1,9 +1,41 @@
 import "./games.css";
 import { dealer, type GameQ } from "./deck";
+import { drawSiege, fleetMark, FX_LIFE, gameColors, rushCatcher } from "./gameart";
 import { esc, reducedMotion } from "../util";
 
 /* Three review games. In each one, answering a question from your markers is the move that matters: right answers
    power you up, wrong ones help the other side. Every question shown is one of yours (or the sample deck). */
+
+/* Markup is the API for the look. Logic lives here; drawing in code lives in gameart.ts; everything else is CSS
+   (games.css) hooked on the classes and attributes below. State is shown by classes or data-* attributes only, and the
+   only inline styles are CSS custom properties (plus the Siege canvas height, which follows its width).
+
+   Question panel, in every game:
+     .gq (.compact) (.held: waiting, choices off) (.flash-good / .flash-bad: just answered, replayed each answer)
+       .gqtop > .gqfrom[style=--qc: the note's course colour] > i ; .gqstreak (2+ right in a row)
+       .gqq (the question)
+       .gqch > button.gqc[data-i] (.right / .wrong once answered; :disabled) > kbd (1-4) + span (the choice)
+   Tower Siege:
+     .ts > .tshud > .tsside.me > b#tsMe ; .tsclock#tsClock (.ot: the last 45 s) ; .tsside.foe > b#tsFoe
+         > .tsfield > canvas#tsCv (gameart: drawSiege) ; .tsbanner#tsBanner[data-k=good|bad|info] (.on: just shown)
+         > .tsdeck > .tsink > .tsinkl ; .tsinkbar > i[style=--f: 0-1 full] ; b#tsInk
+                   > .tscards > button.tscard[data-c=knight|archer|golem|swarm] (:disabled: not enough ink) > .ico .nm .cost
+         > #tsQ (the question panel)
+   Fleet Hunt:
+     .fh > .fhstatus#fhStatus[data-k=good|bad|info]
+         > .fhboards > .fhside > h4 > small#fhTheirs ; .fhgrid.aim#fhT[role=group] (.armed: pick a square)
+                     > .fhside.mine > h4 > small#fhMine ; .fhgrid#fhM
+                       each cell: button.fhc (.miss / .hit / .sunk / .ship) > gameart fleetMark()
+         > #fhQ (the question panel)
+   Marker Rush:
+     .mr > .mrhud > .mrhearts#mrHearts > i (.on: a heart left) ; .mrscore > b#mrScore ; .mrcombo#mrCombo (.hot: ×3 up)
+         > .mrnews#mrNews[data-k=good|bad] (.on: just shown) > .mrq#mrQ
+         > .mrfield#mrField[style=--lane: 0-3, --p: 0-1 how far the answers have fallen] (.good / .bad: just landed)
+             > .mrlane[data-l] > .mrblock#mrB0-3 (.right / .wrong / .gone once landed)
+             > .mrcatch#mrCatch > gameart rushCatcher()
+         > .mrhelp > kbd ; button#mrDrop
+   Around every game (pro.ts): .gm > .gmhead ; .gmstage ; the end screen .gmend (.won / .lost) > .gmburst > i[style=--a,--d]
+     .gmres .gmscore > small ; .gmstats. Against a classmate (src/friends/vsgame.ts): .vg wraps the game's own markup. */
 
 export type GameId = "siege" | "fleet" | "rush";
 export type End = (r: { score: number; won: boolean | null; right: number; asked: number; line: string }) => void;
@@ -85,6 +117,7 @@ const CARDS: Card[] = [
 interface Unit { side: 1 | -1; card: Card; x: number; y: number; hp: number; cd: number; hit: number; bob: number }
 interface Tower { side: 1 | -1; x: number; hp: number; max: number; cd: number; hit: number }
 interface Fx { x: number; y: number; t: number; text?: string; color: string; x2?: number; y2?: number; kind: "pop" | "shot" | "text" | "blast" }
+export type { Card as SiegeCard, Unit as SiegeUnit, Tower as SiegeTower, Fx as SiegeFx };
 
 function siege(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus): Play {
   const W = 1000, H = 300, LANE = 150, MATCH = 150;
@@ -99,9 +132,7 @@ function siege(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus): Play {
   let units: Unit[] = [], fx: Fx[] = [], ink = 4, foeInk = 3, t = 0, last = performance.now(), raf = 0, over = false, foeNext = CARDS[Math.floor(Math.random() * 4)];
   const timers: number[] = [];
   const next = dealer(deck, !!vs);
-  const css = getComputedStyle(document.documentElement);
-  const col = (v: string, d: string) => css.getPropertyValue(v).trim() || d;
-  const C = { me: col("--g5", "#3A86FF"), foe: col("--g1", "#FF5A5F"), good: col("--good", "#12B679"), ink: col("--ink", "#1D1B2E"), line: col("--line", "#E7E6EF"), mark: col("--mark", "#FFB800") };
+  const C = gameColors();
 
   const banner = (text: string, kind: "good" | "bad" | "info" = "info") => {
     const b = root.querySelector<HTMLElement>("#tsBanner")!;
@@ -174,7 +205,7 @@ function siege(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus): Play {
       if (near && tw.cd <= 0) { near.hp -= 30; near.hit = 1; tw.cd = 0.9; fx.push({ kind: "shot", x: tw.x, y: LANE - 60, x2: near.x, y2: near.y - 8, t: 0, color: tw.side === 1 ? C.me : C.foe }); }
     }
     units = units.filter(u => { if (u.hp > 0) return true; fx.push({ kind: "pop", x: u.x, y: u.y, t: 0, color: u.side === 1 ? C.me : C.foe }); return false; });
-    fx = fx.filter(f => (f.t += dt) < (f.kind === "text" ? 1.1 : f.kind === "blast" ? 0.7 : 0.35));
+    fx = fx.filter(f => (f.t += dt) < FX_LIFE[f.kind]);
     const left = Math.max(0, MATCH - t);
     root.querySelector("#tsClock")!.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`;
     root.querySelector("#tsClock")!.classList.toggle("ot", overtime);
@@ -183,49 +214,7 @@ function siege(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus): Play {
     paintDeck();
     if (me.hp <= 0 || foe.hp <= 0 || left <= 0) finish();
   };
-  const draw = () => {
-    const s = cv.width / W;
-    ctx.setTransform(s, 0, 0, s, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    // the lane
-    const g = ctx.createLinearGradient(0, 0, W, 0);
-    g.addColorStop(0, C.me + "33"); g.addColorStop(0.5, C.line + "55"); g.addColorStop(1, C.foe + "33");
-    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(20, LANE - 70, W - 40, 140, 70); ctx.fill();
-    ctx.setLineDash([10, 14]); ctx.strokeStyle = C.line; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(W / 2, LANE - 80); ctx.lineTo(W / 2, LANE + 80); ctx.stroke(); ctx.setLineDash([]);
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    // towers
-    for (const tw of [me, foe]) {
-      const shake = tw.hit * 4 * Math.sin(t * 60);
-      ctx.font = `92px system-ui, "Apple Color Emoji", "Segoe UI Emoji"`; ctx.fillStyle = "#000";
-      ctx.globalAlpha = tw.hp > 0 ? 1 : 0.3;
-      ctx.fillText(tw.side === 1 ? "🏰" : "🏯", tw.x + shake, LANE - 22);
-      ctx.globalAlpha = 1;
-      bar(tw.x - 50, LANE - 92, 100, 10, tw.hp / tw.max, tw.side === 1 ? C.me : C.foe);
-    }
-    // units, back to front
-    for (const u of [...units].sort((a, b) => a.y - b.y)) {
-      const r = u.card.size;
-      ctx.fillStyle = (u.side === 1 ? C.me : C.foe) + "40";
-      ctx.beginPath(); ctx.ellipse(u.x, u.y + r * 0.45, r * 0.55, r * 0.18, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.font = `${r}px system-ui, "Apple Color Emoji", "Segoe UI Emoji"`;
-      ctx.fillStyle = "#000"; // emoji take their transparency from the fill, so draw them with a solid one
-      ctx.save(); ctx.translate(u.x, u.y - Math.abs(Math.sin(u.bob)) * 3); if (u.side === -1) ctx.scale(-1, 1);
-      if (u.hit) { ctx.shadowColor = "#fff"; ctx.shadowBlur = 14 * u.hit; }
-      ctx.fillText(u.side === 1 ? u.card.icon : u.card.foe, 0, 0); ctx.restore();
-      bar(u.x - r * 0.45, u.y - r * 0.85, r * 0.9, 4, u.hp / u.card.hp, u.side === 1 ? C.me : C.foe);
-    }
-    for (const f of fx) {
-      if (f.kind === "shot") { ctx.strokeStyle = f.color; ctx.lineWidth = 3; ctx.globalAlpha = 1 - f.t / 0.35; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x + (f.x2! - f.x) * Math.min(1, f.t / 0.15), f.y + (f.y2! - f.y) * Math.min(1, f.t / 0.15)); ctx.stroke(); }
-      if (f.kind === "pop") { ctx.globalAlpha = 1 - f.t / 0.35; ctx.fillStyle = f.color; for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.arc(f.x + Math.cos(a) * f.t * 90, f.y + Math.sin(a) * f.t * 90, 4, 0, Math.PI * 2); ctx.fill(); } }
-      if (f.kind === "text") { ctx.globalAlpha = 1 - f.t / 1.1; ctx.fillStyle = f.color; ctx.font = "700 22px system-ui"; ctx.fillText(f.text!, f.x, f.y - f.t * 30); }
-      if (f.kind === "blast") { ctx.globalAlpha = 0.5 * (1 - f.t / 0.7); ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(W * 0.75, f.y, 40 + f.t * 700, 0, Math.PI * 2); ctx.fill(); }
-      ctx.globalAlpha = 1;
-    }
-  };
-  function bar(x: number, y: number, w: number, h: number, p: number, c: string) {
-    ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill();
-    ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x, y, Math.max(0, w * Math.max(0, Math.min(1, p))), h, h / 2); ctx.fill();
-  }
+  const draw = () => drawSiege(ctx, { W, H, lane: LANE, t, me, foe, units, fx }, C);
   const loop = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (!over) step(dt);
@@ -292,7 +281,7 @@ function fleet(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus): Play {
   root.innerHTML = `<div class="fh">
     <div class="fhstatus" id="fhStatus">Answer right to fire.</div>
     <div class="fhboards">
-      <div class="fhside"><h4>${vs ? esc(`${vs.them}'s waters`) : "Rival waters"} <small id="fhTheirs"></small></h4><div class="fhgrid aim" id="fhT" role="grid" aria-label="The rival's grid"></div></div>
+      <div class="fhside"><h4>${vs ? esc(`${vs.them}'s waters`) : "Rival waters"} <small id="fhTheirs"></small></h4><div class="fhgrid aim" id="fhT" role="group" aria-label="The rival's grid"></div></div>
       <div class="fhside mine"><h4>Your fleet <small id="fhMine"></small></h4><div class="fhgrid" id="fhM" aria-label="Your grid"></div></div>
     </div>
     <div id="fhQ"></div></div>`;
@@ -301,7 +290,7 @@ function fleet(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus): Play {
     const st = b.shot[i], s = b.ship[i];
     const sunk = s >= 0 && b.sunk.has(s);
     const cls = ["fhc", st === 1 ? "miss" : st === 2 ? (sunk ? "sunk" : "hit") : "", own && s >= 0 ? "ship" : ""].join(" ");
-    return `<button class="${cls}" data-i="${i}" ${own || st || phase !== "aim" ? "disabled" : ""} aria-label="Row ${Math.floor(i / N) + 1}, column ${i % N + 1}${st === 1 ? ", miss" : st === 2 ? ", hit" : ""}">${st === 2 ? (sunk ? "🔥" : "💥") : st === 1 ? "<i></i>" : own && s >= 0 ? "<u></u>" : ""}</button>`;
+    return `<button class="${cls}" data-i="${i}" ${own || st || phase !== "aim" ? "disabled" : ""} aria-label="Row ${Math.floor(i / N) + 1}, column ${i % N + 1}${st === 1 ? ", miss" : st === 2 ? ", hit" : ""}">${fleetMark(st === 2 ? (sunk ? "sunk" : "hit") : st === 1 ? "miss" : own && s >= 0 ? "ship" : "")}</button>`;
   };
   const paint = () => {
     root.querySelector("#fhT")!.innerHTML = theirs.shot.map((_, i) => cell(theirs, i, false)).join("");
@@ -392,7 +381,7 @@ function rush(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus): Play {
     <div class="mrhud"><span class="mrhearts" id="mrHearts"></span><span class="mrscore"><b id="mrScore">0</b> pts</span><span class="mrcombo" id="mrCombo">×1</span></div>
     <div class="mrnews" id="mrNews" aria-live="polite"></div>
     <p class="mrq" id="mrQ"></p>
-    <div class="mrfield" id="mrField">${[0, 1, 2, 3].map(i => `<div class="mrlane" data-l="${i}"><div class="mrblock" id="mrB${i}"></div></div>`).join("")}<div class="mrcatch" id="mrCatch" aria-hidden="true"><span>🖍️</span></div></div>
+    <div class="mrfield" id="mrField">${[0, 1, 2, 3].map(i => `<div class="mrlane" data-l="${i}"><div class="mrblock" id="mrB${i}"></div></div>`).join("")}<div class="mrcatch" id="mrCatch" aria-hidden="true">${rushCatcher()}</div></div>
     <div class="mrhelp"><span><kbd>←</kbd><kbd>→</kbd> or tap a lane to move</span><button class="btn" id="mrDrop">Drop now <kbd>Space</kbd></button></div></div>`;
   const field = root.querySelector<HTMLElement>("#mrField")!;
   const news = (t: string, good: boolean) => { const n = root.querySelector<HTMLElement>("#mrNews")!; n.textContent = t; n.dataset.k = good ? "good" : "bad"; n.classList.remove("on"); void n.offsetWidth; n.classList.add("on"); };
