@@ -214,7 +214,8 @@ function siege(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus): Play {
     paintDeck();
     if (me.hp <= 0 || foe.hp <= 0 || left <= 0) finish();
   };
-  const draw = () => drawSiege(ctx, { W, H, lane: LANE, t, me, foe, units, fx }, C);
+  const still = reducedMotion();
+  const draw = () => drawSiege(ctx, { W, H, lane: LANE, t, me, foe, units, fx, still }, C);
   const loop = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (!over) step(dt);

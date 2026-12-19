@@ -4,7 +4,7 @@ import type { GameId, SiegeFx, SiegeTower, SiegeUnit } from "./games";
    the marks inside Fleet Hunt's cells, Marker Rush's highlighter and each game card's art on the games tab. Game logic
    (games.ts, pro.ts) calls these and never draws a pixel itself, so the art can be redrawn here without touching the
    rules. Everything else about a game's look is in games.css / pro.css, hooked on the markup documented at the top of
-   games.ts. */
+   games.ts. With reduced motion on (`still`), nothing shakes, bobs or sweeps; changes still show, held in place. */
 
 export interface GameColors { me: string; foe: string; good: string; ink: string; line: string; mark: string }
 
@@ -17,8 +17,9 @@ export function gameColors(): GameColors {
 
 /* ---------- Tower Siege (canvas, in a W×H world scaled to the canvas width) ---------- */
 
-/** Everything on the field at one moment. `t`: seconds since the match began. `lane`: the lane's centre line (y). */
-export interface SiegeScene { W: number; H: number; lane: number; t: number; me: SiegeTower; foe: SiegeTower; units: SiegeUnit[]; fx: SiegeFx[] }
+/** Everything on the field at one moment. `t`: seconds since the match began. `lane`: the lane's centre line (y).
+    `still`: the player asked for reduced motion. */
+export interface SiegeScene { W: number; H: number; lane: number; t: number; me: SiegeTower; foe: SiegeTower; units: SiegeUnit[]; fx: SiegeFx[]; still?: boolean }
 
 const EMOJI = `system-ui, "Apple Color Emoji", "Segoe UI Emoji"`;
 
@@ -29,9 +30,9 @@ export function drawSiege(ctx: CanvasRenderingContext2D, s: SiegeScene, C: GameC
   ctx.clearRect(0, 0, s.W, s.H);
   drawLane(ctx, s.W, s.lane, C);
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  for (const tw of [s.me, s.foe]) drawTower(ctx, tw, s.t, s.lane, C);
-  for (const u of [...s.units].sort((a, b) => a.y - b.y)) drawUnit(ctx, u, C);
-  for (const f of s.fx) drawFx(ctx, f, s.W, C);
+  for (const tw of [s.me, s.foe]) drawTower(ctx, tw, s.still ? 0 : s.t, s.lane, C);
+  for (const u of [...s.units].sort((a, b) => a.y - b.y)) drawUnit(ctx, s.still ? { ...u, bob: 0 } : u, C);
+  for (const f of s.fx) drawFx(ctx, f, s.W, C, s.still);
 }
 
 /** The lane: a rounded band shading from your colour to the rival's, with a dashed halfway line. */
@@ -69,8 +70,19 @@ export function drawUnit(ctx: CanvasRenderingContext2D, u: SiegeUnit, C: GameCol
 /** How long each effect lasts, in seconds (the game drops an effect once its `t` passes this). */
 export const FX_LIFE: Record<SiegeFx["kind"], number> = { text: 1.1, blast: 0.7, shot: 0.35, pop: 0.35 };
 
-/** One effect: a shot (a line that travels to its target), a pop (a unit falling), floating text, or the Focus Blast. */
-export function drawFx(ctx: CanvasRenderingContext2D, f: SiegeFx, W: number, _C: GameColors) {
+/** One effect: a shot (a line that travels to its target), a pop (a unit falling), floating text, or the Focus Blast.
+    `still`: shown in place, fading, instead of travelling or spreading. */
+export function drawFx(ctx: CanvasRenderingContext2D, f: SiegeFx, W: number, _C: GameColors, still = false) {
+  if (still) {
+    const life = FX_LIFE[f.kind];
+    ctx.globalAlpha = Math.max(0, 1 - f.t / life);
+    if (f.kind === "shot") { ctx.strokeStyle = f.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x2!, f.y2!); ctx.stroke(); }
+    if (f.kind === "pop") { ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(f.x, f.y, 14, 0, Math.PI * 2); ctx.fill(); }
+    if (f.kind === "text") { ctx.fillStyle = f.color; ctx.font = "700 22px system-ui"; ctx.fillText(f.text!, f.x, f.y); }
+    if (f.kind === "blast") { ctx.globalAlpha *= 0.35; ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(W * 0.75, f.y, 260, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    return;
+  }
   if (f.kind === "shot") { ctx.strokeStyle = f.color; ctx.lineWidth = 3; ctx.globalAlpha = 1 - f.t / 0.35; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x + (f.x2! - f.x) * Math.min(1, f.t / 0.15), f.y + (f.y2! - f.y) * Math.min(1, f.t / 0.15)); ctx.stroke(); }
   if (f.kind === "pop") { ctx.globalAlpha = 1 - f.t / 0.35; ctx.fillStyle = f.color; for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.arc(f.x + Math.cos(a) * f.t * 90, f.y + Math.sin(a) * f.t * 90, 4, 0, Math.PI * 2); ctx.fill(); } }
   if (f.kind === "text") { ctx.globalAlpha = 1 - f.t / 1.1; ctx.fillStyle = f.color; ctx.font = "700 22px system-ui"; ctx.fillText(f.text!, f.x, f.y - f.t * 30); }
