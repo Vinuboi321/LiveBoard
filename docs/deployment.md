@@ -85,3 +85,5 @@ Not yet checked, and worth doing before students rely on it: a real hosted Supab
 - PDF notes show the real pages, but the PDF file stays on the device it was imported on; another device shows the page text, markers and cards and asks for the file once. Scanned PDFs have no selectable words (no OCR).
 - Signing out while offline forgets the sign-in on that device but can't revoke the session on the server until the next online sign-out.
 - The leaderboard rewards answering recall, not getting it right; points are capped to one per marker per day.
+
+Cram release check: run `node tests/cram.cjs` against the preview, including desktop/phone and light/dark views. Verify a short-gap retry, the sprint ending, source-note links and the first-answer-only mastery rule. No schema or API contract changes.
