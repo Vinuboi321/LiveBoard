@@ -1,7 +1,10 @@
 /* The Pro review games, solo, in a real browser against the preview build (http://localhost:4173):
      the games tab lists every game with its art; each game starts in one tap, takes answers by number key, and draws
      its board (Tower Siege's canvas actually has pixels on it; Fleet Hunt's cells hold their marks); a finished round
-     shows its result; and the game screens have no WCAG A/AA problems in roles, names and structure (axe), at phone and
+     shows its result; the daily challenge (the same game, version and questions all day, a run of days that grows on
+     days in a row and ends on a missed day); unlocks by level (the next one and how far, Siege's hand and Flash Card,
+     Blitz); best answer streaks and the "new best" moment; the other versions (Quick siege, Quick hunt, Calm practice);
+     and the game screens have no WCAG A/AA problems in roles, names and structure (axe), at phone and
    desktop sizes, light and dark. Colour contrast on these screens is checked in tests/a11y.cjs, with the look.
    Part of `npm test`. */
 const { chromium } = require("playwright");
@@ -12,7 +15,7 @@ const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
 const day = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
 
-const open = async (b, { w = 1280, h = 800, scheme = "light", reduced = false, init = {} } = {}) => {
+const open = async (b, { w = 1280, h = 800, scheme = "light", reduced = false, init = {}, at = null } = {}) => {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", colorScheme: scheme, reducedMotion: reduced ? "reduce" : "no-preference" });
   await ctx.addInitScript(([day, init]) => {
     if (sessionStorage.getItem("lb-test-init")) return;
@@ -22,6 +25,7 @@ const open = async (b, { w = 1280, h = 800, scheme = "light", reduced = false, i
     for (const [k, v] of Object.entries(init)) localStorage.setItem(k, v);
   }, [day, init]);
   const p = await ctx.newPage();
+  if (at) { await p.clock.install({ time: at }); await p.clock.resume(); }
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -35,6 +39,43 @@ const axeRun = async (p, label) => {
   const r = await p.evaluate(async () => (await axe.run(document.querySelector("#pro"), { runOnly: ["wcag2a", "wcag2aa"], rules: { "color-contrast": { enabled: false } } })).violations.map(v => `${v.id} (${v.impact}) x${v.nodes.length}: ${v.nodes[0].target.join(" ")}`));
   ok(!r.length, `${label}: no WCAG A/AA problems in roles, names and structure${r.length ? "\n      " + r.join("\n      ") : ""}`);
 };
+/* What we've seen the right answer to be, by question, so a test can answer right on purpose: an unknown question is
+   answered with the first option, and the answer shown afterwards is remembered. */
+const known = new Map([ // the sample deck (src/pro/deck.ts), which tops up a new player's questions
+  ["What does a cell's mitochondrion mainly do?", "Releases energy as ATP"],
+  ["Why do we see seasons on Earth?", "Earth's axis is tilted"],
+  ["What is the derivative of x\u00b2?", "2x"],
+  ["What does photosynthesis turn light into?", "Chemical energy in sugar"],
+  ["Which force keeps planets in orbit?", "Gravity"],
+  ["What is a thesis statement?", "The main claim an essay argues"],
+  ["What happens to supply when price rises (all else equal)?", "Quantity supplied rises"],
+  ["What does DNA stand for?", "Deoxyribonucleic acid"],
+  ["What is the active-recall study method?", "Testing yourself from memory"],
+  ["Which is a renewable energy source?", "Wind"],
+  ["What does the slope of a line measure?", "Rise over run"],
+  ["Why does ice float on water?", "Ice is less dense than water"]
+]);
+const learn = async p => { for (const [q, a] of await p.$$eval(".gq", gs => gs.map(g => [g.querySelector(".gqq")?.textContent, g.querySelector(".gqc.right span")?.textContent]))) if (q && a) known.set(q, a); };
+/** Answers the question panel: right when we know the answer (or by luck), or wrong on purpose. Returns true if right. */
+const answer = async (p, want = true) => {
+  await p.waitForSelector(".gqc:not(:disabled)", { timeout: 10000 });
+  const q = await p.textContent(".gqq"), cs = await p.$$eval(".gqc span", s => s.map(x => x.textContent));
+  const a = known.get(q);
+  let i = a !== undefined ? (want ? cs.indexOf(a) : cs.findIndex(c => c !== a)) : 0;
+  if (i < 0) i = 0;
+  await p.keyboard.press(String(i + 1));
+  await p.waitForSelector(".gqc.right"); await learn(p);
+  return cs[i] === known.get(q);
+};
+/** Answers until `n` right in a row (learning answers on the way). */
+const streak = async (p, n, between = async () => {}) => {
+  let run = 0;
+  for (let k = 0; k < 80 && run < n; k++) { run = (await answer(p, true)) ? run + 1 : 0; await between(); }
+  return run >= n;
+};
+const stats = p => p.evaluate(() => JSON.parse(localStorage.getItem("lb-game-stats") || "{}"));
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
 (async () => {
   const b = await chromium.launch();
 
@@ -94,6 +135,186 @@ const axeRun = async (p, label) => {
     ok(await p.$(".gmend"), "Marker Rush: a round ends with its result");
     ok(await p.$eval(".gmscore", s => /\d/.test(s.textContent)), "the result shows a score");
     await axeRun(p, "the result screen");
+    await p.close();
+  }
+
+
+  /* ---------- the daily challenge and its run of days ---------- */
+  {
+    // 19 Dec 2026 is a Quick hunt day (the rotation goes Fleet, Siege, Rush, one a day)
+    const AT = new Date(2026, 11, 19, 10, 0, 0);
+    const yesterday = ymd(new Date(2026, 11, 18)), twoAgo = ymd(new Date(2026, 11, 17));
+    const p = await open(b, { at: AT, init: { "lb-game-stats": JSON.stringify({ xp: 0, games: {}, topics: {}, vs: { w: 0, l: 0, t: 0 }, daily: { last: yesterday, run: 3, best: 3, score: 900 } }) } });
+    await games(p);
+    const tile = (await p.textContent(".pgdaily")).replace(/\s+/g, " ");
+    ok(/Today's challenge/.test(tile) && /Quick hunt/.test(tile) && /60 seconds/.test(tile), `the daily challenge sits at the top of the games tab (${tile.trim().slice(0, 90)})`);
+    ok(/3\s*days running/.test(tile) && /make it 4 days in a row/.test(tile), "it shows the run of days, and what playing today makes it");
+    await p.click("#pgDaily"); await p.waitForSelector("#fhT .fhc");
+    const first = await p.textContent(".gqq");
+    ok(/Today's challenge/.test(await p.textContent(".gmhead")) && await p.$(".fh[data-mode=quick] #fhClock"), "one tap starts today's round: Quick hunt, against the clock");
+    await p.keyboard.press("Escape"); await p.waitForSelector(".pgcards");
+    await p.click("#pgDaily"); await p.waitForSelector("#fhT .fhc");
+    ok(await p.textContent(".gqq") === first, "played again the same day, it deals the same questions in the same order");
+    await answer(p); await p.waitForTimeout(300);
+    await p.clock.fastForward("01:05"); // the minute runs out
+    await p.waitForSelector(".gmend", { timeout: 15000 });
+    const end = (await p.textContent(".gmend")).replace(/\s+/g, " ");
+    ok(/4 days running, your longest yet/.test(end), `finishing it makes the run 4 days, a new longest (${end.match(/[^.]*days running[^.]*/)?.[0] || end.slice(0, 80)})`);
+    const st = await stats(p);
+    ok(st.daily.last === "2026-12-19" && st.daily.run === 4 && st.daily.best === 4 && st.games["fleet:daily"]?.plays === 1, "the run and the day's round are kept in the games stats");
+    await p.click("#gmOther"); await p.waitForSelector(".pgdaily");
+    ok(await p.$eval(".pgdaily", t => t.dataset.done === "true" && /Done today/.test(t.textContent) && /Play again/.test(t.textContent)), "the tile then says it's done for today");
+    await p.close();
+
+    // a missed day ends the run: nothing is said about it, the count is just back to zero
+    const q = await open(b, { at: AT, init: { "lb-game-stats": JSON.stringify({ xp: 0, games: {}, topics: {}, vs: { w: 0, l: 0, t: 0 }, daily: { last: twoAgo, run: 6, best: 6, score: 900 } }) } });
+    await games(q);
+    ok(/0\s*days running/.test(await q.textContent(".pgdaily")) && /build a run/.test(await q.textContent(".pgdaily")), "after a missed day, the run starts again from nothing");
+    await q.close();
+
+    // the next day, a different game
+    const r = await open(b, { at: new Date(2026, 11, 20, 9) });
+    await games(r);
+    ok(/Quick siege/.test(await r.textContent(".pgdaily")) && /90 seconds/.test(await r.textContent(".pgdaily")), "the next day's challenge is a different game (Quick siege)");
+    await r.close();
+  }
+
+  /* ---------- unlocks by level ---------- */
+  {
+    const p = await open(b);
+    await games(p);
+    const nx = (await p.textContent(".pgnext")).replace(/\s+/g, " ");
+    ok(/Level 2 unlocks Flash Card/.test(nx) && /200 XP to go/.test(nx), `a new player sees the next unlock and how far it is (${nx.trim()})`);
+    ok(!(await p.$(".pghand")) && await p.$eval("[data-mode=blitz]", b => b.disabled && /level 4/.test(b.textContent)), "with nothing unlocked, there's no hand to pick and Blitz says the level it opens at");
+    await p.close();
+
+    // level 2 (200 XP): Flash Card can go in the Siege hand; a right answer casts it
+    const q = await open(b, { init: { "lb-game-stats": JSON.stringify({ xp: 350, games: {}, topics: {}, vs: { w: 0, l: 0, t: 0 } }) } });
+    await games(q);
+    ok(/Level 3 unlocks Sonar/.test(await q.textContent(".pgnext")) && /150 XP to go/.test(await q.textContent(".pgnext")), "at level 2 the next unlock is Sonar, 150 XP away");
+    await q.click(".pghand summary"); await q.click("[data-card=flash]");
+    ok(await q.$eval("[data-card=flash]", b => b.getAttribute("aria-pressed") === "true") && await q.$eval("[data-card=knight]", b => b.getAttribute("aria-pressed") === "false"), "picking Flash Card puts it in the hand in place of the oldest card");
+    await q.click("[data-play=siege]"); await q.waitForSelector(".tscard[data-c=flash]");
+    const keys = await q.$$eval(".tscard kbd", ks => ks.map(k => k.textContent).join(""));
+    ok(keys === "QWER" && (await q.$$(".tscard")).length === 4, "the Siege deck is your four cards, on Q W E R");
+    await q.keyboard.press("r"); // Flash Card is the fourth
+    ok(await q.$eval(".tscard[data-c=flash]", b => b.classList.contains("armed") && b.getAttribute("aria-pressed") === "true"), "R readies the Flash Card");
+    let cast = false;
+    for (let k = 0; k < 30 && !cast; k++) {
+      const armed = await q.$eval(".tscard[data-c=flash]", b => b.classList.contains("armed"));
+      if (!armed) { await q.waitForFunction(() => !document.querySelector(".tscard[data-c=flash]").disabled, null, { timeout: 15000 }); await q.keyboard.press("r"); }
+      const good = await answer(q, true);
+      if (good) cast = /Flash Card/.test(await q.textContent("#tsBanner")) && await q.$eval("#tsFoe", f => parseInt(f.textContent) < 100);
+      await q.waitForTimeout(700);
+    }
+    ok(cast, "a right answer casts it: it hits the rival's side of the lane");
+    await q.close();
+
+    // level 4: Blitz opens
+    const r = await open(b, { init: { "lb-game-stats": JSON.stringify({ xp: 950, games: {}, topics: {}, vs: { w: 0, l: 0, t: 0 } }) } });
+    await games(r);
+    ok(await r.$eval("[data-mode=blitz]", b => !b.disabled), "at level 4, Blitz can be played");
+    await r.click("[data-mode=blitz]"); await r.waitForSelector(".mr[data-mode=blitz] #mrClock");
+    ok(!(await r.$("#mrHearts")) && /1:0\d|0:5\d/.test(await r.textContent("#mrClock")), "Blitz is a minute on the clock with no hearts");
+    await r.close();
+  }
+
+  /* ---------- best streaks, the "new best" moment, and unlocking at the end of a round ---------- */
+  {
+    const p = await open(b, { init: { "lb-game-stats": JSON.stringify({ xp: 180, games: { siege: { plays: 1, wins: 0, best: 300, right: 2, asked: 4, recent: [300], streak: 1 } }, topics: {}, vs: { w: 0, l: 0, t: 0 } }) } });
+    await games(p);
+    await p.click("[data-play=siege]"); await p.waitForSelector("#tsCv");
+    await answer(p); await answer(p);
+    await p.keyboard.press("Escape"); await p.waitForSelector(".pgcards");
+    const st0 = await stats(p);
+    ok((st0.games.siege?.plays || 0) === 1, "leaving a round part way records nothing");
+    // a whole Calm practice round: no score or best, but the answers and the streak count
+    await p.click("[data-mode=practice]"); await p.waitForSelector(".mr[data-mode=practice]");
+    ok(!(await p.$("#mrHearts")) && /Calm practice/.test(await p.textContent(".mrhud")), "Calm practice has no hearts");
+    let run = 0;
+    for (let k = 0; k < 40 && run < 3; k++) {
+      await p.waitForFunction(() => { const b = document.querySelector("#mrB0"); return b && !/right|wrong|gone/.test(b.className); }, null, { timeout: 15000 });
+      const q = await p.textContent("#mrQ"), cs = await p.$$eval(".mrblock", bs => bs.map(x => x.textContent));
+      const a = known.get(q), lane = a !== undefined ? Math.max(0, cs.indexOf(a)) : 0;
+      await p.keyboard.press(String(lane + 1)); await p.keyboard.press(" ");
+      await p.waitForSelector(".mrblock.right");
+      const right = await p.$eval(".mrblock.right", x => x.textContent); known.set(q, right);
+      run = cs[lane] === right ? run + 1 : 0;
+    }
+    await p.keyboard.press("f");
+    await p.waitForSelector(".gmend");
+    const end = (await p.textContent(".gmend")).replace(/\s+/g, " ");
+    ok(/Practice/.test(end) && /right of \d+/.test(end) && !/points/.test(end), "a practice round ends with how many were right, not points");
+    ok(/Unlocked: Flash Card/.test(end), `crossing into level 2 says what it unlocked (${end.match(/Unlocked[^.]*/)?.[0] || "nothing"})`);
+    const st = await stats(p);
+    ok(st.games["rush:practice"]?.plays === 1 && st.games["rush:practice"].best === 0 && st.games["rush:practice"].streak >= 3, "practice is kept apart, with no best score, and its answer streak counts");
+    await p.close();
+
+    // a best streak beaten in a real round shows as a new best
+    const q = await open(b, { init: { "lb-game-stats": JSON.stringify({ xp: 0, games: { rush: { plays: 2, wins: 0, best: 99999, right: 2, asked: 6, recent: [100, 200], streak: 1 } }, topics: {}, vs: { w: 0, l: 0, t: 0 } }) } });
+    await games(q);
+    await q.click("[data-play=rush]"); await q.waitForSelector(".mr[data-mode=hearts]");
+    for (let k = 0; k < 60 && !(await q.$(".gmend")); k++) {
+      const live = await q.waitForFunction(() => document.querySelector(".gmend") || (() => { const b = document.querySelector("#mrB0"); return b && !/right|wrong|gone/.test(b.className); })(), null, { timeout: 15000 }).catch(() => null);
+      if (!live || await q.$(".gmend")) break;
+      const qq = await q.textContent("#mrQ"), cs = await q.$$eval(".mrblock", bs => bs.map(x => x.textContent));
+      const a = known.get(qq), run3 = (await q.evaluate(() => window.__run || 0));
+      // right until three in a row, then wrong on purpose to finish
+      const lane = a !== undefined ? (run3 < 3 ? Math.max(0, cs.indexOf(a)) : cs.findIndex(c => c !== a)) : 0;
+      await q.keyboard.press(String(lane + 1)); await q.keyboard.press(" ");
+      await q.waitForSelector(".mrblock.right");
+      const right = await q.$eval(".mrblock.right", x => x.textContent); known.set(qq, right);
+      await q.evaluate(good => { window.__run = good ? (window.__run || 0) + 1 : (window.__run >= 3 ? window.__run : 0); }, cs[lane] === right);
+    }
+    await q.waitForSelector(".gmend", { timeout: 20000 });
+    const e2 = (await q.textContent(".gmend")).replace(/\s+/g, " ");
+    ok(/New best streak: [3-9] right in a row/.test(e2) && await q.$(".gmbest"), `beating your best answer streak says so (${e2.match(/New best streak[^A-Z]*/)?.[0] || "no"})`);
+    await q.click("#gmOther"); await q.waitForSelector(".pgcards");
+    ok(/best streak/.test(await q.textContent(".pgcard[data-g=rush] .pgstats")), "and the game's card shows the best streak");
+    await q.close();
+  }
+
+  /* ---------- the other versions ---------- */
+  {
+    const p = await open(b, { init: { "lb-game-stats": JSON.stringify({ xp: 600, games: {}, topics: {}, vs: { w: 0, l: 0, t: 0 } }) } });
+    await games(p);
+    await p.click("[data-mode=quick][data-g=siege]"); await p.waitForSelector(".ts[data-mode=quick]");
+    ok(/1:(30|29|28)/.test(await p.textContent("#tsClock")) && /Quick siege/.test(await p.textContent(".gmhead")), "Quick siege is 90 seconds");
+    await back(p);
+    // Fleet Hunt with Sonar (level 3): three in a row offers a scan; arrows aim, Enter fires
+    await p.click("[data-play=fleet]"); await p.waitForSelector("#fhT .fhc");
+    let offered = false;
+    for (let k = 0; k < 40 && !offered; k++) {
+      const good = await answer(p, true);
+      if (!good) { await p.waitForTimeout(2600); continue; }
+      await p.waitForSelector("#fhT.armed");
+      offered = await p.$eval("#fhSonar", b => !b.hidden);
+      if (offered) break;
+      // aim with the keyboard and fire with Enter
+      await p.keyboard.press("ArrowRight"); await p.keyboard.press("Enter");
+      await p.waitForFunction(() => !document.querySelector("#fhT.armed"), null, { timeout: 5000 });
+      await p.waitForTimeout(3000);
+    }
+    ok(offered, "in Fleet Hunt, three in a row offers a sonar scan");
+    if (offered) {
+      await p.keyboard.press("s");
+      ok(await p.$eval("#fhT", g => g.classList.contains("sonar")) && await p.$eval("#fhSonar", b => b.getAttribute("aria-pressed") === "true"), "S switches the double shot to a scan");
+      await p.keyboard.press("Enter");
+      await p.waitForTimeout(200);
+      ok(/Sonar:/.test(await p.textContent("#fhStatus")) && await p.$("#fhT.armed") && !(await p.$("#fhT.sonar")), "the scan reports what it found and leaves one shot to fire");
+      const spots = await p.$$eval("#fhT .fhc.spot", cs => cs.map(c => c.getAttribute("aria-label")));
+      ok(spots.every(l => /spotted/.test(l)), `spotted squares are marked and named (${spots.length})`);
+    }
+    await p.close();
+  }
+
+  /* ---------- reduced motion ---------- */
+  {
+    const p = await open(b, { reduced: true });
+    await games(p);
+    await p.click("[data-play=siege]"); await p.waitForSelector("#tsCv"); await p.waitForTimeout(500);
+    const painted = await p.$eval("#tsCv", cv => { const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n / (d.length / 4); });
+    ok(painted > 0.15, "with reduced motion, Tower Siege still draws its lane and towers");
     await p.close();
   }
 
