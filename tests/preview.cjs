@@ -11,6 +11,20 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lb-preview-")), file = path.join(dir, "preview.html");
   execSync("npx vite build", { env: { ...process.env, ARTIFACT: "1" }, stdio: "ignore" });
   execSync(`node scripts-artifact.mjs ${JSON.stringify(file)}`, { stdio: "ignore" });
+  // `npm run sample` opens the same build straight from disk: it must say it's UTF-8 and come up on the sample notes
+  const sample = path.join(dir, "sample.html");
+  execSync(`node scripts/sample.mjs --no-build --no-open --out ${JSON.stringify(sample)}`, { stdio: "ignore" });
+  ok(/^<!doctype html>\s*<html[^>]*><head><meta charset="utf-8">/i.test(fs.readFileSync(sample, "utf8").slice(0, 300)), "npm run sample's file starts with a doctype and declares UTF-8");
+  {
+    const b0 = await chromium.launch(), p0 = await b0.newPage({ viewport: { width: 1280, height: 800 } });
+    const bad = []; p0.on("pageerror", e => bad.push(e.message));
+    await p0.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+    await p0.goto("file://" + sample); await p0.waitForSelector(".fcard", { timeout: 30000 }).catch(() => {});
+    const got = await p0.evaluate(() => ({ cs: document.characterSet, pro: document.querySelector("#proBtn")?.textContent.trim(), cards: document.querySelectorAll(".fcard").length, welcome: !!document.querySelector(".welcome"), crew: !!document.querySelector("#frBtn") }));
+    ok(got.cs === "UTF-8" && /^✦/.test(got.pro || "") && bad.length === 0, `opened from disk, it reads as UTF-8 and the app runs (${got.cs}, "${got.pro}", ${bad[0] || "no errors"})`);
+    ok(got.cards > 0 && !got.welcome && got.crew, `and it opens on the sample notes, with Crew (${got.cards} notes on the dial)`);
+    await b0.close();
+  }
   const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${fs.readFileSync(file, "utf8")}</body></html>`;
   ok(Buffer.byteLength(page) < 16 * 1024 * 1024, `the preview fits the 16 MB limit for a published page (${(Buffer.byteLength(page) / 1048576).toFixed(1)} MB)`);
   const server = http.createServer((_, res) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(page); }).listen(0);
