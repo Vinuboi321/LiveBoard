@@ -89,7 +89,7 @@
 .pgfoot { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: space-between; padding: 12px 16px 16px; }
 .pgbest { font-size: 13px; color: var(--muted); } .pgbest b { color: var(--ink); }
 .pgfoot .btn.small { padding: 8px 9px; font-size: 12.5px; }
-.pgstats { display: flex; align-items: center; gap: 14px; margin: 0 16px; padding: 10px 0 2px; border-top: 1px dashed var(--line); min-height: 40px; }
+.pgstats { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0 16px; padding: 10px 0 2px; border-top: 1px dashed var(--line); min-height: 40px; }
 .pgstats span { display: grid; font-size: 11px; color: var(--muted); line-height: 1.2; } .pgstats span b { font: 800 15px var(--display); color: var(--ink); }
 .pgstats .pgnew { font-size: 12px; font-style: italic; }
 .pgspark { width: 70px; height: 22px; margin-left: auto; overflow: visible; } .pgspark polyline { fill: none; stroke: var(--cobalt); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -180,26 +180,45 @@
   .proscreen, .prosheet, .pwart span, .pgart *, .gmburst i { animation: none !important; }
 }
 
-/* new hooks: games PR 2, plain, Astra restyles */
-.pgdaily { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 12px 16px; margin-top: 16px; padding: 14px 18px; border-radius: 20px; border: 1px solid var(--line); background: var(--desk); }
-.pgdicon { font-size: 34px; line-height: 1; }
-.pgdtxt { display: grid; gap: 2px; min-width: 0; }
+/* Today's challenge and next unlock */
+.pgdaily { --daily: var(--g3); display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px 18px; align-items: center; margin-top: 16px; padding: 14px 18px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--daily) 50%, var(--line)); background: linear-gradient(110deg, color-mix(in srgb, var(--daily) 20%, var(--paper)), var(--paper) 75%); color: var(--ink); }
+.pgdaily[data-done="true"] { --daily: var(--g4); }
+.pgdicon { display: grid; place-items: center; width: 54px; height: 54px; font-size: 29px; line-height: 1; border-radius: 14px; background: var(--paper); box-shadow: 0 4px var(--daily); transform: rotate(-5deg); }
+.pgdtxt { display: grid; gap: 3px; }
 .pgdtxt h3, .pgdtxt p { margin: 0; }
-.pgdtag { font: 600 11px var(--mono); text-transform: uppercase; color: var(--muted); }
-.pgdrun { display: grid; justify-items: center; line-height: 1.1; }
-.pgdrun b { font-size: 22px; } .pgdrun small { color: var(--muted); }
-@media (max-width: 560px) { .pgdaily { grid-template-columns: auto 1fr; } .pgdrun { justify-items: start; } #pgDaily { grid-column: 1 / -1; } }
-.pgnext { display: block; margin-top: 4px; color: var(--muted); }
-.pgmodes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 16px 0; }
-.pgmodes small { color: var(--muted); }
-.pghand { margin: 8px 16px 0; }
-.pghand summary { cursor: pointer; }
-.pghand p { margin: 6px 0; color: var(--muted); }
-.pghand [role="group"] { display: flex; flex-wrap: wrap; gap: 6px; }
-.pghand [aria-pressed="true"] { border-color: var(--ink); }
-.gmbest { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin: 0; font-weight: 700; }
-.gmunlock { margin: 0; }
+.pgdtxt h3 { font: 800 20px/1.15 var(--display); }
+.pgdtxt p { font-size: 13px; line-height: 1.4; }
+.pgdtag { font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .09em; }
+.pgdrun { display: grid; justify-items: center; gap: 2px; padding-inline: 16px; border-left: 1px dashed var(--line); }
+.pgdrun b { font: 800 26px/1 var(--display); }
+.pgdrun small { font-size: 12px; }
+.pglvltxt { max-width: 245px; }
+.pglvltxt .pgnext { display: block; margin-top: 3px; color: var(--ink); line-height: 1.4; }
+.pgnext b { text-decoration: underline 3px color-mix(in srgb, var(--g6) 42%, transparent); text-underline-offset: 2px; }
+@media (max-width: 680px) {
+  .pgdaily { grid-template-columns: auto minmax(0, 1fr); padding: 13px; gap: 12px; }
+  .pgdrun { padding: 0; border: 0; display: flex; align-items: center; gap: 5px; }
+  .pgdrun b { font-size: 19px; }
+  #pgDaily { justify-self: end; min-height: 44px; }
+  .pglvltxt { min-width: 0; }
+}
 
+/* Alternate modes and the four-card hand */
+.pgcards:has(.pghand[open]) { align-items: start; }
+.pgmodes, .pghand { margin: 10px 16px 0; }
+.pgmodes { display: flex; flex-wrap: wrap; gap: 6px; }
+.pgmodes .btn, .pghand summary { font: 650 13px var(--display); border-radius: 10px; padding: 9px; background: color-mix(in srgb, var(--accent) 10%, var(--paper)); border: 1px solid var(--line); color: var(--ink); }
+.pgmodes .btn:disabled { background: var(--desk); border-style: dashed; opacity: 1; }
+.pgmodes small, .pghand small { font: 600 11px var(--mono); }
+.pghand summary { cursor: pointer; }
+.pghand p { margin: 8px 0; font-size: 13px; line-height: 1.4; }
+.pghand [role="group"] { display: grid; gap: 6px; }
+.pghand .btn { display: flex; justify-content: flex-start; align-items: center; gap: 4px; text-align: left; min-height: 40px; font-size: 12px; padding: 6px; }
+.pghand small { margin-left: auto; padding: 3px 6px; border-radius: 50%; color: var(--paper); background: var(--ink); }
+.pghand [aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 15%, var(--paper)); border-color: var(--ink); box-shadow: inset 4px 0 var(--accent); color: var(--ink); }
+.gmend .gmbest { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; color: var(--ink); font: 700 14px var(--display); }
+.gmbest span { padding: 5px 12px; border-radius: 99px; background: color-mix(in srgb, var(--g3) 35%, var(--paper)); }
+.gmend .gmunlock { width: min(420px, 100%); padding: 12px; font-size: 14px; color: var(--ink); background: color-mix(in srgb, var(--g6) 10%, var(--paper)); border: 1px dashed var(--g6); border-radius: 12px; }
 /* new: summit, pair up cards — plain, Astra restyles */
 .sucard { position: relative; width: 150px; height: 90px; }
 .sucard i { position: absolute; left: calc(var(--n) * 20px); bottom: calc(var(--n) * 14px); width: 34px; height: 8px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 35%, transparent); }
