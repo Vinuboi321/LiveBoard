@@ -24,6 +24,9 @@ const checkGames = async (b, scheme, pal) => {
     localStorage.setItem("lb-own-colour", "#E8590C");
   }, [day, pal]);
   await games.goto(BASE);
+  // The header is visible before startup finishes wiring the Pro button.
+  await games.waitForFunction(() => typeof document.querySelector("#proBtn")?.onclick === "function");
+  await games.waitForSelector("#dial");
   await games.click("#proBtn");
   for (const [width, height] of [[1280, 800], [390, 844]]) {
     await games.setViewportSize({ width, height });
