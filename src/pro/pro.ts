@@ -2,6 +2,7 @@ import "./pro.css";
 import { legalUrl } from "../legal";
 import { CHECKOUT_URL, isPro, onPro, PLANS, proState, setPro, TRIAL_DAYS, trialLeft, trialUsed, type PlanId } from "./plan";
 import { gameDeck, topicCounts } from "./deck";
+import { cardArt } from "./gameart";
 import { bestScores, GAMES, onAnswers, saveBest, type GameId, type Play } from "./games";
 import { dropAnswers, gameStats, noteAnswer, recordGame } from "./stats";
 import { animateGain, gainView } from "./gain";
@@ -109,7 +110,7 @@ function renderGames(body: HTMLElement) {
     ${progressPanel(g)}
     ${topics.length ? `<div class="pgtopics" role="radiogroup" aria-label="Topic"><span>Topic</span><button role="radio" aria-checked="${!topic}" data-topic="">All topics</button>${topics.map(t => `<button role="radio" aria-checked="${topic === t.id}" data-topic="${t.id}" style="--tc:${t.color}"><i></i>${esc(t.name)}<small>${t.n}</small></button>`).join("")}</div>` : ""}
     <div class="pgcards">${(Object.keys(GAMES) as GameId[]).map(id => { const gm = GAMES[id], s = g.games[id], b = Math.max(best[id] || 0, s?.best || 0); return `<article class="pgcard" data-g="${id}">
-      <div class="pgart" aria-hidden="true">${art(id)}</div>
+      <div class="pgart" aria-hidden="true">${cardArt(id)}</div>
       <div class="pgtxt"><span class="pgtag">${esc(gm.tag)}</span><h3>${esc(gm.name)}</h3><p>${esc(gm.how)}</p></div>
       <div class="pgstats">${s?.plays ? `<span><b>${fmt(b)}</b>best</span><span><b>${s.plays}</b>played</span><span><b>${s.wins}</b>won</span>${spark(s.recent)}` : b ? `<span><b>${fmt(b)}</b>best</span><span class="pgnew">Your progress shows here</span>` : `<span class="pgnew">Play once to start tracking</span>`}</div>
       <div class="pgfoot"><button class="btn small" data-vs="${id}" title="Play ${esc(gm.name)} against someone in your class">⚔️ vs classmate</button><button class="btn primary" data-play="${id}">Play</button></div></article>`; }).join("")}
@@ -139,11 +140,6 @@ function spark(xs: number[]) {
   if (xs.length < 2) return "";
   const max = Math.max(...xs, 1), w = 70, h = 22, pts = xs.map((x, i) => `${((i / (xs.length - 1)) * w).toFixed(1)},${(h - 2 - (x / max) * (h - 4)).toFixed(1)}`).join(" ");
   return `<svg class="pgspark" viewBox="0 0 ${w} ${h}" aria-label="Recent scores"><polyline points="${pts}"/></svg>`;
-}
-function art(id: GameId) {
-  if (id === "siege") return `<span class="a1">🏰</span><span class="a2">✏️</span><span class="a3">👻</span><span class="a4">🏯</span>`;
-  if (id === "fleet") return `<span class="grid">${[...Array(25)].map((_, i) => `<i class="${[6, 7, 8, 17, 22].includes(i) ? "s" : [12, 3].includes(i) ? "h" : ""}"></i>`).join("")}</span>`;
-  return `<span class="lanes"><i style="--d:0s">A</i><i style="--d:.5s">B</i><i style="--d:1s">C</i><i style="--d:1.5s">D</i></span><span class="hl">🖍️</span>`;
 }
 function play(id: GameId, deck: ReturnType<typeof gameDeck>["deck"]) {
   const body = $("#proBody")!;
