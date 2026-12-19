@@ -139,6 +139,16 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
   -webkit-mask: radial-gradient(farthest-side, transparent 56%, #000 58%); mask: radial-gradient(farthest-side, transparent 56%, #000 58%); }
 .ering.big { width: 68px; height: 68px; -webkit-mask: radial-gradient(farthest-side, transparent 76%, #000 78%); mask: radial-gradient(farthest-side, transparent 76%, #000 78%); }
 .examchip b { font: 700 15px var(--display); font-variant-numeric: tabular-nums; }
+/* Getting ready (someone using LiveBoard for themselves): the "Get ready" chip and its list of notebooks */
+.readyico { display: inline-flex; color: var(--cobalt); }
+.readyico svg { width: 15px; height: 15px; }
+.readychip small { font-weight: 600; color: var(--ink); }
+.readypop .note { margin: 0 0 10px; }
+.readylist { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; }
+.readybook { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 6%, var(--paper)); color: var(--ink); font: 600 13px var(--mono); cursor: pointer; }
+.readybook span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .readybook:hover { border-color: color-mix(in srgb, var(--c) 60%, var(--line)); border-left-color: var(--c); } }
+.readypop #readyDate, .exampop .readyother { display: block; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
 .ebig { position: relative; display: grid; grid-template-columns: 68px 1fr; gap: 14px; align-items: center; margin: 6px 0 2px; }
 .epct { position: absolute; left: 0; top: 50%; width: 68px; transform: translateY(-50%); text-align: center; display: flex; flex-direction: column; font: 9.5px var(--mono); color: var(--muted); line-height: 1.15; }
 .epct b { font: 700 16px var(--display); color: var(--ink); }
@@ -766,6 +776,12 @@ button.moutlabel { border: 0; background: none; padding: 0; font: 11px var(--mon
 .restorebox p { margin: 0 0 8px; }
 .crow .exam { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 .crow .exam input { font-size: 12px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: inherit; }
+.crow .goal { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 12px; color: var(--muted); }
+.crow .goal input { font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); }
+.crow .goal .cgoal { width: 130px; }
+#classes.noclass .crow { flex-wrap: wrap; }
+/* the note's course picker (.clist further down) floats; the list in Settings sits in the page */
+#classes .clist { position: static; padding: 0; max-height: none; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; animation: none; }
 .mws .detached { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--sun, #FFB703) 16%, transparent); font-size: 13px; line-height: 1.45; }
 .mws .detached .wsrow { margin-top: 8px; }
 .lostbtn { border: 0; background: color-mix(in srgb, var(--sun, #FFB703) 22%, transparent); color: inherit; border-radius: 99px; padding: 2px 9px; font-size: 12px; margin-left: 6px; cursor: pointer; }

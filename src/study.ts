@@ -42,8 +42,9 @@ export function fingerprint(noteId: string, max = 12) {
 }
 
 /* ---------- exam readiness ---------- */
-export interface Readiness { courseId: string; name: string; color: string; days: number; pct: number; counts: [number, number, number]; markers: Marker[] }
-/** Courses with an exam date coming up, soonest first, with how much of what you marked you've mastered. */
+export interface Readiness { courseId: string; name: string; goal: string | null; color: string; days: number; pct: number; counts: [number, number, number]; markers: Marker[] }
+/** Courses with an exam date coming up, soonest first, with how much of what you marked you've mastered. For someone
+ *  using LiveBoard for themselves the date is what they're getting ready for, and `goal` is what they called it. */
 export function upcomingExams(): Readiness[] {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   return liveCourses().flatMap(c => {
@@ -54,7 +55,7 @@ export function upcomingExams(): Readiness[] {
     const counts: [number, number, number] = [0, 0, 0];
     markers.forEach(m => counts[m.mastery]++);
     const pct = markers.length ? Math.round(100 * (counts[1] * 0.5 + counts[2]) / markers.length) : 0;
-    return [{ courseId: c.id, name: c.name, color: c.color, days, pct, counts, markers }];
+    return [{ courseId: c.id, name: c.name, goal: c.goal?.trim() || null, color: c.color, days, pct, counts, markers }];
   }).sort((a, b) => a.days - b.days);
 }
 
