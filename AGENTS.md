@@ -1,0 +1,49 @@
+# Working on LiveBoard (for coding agents: Claude Code, Codex, others)
+
+LiveBoard is a marker-first study notes PWA: Vite + TypeScript (no framework), TipTap, Dexie/IndexedDB local-first
+storage, Supabase for accounts and sync, a Vercel function (`api/marker.ts`) for AI. The classroom is a React app in
+`marker-slides/`. Read `README.md` for how features fit together. Several agents may work on this repo at once, each
+in its own git worktree and branch: stay inside the files your task gives you, and say so in your PR if you had to
+touch anything else.
+
+## Ground rules
+
+- Ease is the product: one gesture, no setup. Push back on a feature that adds setup, clutter, or a second way to do
+  something markers already do. LiveBoard helps students understand; it never produces graded answers.
+- Copy in the UI is plain and human. No developer-ish or AI-sounding text ("powered by", "seamlessly", counts of
+  internals). Use the app's existing voice.
+- Protect these guarantees, and add or update a test when you touch storage, sync, auth or the AI endpoint:
+  every local change is written with its outbox entry in one transaction; refused or too-large uploads are never
+  counted as saved; sync conflicts never overwrite newer edits (they make a "(from another device)" copy); each
+  account has its own on-device database; account deletion is protected by a generation barrier; AI fails closed
+  (no model call without verified sign-in and a working quota check).
+- Secrets: only the Supabase URL and anon key may use the `VITE_` prefix. API keys stay server-side. Never use the
+  Supabase service_role key in the app. Ask before storing an instructor's lecture files on servers (PDFs stay on
+  the device).
+- Keep the `/api/marker` contract and Supabase tables plain JSON (a Flutter app will read them later).
+- Database changes go in `supabase/schema.sql` (idempotent, safe to re-run) plus a dated file in
+  `supabase/migrations/`. Update `README.md` and `docs/deployment.md` when behavior, setup or release gates change.
+
+## Before you say it's done
+
+```sh
+npm ci
+npm test          # build, API, e2e, regression, safety, sync, a11y and more (about 30 min); SQL suites need local Postgres
+npm audit --omit=dev --audit-level=high && npm audit --audit-level=critical
+```
+
+Run the single suite you're changing while you work (`npx vite build && npx vite preview --port 4173` then
+`node tests/<suite>.cjs`). "Tests pass" means you ran them. Name anything you couldn't check (a real iPad, Apple
+Pencil, live hosted services). Look at UI changes in a real browser at desktop and phone sizes, light and dark.
+
+## Git
+
+- Work on a feature branch in your worktree; open a PR to `main`; merge only after CI (test, classroom, Vercel) is green.
+- Every commit is authored as the owner's GitHub account only:
+  `git -c user.name="Vinayak Menon" -c user.email="26menonv@gmail.com" commit ...`
+- Never add Co-Authored-By, "Generated with", session links or any other agent attribution to commits or PRs.
+- Never run destructive git (reset --hard, clean -fd, force-push to main).
+
+## Current parallel work
+
+See `docs/cram-plan.md` for the exam cram work split between two agents, and which files each one owns.
