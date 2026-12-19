@@ -55,7 +55,7 @@
 .tscard:disabled .cost { background: var(--paper); border: 1px solid var(--line); color: var(--ink); }
 
 /* Fleet Hunt */
-.fhstatus { --signal: var(--g5); text-align: center; font: 700 15px var(--display); padding: 8px; border-radius: 12px; background: color-mix(in srgb, var(--signal) 12%, var(--paper)); }
+.fhstatus { color: var(--ink); --signal: var(--g5); text-align: center; font: 700 15px var(--display); padding: 8px; border-radius: 12px; background: color-mix(in srgb, var(--signal) 8%, var(--paper)); }
 .fhstatus[data-k="good"] { --signal: var(--good); } .fhstatus[data-k="bad"] { --signal: var(--bad); }
 .fhboards { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: clamp(10px, 2vw, 26px); width: min(100%, 530px); margin: auto; }
 .fhside { min-width: 0; align-self: start; overflow-wrap: anywhere; }
@@ -69,7 +69,8 @@
 @media (hover: hover) { .fhgrid.armed .fhc:not(:disabled):hover { background: color-mix(in srgb, var(--g1) 35%, var(--paper)); outline: 2px solid var(--g1); } }
 .fhc:disabled { opacity: 1; cursor: default; }
 .fhc.ship { background: color-mix(in srgb, var(--ink) 65%, transparent); }
-.fhc.ship u { width: 50%; height: 50%; border-radius: 3px; background: color-mix(in srgb, var(--paper) 55%, transparent); }
+.fhc svg { width: 90%; height: 90%; color: var(--ink); }
+.fhc.ship:not(.hit, .sunk) svg { color: var(--paper); }
 .fhc.miss i { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 40%, transparent); }
 .fhc.hit { background: color-mix(in srgb, var(--g2) 45%, var(--paper)); }
 .fhc.sunk { background: color-mix(in srgb, var(--g1) 55%, var(--paper)); }
@@ -95,7 +96,7 @@
 .mrblock.wrong { --stripe: var(--bad); border-color: var(--bad); background: color-mix(in srgb, var(--bad) 18%, var(--paper)); }
 .mrblock.gone { opacity: .25; }
 .mrcatch { position: absolute; bottom: 8px; left: calc(6px + var(--lane) * (100% - 12px) / 4); width: calc((100% - 12px) / 4); height: 34px; display: grid; place-items: center; transition: left .14s cubic-bezier(.3, .9, .4, 1.2); pointer-events: none; }
-.mrcatch span { font-size: 28px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .25)); }
+.mrcatch span { width: 43px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .25)); }
 .mrcatch::before { content: ""; position: absolute; inset: 22px 10% 0; border-radius: 99px; background: var(--mark); border: 2px solid var(--ink); }
 .mrhelp { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
 .mrnews { min-height: 18px; margin-top: -4px; text-align: center; font: 700 13px var(--display); opacity: 0; }
