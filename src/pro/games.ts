@@ -2,6 +2,8 @@ import "./games.css";
 import { dealer, type GameQ } from "./deck";
 import { drawSiege, fleetMark, FX_LIFE, gameColors, rushCatcher } from "./gameart";
 import { clock, panel, seeded, tellAnswer, type End, type Game, type GameId, type GameOpts, type Play, type Versus } from "./games/core";
+import { pairup } from "./games/pairup";
+import { summit } from "./games/summit";
 import { esc, reducedMotion } from "../util";
 
 export { onAnswers, type End, type GameId, type GameOpts, type Play, type Result, type Versus } from "./games/core";
@@ -44,11 +46,14 @@ export { onAnswers, type End, type GameId, type GameOpts, type Play, type Result
              > .mrlane[data-l] > .mrblock#mrB0-3 (.right / .wrong / .gone once landed)
              > .mrcatch#mrCatch > gameart rushCatcher()
          > .mrhelp > kbd ; button#mrDrop ; button#mrDone (practice only: finish)
+   Summit and Pair Up: in their own modules (games/summit.ts, games/pairup.ts), with their markup at the top of each.
    Around every game (pro.ts): .gm > .gmhead ; .gmstage ; the end screen .gmend (.won / .lost) > .gmburst > i[style=--a,--d]
      .gmres .gmscore > small ; .gmbest > span (a new best score or answer streak) ; .gmstats. Against a classmate
      (src/friends/vsgame.ts): .vg wraps the game's own markup. */
 
 export interface Mode { name: string; how: string; unlock?: string }
+/** The order games are shown in. */
+export const GAME_ORDER: GameId[] = ["siege", "fleet", "rush", "summit", "pairup"];
 export const GAMES: Record<GameId, { name: string; tag: string; how: string; icon: string; play: Game; modes?: Record<string, Mode> }> = {
   siege: { name: "Tower Siege", icon: "🏰", tag: "Lane battle", how: "Right answers fill your ink. Spend ink on cards to send units down the lane and knock down the rival tower (Q W E R play the cards). Three right in a row fires a Focus Blast. Wrong answers send the rival a free unit.", play: siege,
     modes: { quick: { name: "Quick siege", how: "The same battle in 90 seconds, with smaller towers." } } },
@@ -58,7 +63,11 @@ export const GAMES: Record<GameId, { name: string; tag: string; how: string; ico
     modes: {
       practice: { name: "Calm practice", how: "No hearts and no hurry: answers fall slowly, and you finish when you like." },
       blitz: { name: "Blitz", how: "60 seconds, no hearts. Catch as many as you can.", unlock: "blitz" }
-    } }
+    } },
+  summit: { name: "Summit", icon: "🏔️", tag: "Climb", how: "Each right answer builds the next step up the mountain; a wrong one crumbles a step, but never below your last checkpoint (one every 10 steps). 75 seconds: how high you climb is your score.", play: summit,
+    modes: { thin: { name: "Thin air", how: "Checkpoints only every 20 steps and a wrong answer crumbles two, but every step is worth half as much again.", unlock: "thin" } } },
+  pairup: { name: "Pair Up", icon: "🧩", tag: "Match", how: "Match each question to its answer on a board of tiles (arrow keys to move, Enter to pick). 60 seconds: a wrong match costs 3 seconds, three right in a row gives 3 back, and a cleared board deals a new one.", play: pairup,
+    modes: { big: { name: "Big board", how: "Eight pairs on the board at once instead of six.", unlock: "bigboard" } } }
 };
 
 /* ---------- best scores (this device) ---------- */

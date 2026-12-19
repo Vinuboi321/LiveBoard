@@ -613,8 +613,8 @@ export const parentProgress = (id: string) => call<ParentProgress>("parent_progr
 export type Classmate = { classId: string; className: string; userId: string; name: string; pages: number; markers: number; mastered: number };
 export type ChallengeQ = { q: string; a: string; choices: string[]; from?: string };
 /** What a challenge is played as: a Quiz Duel, or one of the Pro review games (src/pro/games.ts). */
-export type ChallengeGame = "quiz" | "siege" | "fleet" | "rush";
-export const CHALLENGE_GAMES: ChallengeGame[] = ["quiz", "siege", "fleet", "rush"];
+export type ChallengeGame = "quiz" | "siege" | "fleet" | "rush" | "summit" | "pairup";
+export const CHALLENGE_GAMES: ChallengeGame[] = ["quiz", "siege", "fleet", "rush", "summit", "pairup"];
 export type Challenge = { id: string; classId: string; game: ChallengeGame; live: boolean; title: string; mine: boolean; them: string; questions: ChallengeQ[];
   myScore: number | null; myRight: number | null; myDetail: number[] | null; theirScore: number | null; theirRight: number | null; theirDetail: number[] | null;
   declined: boolean; createdAt: number; finishedAt: number | null };

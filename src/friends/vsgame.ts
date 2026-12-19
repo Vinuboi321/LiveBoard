@@ -5,11 +5,11 @@ import { esc, reducedMotion } from "../util";
 import { initial, type DuelEnd } from "./duel";
 import { STEP, type Link } from "./mates";
 
-/* A Pro game (Tower Siege, Fleet Hunt, Marker Rush) against a classmate. Both get the same questions in the same order
+/* A Pro game (Tower Siege, Fleet Hunt, Marker Rush, Summit, Pair Up) against a classmate. Both get the same questions in the same order
    and play their own board; the higher score wins. Above the board, the race: your score and theirs as they change.
      live   - they're playing right now, over the duel's Realtime channel: their score comes in as it changes, and every
               third right answer in a row either of you gets hits the other's game (a Golem in your lane, a shot at your
-              fleet, a faster drop),
+              fleet, a faster drop, a rock off your climb, your tiles shuffled),
      ghost  - their earlier run: their score at this point in it, and what they finished on,
      bot    - a practice classmate, playing their side on this device (their streaks hit you too). */
 
@@ -63,9 +63,13 @@ export function playVsGame(root: HTMLElement, o: Opts) {
     const ok = Math.random() < opp.skill;
     if (ok) {
       botRun++; them.right = (them.right || 0) + 1;
-      them.score += o.game === "rush" ? 100 * Math.min(8, botRun) + Math.round(Math.random() * 50) : 100;
+      them.score += o.game === "rush" ? 100 * Math.min(8, botRun) + Math.round(Math.random() * 50) : o.game === "pairup" && them.right % 6 === 0 ? 300 : 100;
       if (botRun % 3 === 0) { play?.hit(); flash("them", "⚡ streak!"); }
-    } else { botRun = 0; if (o.game === "rush" && ++botMiss >= 3) { them.done = true; status(`out of hearts · ${fmt(them.score)}`); paint(); maybeEnd(); return; } }
+    } else {
+      botRun = 0;
+      if (o.game === "rush" && ++botMiss >= 3) { them.done = true; status(`out of hearts · ${fmt(them.score)}`); paint(); maybeEnd(); return; }
+      if (o.game === "summit") them.score = Math.max(Math.floor(them.score / 1000) * 1000, them.score - 100); // a step crumbles, not below a checkpoint
+    }
     status(ok ? "got one right" : "missed one");
     paint();
     const wait = 2600 + Math.random() * 2200 + botSlow; botSlow = 0;
@@ -97,6 +101,7 @@ export function playVsGame(root: HTMLElement, o: Opts) {
         me.score = s.score; me.right = s.right; me.asked = s.asked; paint();
         if (opp.kind === "live") sendScore();
       },
+      theirScore: () => them.score,
       strike: () => {
         flash("me", "⚡ hit sent!");
         if (opp.kind === "live") opp.link.send("atk", {});
@@ -123,7 +128,7 @@ export function playVsGame(root: HTMLElement, o: Opts) {
   const youFinished = () => {
     mine.push(me.score);
     if (opp.kind === "live") opp.link.send("done", { score: me.score, right: me.right });
-    if (opp.kind === "bot" && !them.done) later(() => { them.done = true; them.score += o.game === "rush" ? 0 : (Math.random() < opp.skill * 0.85 ? 1000 : 0) + 100 + Math.round(Math.random() * 300); status(`finished on ${fmt(them.score)}`); paint(); maybeEnd(); }, 1500 + Math.random() * 2000);
+    if (opp.kind === "bot" && !them.done) later(() => { them.done = true; them.score += o.game !== "siege" && o.game !== "fleet" ? 0 : (Math.random() < opp.skill * 0.85 ? 1000 : 0) + 100 + Math.round(Math.random() * 300); status(`finished on ${fmt(them.score)}`); paint(); maybeEnd(); }, 1500 + Math.random() * 2000);
     if (opp.kind === "live" && !them.done && !them.left) {
       waiting = document.createElement("div");
       waiting.className = "vgwait";

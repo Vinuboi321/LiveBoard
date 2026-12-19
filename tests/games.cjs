@@ -4,6 +4,9 @@
      shows its result; the daily challenge (the same game, version and questions all day, a run of days that grows on
      days in a row and ends on a missed day); unlocks by level (the next one and how far, Siege's hand and Flash Card,
      Blitz); best answer streaks and the "new best" moment; the other versions (Quick siege, Quick hunt, Calm practice);
+     Summit (steps up on right answers, a step lost on a wrong one but never below a checkpoint, height scored at the end
+     of 75 seconds; Thin air at level 6); Pair Up (match a question to its answer, a wrong pair costs 3 seconds, three
+     in a row gives 3 back, arrow keys and Enter, a cleared board deals a new one; Big board at level 7);
      and the game screens have no WCAG A/AA problems in roles, names and structure (axe), at phone and
    desktop sizes, light and dark. Colour contrast on these screens is checked in tests/a11y.cjs, with the look.
    Part of `npm test`. */
@@ -84,7 +87,7 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")
     const p = await open(b);
     await games(p);
     const cards = await p.$$eval(".pgcard[data-g]", cs => cs.map(c => ({ id: c.dataset.g, art: c.querySelector(".pgart")?.innerHTML.length || 0 })));
-    ok(cards.length >= 3 && cards.every(c => c.art > 10), `the games tab shows every game with its art (${cards.map(c => c.id).join(", ")})`);
+    ok(cards.length >= 5 && cards.every(c => c.art > 10), `the games tab shows every game with its art (${cards.map(c => c.id).join(", ")})`);
 
     // Tower Siege: the canvas is drawn (lane, towers), and a number key answers
     await p.click("[data-play=siege]"); await p.waitForSelector("#tsCv"); await p.waitForTimeout(600);
@@ -141,9 +144,9 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")
 
   /* ---------- the daily challenge and its run of days ---------- */
   {
-    // 19 Dec 2026 is a Quick hunt day (the rotation goes Fleet, Siege, Rush, one a day)
-    const AT = new Date(2026, 11, 19, 10, 0, 0);
-    const yesterday = ymd(new Date(2026, 11, 18)), twoAgo = ymd(new Date(2026, 11, 17));
+    // 17 Dec 2026 is a Quick hunt day (the rotation goes Fleet, Siege, Rush, Summit, Pair Up, one a day)
+    const AT = new Date(2026, 11, 17, 10, 0, 0);
+    const yesterday = ymd(new Date(2026, 11, 16)), twoAgo = ymd(new Date(2026, 11, 15));
     const p = await open(b, { at: AT, init: { "lb-game-stats": JSON.stringify({ xp: 0, games: {}, topics: {}, vs: { w: 0, l: 0, t: 0 }, daily: { last: yesterday, run: 3, best: 3, score: 900 } }) } });
     await games(p);
     const tile = (await p.textContent(".pgdaily")).replace(/\s+/g, " ");
@@ -161,7 +164,7 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")
     const end = (await p.textContent(".gmend")).replace(/\s+/g, " ");
     ok(/4 days running, your longest yet/.test(end), `finishing it makes the run 4 days, a new longest (${end.match(/[^.]*days running[^.]*/)?.[0] || end.slice(0, 80)})`);
     const st = await stats(p);
-    ok(st.daily.last === "2026-12-19" && st.daily.run === 4 && st.daily.best === 4 && st.games["fleet:daily"]?.plays === 1, "the run and the day's round are kept in the games stats");
+    ok(st.daily.last === "2026-12-17" && st.daily.run === 4 && st.daily.best === 4 && st.games["fleet:daily"]?.plays === 1, "the run and the day's round are kept in the games stats");
     await p.click("#gmOther"); await p.waitForSelector(".pgdaily");
     ok(await p.$eval(".pgdaily", t => t.dataset.done === "true" && /Done today/.test(t.textContent) && /Play again/.test(t.textContent)), "the tile then says it's done for today");
     await p.close();
@@ -173,10 +176,16 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")
     await q.close();
 
     // the next day, a different game
-    const r = await open(b, { at: new Date(2026, 11, 20, 9) });
+    const r = await open(b, { at: new Date(2026, 11, 18, 9) });
     await games(r);
     ok(/Quick siege/.test(await r.textContent(".pgdaily")) && /90 seconds/.test(await r.textContent(".pgdaily")), "the next day's challenge is a different game (Quick siege)");
     await r.close();
+    for (const [d, name, secs] of [[20, "Summit", 75], [21, "Pair Up", 60]]) {
+      const x = await open(b, { at: new Date(2026, 11, d, 9) });
+      await games(x);
+      ok(new RegExp(name).test(await x.textContent(".pgdaily")) && new RegExp(`${secs} seconds`).test(await x.textContent(".pgdaily")), `the new games take their turn as the daily challenge (${name}, ${secs} s)`);
+      await x.close();
+    }
   }
 
   /* ---------- unlocks by level ---------- */
@@ -305,6 +314,93 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")
       const spots = await p.$$eval("#fhT .fhc.spot", cs => cs.map(c => c.getAttribute("aria-label")));
       ok(spots.every(l => /spotted/.test(l)), `spotted squares are marked and named (${spots.length})`);
     }
+    await p.close();
+  }
+
+
+  /* ---------- Summit ---------- */
+  {
+    const p = await open(b, { at: new Date(2026, 11, 19, 10) });
+    await games(p);
+    ok(await p.$(".pgcard[data-g=summit] .pgart .sucard") && await p.$eval("[data-mode=thin]", b => b.disabled && /level 6/.test(b.textContent)), "Summit has a card on the games tab; Thin air opens at level 6");
+    await p.click("[data-play=summit]"); await p.waitForSelector(".su #suMtn");
+    ok(/1:1[45]/.test(await p.textContent("#suClock")) && await p.textContent("#suHeight") === "0", "one tap starts a 75 second climb from the bottom");
+    for (let k = 0, h = 0; k < 40 && h < 3; k++) { if (await answer(p, true)) h++; else await p.waitForTimeout(100); await p.waitForTimeout(700); }
+    const h3 = +(await p.textContent("#suHeight"));
+    ok(h3 >= 3 && (await p.$$("#suMtn .sustep:not(.next)")).length === h3 && await p.$("#suMtn .sustep.next"), `each right answer builds a step (${h3} up, and the next one waiting)`);
+    await answer(p, false);
+    ok(+(await p.textContent("#suHeight")) === h3 - 1 && /crumbled/.test(await p.textContent("#suNews")), "a wrong answer crumbles a step");
+    await p.waitForTimeout(1600);
+    for (let k = 0; k < 60 && +(await p.textContent("#suHeight")) < 10; k++) { await answer(p, true); await p.waitForTimeout(700); }
+    ok(await p.textContent("#suHeight") === "10" && /Checkpoint/.test(await p.textContent("#suNews")) && await p.$("#suMtn .sustep.cp"), "ten steps up is a checkpoint");
+    await answer(p, false);
+    ok(await p.textContent("#suHeight") === "10" && /checkpoint held/.test(await p.textContent("#suNews")), "a wrong answer can't take you below it");
+    await axeRun(p, "Summit");
+    await p.clock.fastForward("01:20");
+    await p.waitForSelector(".gmend", { timeout: 15000 });
+    ok(/1,000/.test(await p.textContent(".gmscore")) && /10 steps/.test(await p.textContent(".gmend")), "when the time's up, the height is the score (100 a step)");
+    await p.close();
+  }
+
+  /* ---------- Pair Up ---------- */
+  {
+    const tileText = q => q.replace(/^Which word completes this\?\s*/i, "").replace(/^[“"](.*)[”"]$/s, "$1");
+    const p = await open(b, { at: new Date(2026, 11, 19, 10), init: { "lb-game-stats": JSON.stringify({ xp: 2800, games: {}, topics: {}, vs: { w: 0, l: 0, t: 0 } }) } });
+    await games(p);
+    ok(await p.$(".pgcard[data-g=pairup] .pgart .pucard") && await p.$eval("[data-mode=big]", b => !b.disabled), "Pair Up has a card on the games tab; at level 7 Big board is open");
+    await p.click("[data-play=pairup]"); await p.waitForSelector(".pu .putile");
+    const tiles = () => p.$$eval(".putile", ts => ts.map(t => ({ i: +t.dataset.i, k: t.dataset.kind, x: t.textContent, done: t.classList.contains("done") })));
+    let ts = await tiles();
+    ok(ts.length === 12 && ts.filter(t => t.k === "q").length === 6 && /1:00|0:59/.test(await p.textContent("#puClock")), "one tap deals 6 questions and their 6 answers, with a minute on the clock");
+    ok(ts.every(t => !/^Which word completes this/.test(t.x)), "a fill-in-the-blank shows just its sentence on the tile");
+    const answerOf = new Map([...known].map(([q, a]) => [tileText(q), a]));
+    const findPair = (ts, good) => { const q = ts.find(t => t.k === "q" && !t.done && answerOf.has(t.x)); if (!q) return null; const a = ts.find(t => t.k === "a" && !t.done && (good ? t.x === answerOf.get(q.x) : t.x !== answerOf.get(q.x))); return a && [q, a]; };
+    // keyboard: arrows move between tiles, Enter picks
+    const [q1, a1] = findPair(ts, true);
+    const at = async i => { const cur = await p.evaluate(() => +document.activeElement.dataset.i); const cols = await p.evaluate(() => +getComputedStyle(document.querySelector("#puGrid")).getPropertyValue("--cols")); let c = cur;
+      while (Math.floor(c / cols) < Math.floor(i / cols)) { await p.keyboard.press("ArrowDown"); c = await p.evaluate(() => +document.activeElement.dataset.i); }
+      while (Math.floor(c / cols) > Math.floor(i / cols)) { await p.keyboard.press("ArrowUp"); c = await p.evaluate(() => +document.activeElement.dataset.i); }
+      while (c < i) { await p.keyboard.press("ArrowRight"); c = await p.evaluate(() => +document.activeElement.dataset.i); }
+      while (c > i) { await p.keyboard.press("ArrowLeft"); c = await p.evaluate(() => +document.activeElement.dataset.i); }
+      return c === i; };
+    ok(await at(q1.i), "arrow keys move between the tiles");
+    await p.keyboard.press("Enter");
+    ok(await p.$eval(`.putile[data-i="${q1.i}"]`, t => t.classList.contains("sel") && t.getAttribute("aria-pressed") === "true"), "Enter picks a tile");
+    await at(a1.i); await p.keyboard.press("Enter");
+    ok(await p.$eval(`.putile[data-i="${q1.i}"]`, t => t.classList.contains("done")) && await p.textContent("#puScore") === "100", "picking its answer matches the pair: 100 points");
+    // a wrong pair costs three seconds
+    await p.waitForTimeout(400);
+    const before = await p.textContent("#puClock");
+    const [q2, a2] = findPair(await tiles(), false);
+    await p.click(`.putile[data-i="${q2.i}"]`); await p.click(`.putile[data-i="${a2.i}"]`);
+    ok(/−3 seconds/.test(await p.textContent("#puNews")) && await p.$(".putile.wrong"), "a wrong pair says so and costs 3 seconds");
+    const secs = s => { const [m, x] = s.split(":").map(Number); return m * 60 + x; };
+    await p.waitForTimeout(400);
+    ok(secs(before) - secs(await p.textContent("#puClock")) >= 3, `the clock drops by 3 (${before} → ${await p.textContent("#puClock")})`);
+    // three right in a row gives three back; clearing the board deals a new one
+    for (let k = 0; k < 10; k++) {
+      ts = await tiles();
+      if (ts.every(t => t.done)) break;
+      const pr = findPair(ts, true);
+      if (!pr) { // a question we don't know yet: try its answers until one fits, and remember it
+        const q = ts.find(t => t.k === "q" && !t.done);
+        for (const a of ts.filter(t => t.k === "a" && !t.done)) { await p.click(`.putile[data-i="${q.i}"]`); await p.click(`.putile[data-i="${a.i}"]`); if (await p.$eval(`.putile[data-i="${q.i}"]`, t => t.classList.contains("done"))) { answerOf.set(q.x, a.x); break; } }
+        continue;
+      }
+      await p.click(`.putile[data-i="${pr[0].i}"]`); await p.click(`.putile[data-i="${pr[1].i}"]`);
+      if (/Three in a row/.test(await p.textContent("#puNews"))) ok(true, "three in a row gives 3 seconds back");
+    }
+    await p.waitForFunction(() => /Board cleared|A match|Three/.test(document.querySelector("#puNews").textContent));
+    await p.waitForTimeout(700);
+    ts = await tiles();
+    ok(ts.length === 12 && ts.every(t => !t.done) && +(await p.textContent("#puScore")).replace(/,/g, "") >= 800, "a cleared board scores a bonus and deals a new one");
+    await axeRun(p, "Pair Up");
+    await p.clock.fastForward("01:30");
+    await p.waitForSelector(".gmend", { timeout: 15000 });
+    ok(/pairs matched/.test(await p.textContent(".gmend")) && /board/.test(await p.textContent(".gmend")), "when the time's up, the result counts pairs and boards");
+    await p.click("#gmOther"); await p.waitForSelector(".pgcards");
+    await p.click("[data-mode=big]"); await p.waitForSelector(".pu[data-mode=big] .putile");
+    ok((await p.$$(".putile")).length === 16, "Big board deals 8 pairs");
     await p.close();
   }
 

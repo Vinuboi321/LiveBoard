@@ -100,6 +100,13 @@ do $$ declare r record; begin
   if r.game <> 'rush' or jsonb_array_length(r.questions) <> 20 then raise exception 'FAIL the game and its questions come back with the challenge (%)', r; end if;
   if (select game from public.my_challenges() where id = current_setting('lb.ch')::uuid) <> 'quiz' then raise exception 'FAIL a challenge sent without a game is a Quiz Duel'; end if;
 end $$;
+-- Summit and Pair Up are games you can challenge a classmate to, as well
+do $$ declare v uuid; g text; begin
+  foreach g in array array['summit', 'pairup'] loop
+    v := public.challenge_send(current_setting('lb.cls')::uuid, '00000000-0000-0000-0000-0000000000f2', false, g, current_setting('lb.qs20')::jsonb, g);
+    if (select game from public.my_challenges() where id = v) is distinct from g then raise exception 'FAIL a % challenge comes back as %', g, (select game from public.my_challenges() where id = v); end if;
+  end loop;
+end $$;
 do $$ begin perform public.challenge_finish(current_setting('lb.g')::uuid, 9000, 3, null);
   raise exception 'FAIL a game score far above its right answers was accepted'; exception when others then if sqlerrm like 'FAIL%' then raise; end if; end $$;
 do $$ declare r record; begin

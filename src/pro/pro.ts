@@ -3,7 +3,9 @@ import { legalUrl } from "../legal";
 import { CHECKOUT_URL, isPro, onPro, PLANS, proState, setPro, TRIAL_DAYS, trialLeft, trialUsed, type PlanId } from "./plan";
 import { gameDeck, topicCounts } from "./deck";
 import { cardArt } from "./gameart";
-import { bestScores, GAMES, onAnswers, saveBest, SIEGE_HAND, siegePool, type GameId, type GameOpts, type Play } from "./games";
+import { pairupCard } from "./art/pairup";
+import { summitCard } from "./art/summit";
+import { bestScores, GAME_ORDER, GAMES, onAnswers, saveBest, SIEGE_HAND, siegePool, type GameId, type GameOpts, type Play } from "./games";
 import { dailyDeck, dailyPlan, type DailyPlan } from "./games/daily";
 import { dailyState, dayOf, dropAnswers, gameStats, noteAnswer, recordDaily, recordGame, UNLOCKS, unlocks, weakTopics, type GameKey } from "./stats";
 import { animateGain, gainView } from "./gain";
@@ -77,6 +79,8 @@ function paywall() {
         <li><i>🏰</i><div><b>Tower Siege</b><span>A lane battle where right answers are your ammo.</span></div></li>
         <li><i>⚓</i><div><b>Fleet Hunt</b><span>Sink the hidden fleet, one right answer per shot.</span></div></li>
         <li><i>🖍️</i><div><b>Marker Rush</b><span>Catch the right answer as it falls. Combos stack.</span></div></li>
+        <li><i>🏔️</i><div><b>Summit</b><span>Climb a step for every right answer. Checkpoints keep you safe.</span></div></li>
+        <li><i>🧩</i><div><b>Pair Up</b><span>Match each question to its answer against the clock.</span></div></li>
         <li><i>⚔️</i><div><b>Quiz Duel</b><span>Take on a classmate with the same questions: live 1v1, or beat their score.</span></div></li>
         <li><i>🎙️</i><div><b>Lecture summary</b><span>Paste a lecture or pick a note: get a summary with markers already on what matters.</span></div></li>
       </ul>
@@ -124,8 +128,8 @@ function renderGames(body: HTMLElement) {
     ${dailyTile()}
     ${progressPanel(g, un)}
     ${topics.length ? `<div class="pgtopics" role="radiogroup" aria-label="Topic"><span>Topic</span><button role="radio" aria-checked="${!topic}" data-topic="">All topics</button>${topics.map(t => `<button role="radio" aria-checked="${topic === t.id}" data-topic="${t.id}" style="--tc:${t.color}"><i></i>${esc(t.name)}<small>${t.n}</small></button>`).join("")}</div>` : ""}
-    <div class="pgcards">${(Object.keys(GAMES) as GameId[]).map(id => { const gm = GAMES[id], s = g.games[id], b = Math.max(best[id] || 0, s?.best || 0); return `<article class="pgcard" data-g="${id}">
-      <div class="pgart" aria-hidden="true">${cardArt(id)}</div>
+    <div class="pgcards">${GAME_ORDER.map(id => { const gm = GAMES[id], s = g.games[id], b = Math.max(best[id] || 0, s?.best || 0); return `<article class="pgcard" data-g="${id}">
+      <div class="pgart" aria-hidden="true">${id === "summit" ? summitCard() : id === "pairup" ? pairupCard() : cardArt(id)}</div>
       <div class="pgtxt"><span class="pgtag">${esc(gm.tag)}</span><h3>${esc(gm.name)}</h3><p>${esc(gm.how)}</p></div>
       <div class="pgstats">${s?.plays ? `<span><b>${fmt(b)}</b>best</span>${s.streak ? `<span><b>${s.streak}</b>best streak</span>` : ""}<span><b>${s.plays}</b>played</span><span><b>${s.wins}</b>won</span>${spark(s.recent)}` : b ? `<span><b>${fmt(b)}</b>best</span><span class="pgnew">Your progress shows here</span>` : `<span class="pgnew">Play once to start tracking</span>`}</div>
       ${gm.modes ? `<div class="pgmodes" aria-label="Other ways to play ${esc(gm.name)}">${Object.entries(gm.modes).map(([k, m]) => { const lock = m.unlock && !un.have.has(m.unlock) ? UNLOCKS.find(u => u.id === m.unlock) : null; return `<button class="btn small" data-mode="${k}" data-g="${id}" title="${esc(m.how)}" ${lock ? "disabled" : ""}>${esc(m.name)}${lock ? ` <small>level ${lock.level}</small>` : ""}</button>`; }).join("")}</div>` : ""}

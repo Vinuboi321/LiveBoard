@@ -183,3 +183,12 @@
 .pghand [aria-pressed="true"] { border-color: var(--ink); }
 .gmbest { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin: 0; font-weight: 700; }
 .gmunlock { margin: 0; }
+
+/* new: summit, pair up cards — plain, Astra restyles */
+.sucard { position: relative; width: 150px; height: 90px; }
+.sucard i { position: absolute; left: calc(var(--n) * 20px); bottom: calc(var(--n) * 14px); width: 34px; height: 8px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 35%, transparent); }
+.sucard b { position: absolute; left: 104px; bottom: 76px; font-size: 26px; }
+.pucard { display: grid; grid-template-columns: repeat(3, 40px); gap: 6px; }
+.pucard i { display: grid; place-items: center; height: 32px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--paper); font: 700 13px var(--display); font-style: normal; }
+.pucard i.m { border-color: var(--ink); }
+.pgcard[data-g="summit"] .pgart, .pgcard[data-g="pairup"] .pgart { background: var(--desk); }

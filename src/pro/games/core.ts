@@ -4,13 +4,14 @@ import { esc } from "../../util";
 /* What every review game shares: its contract with the screens that host it (pro.ts solo, friends/vsgame.ts against a
    classmate), the question panel, and a seeded random source so a daily challenge plays the same all day. */
 
-export type GameId = "siege" | "fleet" | "rush";
+export type GameId = "siege" | "fleet" | "rush" | "summit" | "pairup";
 /** How a round went. `streak`: the longest run of right answers in it. `practice`: a calm round that sets no best. */
 export interface Result { score: number; won: boolean | null; right: number; asked: number; line: string; streak: number; practice?: boolean }
 export type End = (r: Result) => void;
 /** Playing against a classmate (src/friends/vsgame.ts): the same questions in the same order, your running score as it
-    changes, and every third right answer in a row sends trouble into their game (and theirs into yours, by `hit`). */
-export interface Versus { them: string; tick(s: { score: number; right: number; asked: number }): void; strike(): void }
+    changes, and every third right answer in a row sends trouble into their game (and theirs into yours, by `hit`).
+    `theirScore`: their score right now, for a game that shows them on your board (Summit's second climber). */
+export interface Versus { them: string; tick(s: { score: number; right: number; asked: number }): void; strike(): void; theirScore?(): number }
 export interface Play { stop(): void; hit(): void }
 /** How a solo round is set up. None of it is needed: with nothing set, each game plays its full, default version.
     `mode`: a game's other version (e.g. "quick"). `seed`: deal the deck as given and use this for every random choice

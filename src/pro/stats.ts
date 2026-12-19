@@ -44,7 +44,9 @@ export const UNLOCKS: Unlock[] = [
   { level: 2, id: "flash", game: "siege", name: "Flash Card", what: "a Tower Siege card that a right answer casts down the whole lane" },
   { level: 3, id: "sonar", game: "fleet", name: "Sonar", what: "in Fleet Hunt, trade half a double shot for a scan of a 3×3 patch" },
   { level: 4, id: "blitz", game: "rush", name: "Blitz", what: "a 60 second Marker Rush with no hearts" },
-  { level: 5, id: "wall", game: "siege", name: "Margin Wall", what: "a Tower Siege card that holds the lane in front of your tower" }
+  { level: 5, id: "wall", game: "siege", name: "Margin Wall", what: "a Tower Siege card that holds the lane in front of your tower" },
+  { level: 6, id: "thin", game: "summit", name: "Thin air", what: "a harder Summit: fewer checkpoints, steeper falls, more points a step" },
+  { level: 7, id: "bigboard", game: "pairup", name: "Big board", what: "Pair Up with eight pairs on the board at once" }
 ];
 /** The unlock ids that come with a level. */
 export const unlockedAt = (level: number) => new Set(UNLOCKS.filter(u => u.level <= level).map(u => u.id));

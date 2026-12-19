@@ -4,7 +4,9 @@
      a classmate's week shows on the leaderboard; Fran (Pro) sends "beat my score" and plays it; Gus, without Pro, meets
      the paywall, starts the trial and plays the same questions; Fran hears how it went; then a live 1v1: Fran waits,
      Gus gets a notice, joins, and both play the same questions at once, each seeing the other answer; then the same as
-     a Pro game: Marker Rush, beat-my-score against Fran's run, and live, with Gus's streak hitting Fran's game.
+     a Pro game: Marker Rush, beat-my-score against Fran's run, and live, with Gus's streak hitting Fran's game; then
+     live Summit (both climbers on each board, a streak's rock off the other's climb) and live Pair Up (the same board
+     laid out the same, a streak shuffling the other's tiles).
    Part of `npm test`. */
 const { chromium } = require("playwright");
 const { FakeSupabase } = require("./fake-supabase.cjs");
@@ -237,6 +239,65 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await Promise.all([f, g].map(saved));
   ok(Number.isInteger(c4.from_score) && Number.isInteger(c4.to_score) && c4.to_right >= 3 && c4.finished, `both live scores are saved (${c4.from_score} vs ${c4.to_score})`);
   ok(/You win!/.test(await g.textContent(".dlbig")) && /So close!/.test(await f.textContent(".dlbig")) && (await f.textContent(".dlscores")).replace(/[\s,]/g, "").includes(String(c4.to_score)), "Gus wins, and Fran sees the same scores");
+
+  // ---- live Summit: the same questions, both climbers on each board, and a streak's rock knocks a step off
+  const tileText = q => q.replace(/^Which word completes this\?\s*/i, "").replace(/^[“"](.*)[”"]$/s, "$1");
+  /** One answer in a game's question panel, right or wrong on purpose. */
+  const pick = async (p, c, good) => {
+    await p.waitForSelector(".vg .gqc:not(:disabled)", { timeout: 10000 });
+    const q = await p.textContent(".vg .gqq"), cs = await p.$$eval(".vg .gqc span", s => s.map(x => x.textContent));
+    const a = c.questions.find(x => x.q === q).a;
+    await p.keyboard.press(String((good ? cs.indexOf(a) : cs.findIndex(x => x !== a)) + 1));
+    await p.waitForSelector(".vg .gqc.right");
+  };
+  const live = async game => {
+    await g.keyboard.press("Escape"); await g.keyboard.press("Escape");
+    await g.waitForSelector("#friends", { state: "detached" }).catch(() => {});
+    await f.click("#friends [data-back]");
+    await f.click('#friends .frmate:has-text("Gus") [data-mode="live"]');
+    await f.click(`#friends [data-game="${game}"]`);
+    await f.click("#friends [data-send]");
+    await f.waitForSelector(".dllobby");
+    await g.waitForSelector("#duelnotice", { timeout: 8000 }).catch(() => {});
+    await g.click("#duelnotice [data-go]");
+    return duels.list[duels.list.length - 1];
+  };
+  const c5 = await live("summit");
+  await Promise.all([f, g].map(p => p.waitForSelector(".vg .su .gqq", { timeout: 15000 })));
+  ok(c5 && c5.live && c5.game === "summit" && (await f.textContent(".vg .gqq")) === c5.questions[0].q && (await g.textContent(".vg .gqq")) === c5.questions[0].q, "both start live Summit on the same question");
+  await pick(f, c5, true); await f.waitForTimeout(800); await pick(f, c5, true);
+  ok(await f.textContent("#suHeight") === "2", "Fran climbs a step for each right answer");
+  for (let i = 0; i < 3; i++) { await pick(g, c5, true); await g.waitForTimeout(750); }
+  await f.waitForFunction(() => /Gus's rock/.test(document.querySelector("#suNews")?.textContent || ""), null, { timeout: 5000 }).catch(() => {});
+  ok(/Gus's rock knocked a step off/.test(await f.textContent("#suNews")) && await f.textContent("#suHeight") === "1", "Gus's three in a row drops a rock: Fran is a step lower");
+  await f.waitForFunction(() => document.querySelector(".suclimber.them"), null, { timeout: 3000 }).catch(() => {});
+  ok(!!(await f.$(".vg .suclimber.them")) && /Gus is 3 up/.test(await f.getAttribute("#suMtn", "aria-label")), "Fran sees Gus's climber beside hers, three steps up");
+  await Promise.all([f, g].map(p => p.waitForSelector(".dlresult", { timeout: 90000 })));
+  await Promise.all([f, g].map(saved));
+  ok(c5.from_score === 100 && c5.to_score === 300 && c5.finished, `both climbs are saved at 100 points a step (${c5.from_score} vs ${c5.to_score})`);
+
+  // ---- live Pair Up: the same board, laid out the same; a streak shuffles the other's tiles
+  const c6 = await live("pairup");
+  await Promise.all([f, g].map(p => p.waitForSelector(".vg .putile", { timeout: 15000 })));
+  const layout = p => p.$$eval(".vg .putile", ts => ts.map(t => t.textContent).join("|"));
+  const fl = await layout(f);
+  ok(c6 && c6.live && c6.game === "pairup" && fl === await layout(g) && (await f.$$(".vg .putile")).length === 12, "both start live Pair Up on the same board of 12 tiles, laid out the same");
+  const ans = new Map(c6.questions.map(q => [tileText(q.q), q.a]));
+  /** Matches one pair (or picks a wrong answer on purpose). */
+  const match = async (p, good) => {
+    const ts = await p.$$eval(".vg .putile:not(.done)", ts => ts.map(t => ({ i: t.dataset.i, k: t.dataset.kind, x: t.textContent })));
+    const q = ts.find(t => t.k === "q" && ans.has(t.x)), a = ts.find(t => t.k === "a" && (good ? t.x === ans.get(q.x) : t.x !== ans.get(q.x)));
+    await p.click(`.vg .putile[data-i="${q.i}"]`); await p.click(`.vg .putile[data-i="${a.i}"]`);
+  };
+  for (let i = 0; i < 3; i++) await match(g, true);
+  await f.waitForFunction(() => /Gus's streak shuffled/.test(document.querySelector("#puNews")?.textContent || ""), null, { timeout: 5000 }).catch(() => {});
+  ok(/Gus's streak shuffled your tiles/.test(await f.textContent("#puNews")), "Gus's three matches in a row shuffle Fran's tiles");
+  ok((await layout(f)).split("|").sort().join("|") === fl.split("|").sort().join("|"), "the same tiles, in new places");
+  await match(f, true); await match(f, false);
+  ok(/−3 seconds/.test(await f.textContent("#puNews")), "a wrong pair costs Fran three seconds");
+  await Promise.all([f, g].map(p => p.waitForSelector(".dlresult", { timeout: 75000 })));
+  await Promise.all([f, g].map(saved));
+  ok(c6.from_score === 100 && c6.to_score === 300 && c6.finished && /You win!/.test(await g.textContent(".dlbig")), `both boards are saved, and three matches beat one (${c6.from_score} vs ${c6.to_score})`);
 
   // ---- writing a page through is celebrated, once, and counts on the board
   await f.keyboard.press("Escape"); await f.keyboard.press("Escape"); await f.waitForSelector("#friends", { state: "detached" });

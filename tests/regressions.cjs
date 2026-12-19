@@ -753,6 +753,34 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     await c9.close();
   }
 
+  // The games tab on a phone and a laptop: nothing runs off the side (the daily challenge, the cards, their extra
+  // versions), every game's Play button shows; and leaving a game part way (Escape) goes back to the games tab, keeps
+  // nothing from that round and leaves no game running behind it (its keys and clock stop).
+  for (const [w, h] of [[390, 844], [1280, 800]]) {
+    const cg = await b.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
+    await cg.addInitScript(noAutoRecall);
+    await cg.addInitScript(() => { try { if (sessionStorage.getItem("rg")) return; sessionStorage.setItem("rg", "1"); localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: false })); localStorage.setItem("lb-game-stats", JSON.stringify({ xp: 2800, games: {}, topics: {}, vs: { w: 0, l: 0, t: 0 } })); } catch {} });
+    const r = await cg.newPage();
+    const perr = []; r.on("pageerror", e => perr.push(e.message));
+    await r.goto(BASE); await r.waitForSelector("#dial"); await r.waitForTimeout(1500);
+    await r.click("#proBtn"); await r.waitForSelector(".pgcards");
+    const wide = await r.evaluate(() => { const b = document.querySelector("#proBody"); return [...document.querySelectorAll(".pgdaily, .pgcard, .pgmodes, .pghand")].filter(e => e.getBoundingClientRect().right > b.getBoundingClientRect().right + 1).map(e => e.className); });
+    ok(wide.length === 0 && await r.evaluate(() => document.querySelector("#proBody").scrollWidth <= document.querySelector("#proBody").clientWidth + 1), `at ${w}×${h} the games tab fits across (${wide.join(", ") || "nothing runs off"})`);
+    const plays = await r.$$eval(".pgcard [data-play]", bs => bs.filter(b => { const c = b.closest(".pgcard").getBoundingClientRect(), x = b.getBoundingClientRect(); return x.width > 0 && x.left >= c.left && x.right <= c.right + 1; }).length);
+    ok(plays === 5, `at ${w}×${h} every game's Play button shows inside its card (${plays} of 5)`);
+    const before = await r.evaluate(() => localStorage.getItem("lb-game-stats"));
+    for (const g of ["pairup", "summit"]) {
+      await r.click(`[data-play=${g}]`); await r.waitForSelector(g === "pairup" ? ".putile" : ".su .gqc");
+      if (g === "summit") await r.keyboard.press("1");
+      await r.waitForTimeout(300);
+      await r.keyboard.press("Escape"); await r.waitForSelector(".pgcards");
+    }
+    for (const k of ["ArrowRight", "1", "Enter", "ArrowDown"]) await r.keyboard.press(k);
+    await r.waitForTimeout(1200);
+    ok(await r.$(".pgcards") && !(await r.$(".putile, .su")) && await r.evaluate(() => localStorage.getItem("lb-game-stats")) === before && perr.length === 0, `at ${w}×${h} leaving a game part way goes back to the games, records nothing and leaves nothing running (${perr.join("; ") || "no errors"})`);
+    await cg.close();
+  }
+
   // The Themes pop-up covers the dial: no folder, note card or side tab shows through it.
   {
     const c7 = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });

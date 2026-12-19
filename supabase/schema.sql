@@ -1369,7 +1369,7 @@ end $$;
 -- Two classmates play the same questions and compare scores: live, at the same moment, or one after the other ("beat
 -- my score"). Either way each plays once. The challenger's questions come from their own markers and are stored with
 -- the challenge, so both get exactly the same ones in the same order. A challenge is played as a Quiz Duel or as one of
--- the Pro review games (Tower Siege, Fleet Hunt, Marker Rush), each on their own board, higher score winning. Only the
+-- the Pro review games (Tower Siege, Fleet Hunt, Marker Rush, Summit, Pair Up), each on their own board, higher score winning. Only the
 -- two players can read a challenge (row level security, which Realtime also applies, so the one challenged hears about
 -- it at once); every write goes through the functions below. Live play itself goes over a Realtime broadcast channel
 -- named after the challenge's id.
@@ -1381,7 +1381,7 @@ create table if not exists public.challenges (
   from_name text not null default '',
   to_name text not null default '',
   live boolean not null default false,
-  game text not null default 'quiz' check (game in ('quiz', 'siege', 'fleet', 'rush')),
+  game text not null default 'quiz' check (game in ('quiz', 'siege', 'fleet', 'rush', 'summit', 'pairup')),
   title text not null default '',
   questions jsonb not null check (jsonb_typeof(questions) = 'array' and jsonb_array_length(questions) between 3 and 30),
   from_score int, from_right int, from_detail jsonb,
@@ -1390,6 +1390,9 @@ create table if not exists public.challenges (
   created_at timestamptz not null default now(),
   finished_at timestamptz
 );
+-- Summit and Pair Up joined the games (supabase/migrations/20261219_challenge_games.sql): the check takes the full list.
+alter table public.challenges drop constraint if exists challenges_game_check;
+alter table public.challenges add constraint challenges_game_check check (game in ('quiz', 'siege', 'fleet', 'rush', 'summit', 'pairup'));
 create index if not exists challenges_to on public.challenges(to_user, created_at desc);
 create index if not exists challenges_from on public.challenges(from_user, created_at desc);
 alter table public.challenges enable row level security;
@@ -1450,7 +1453,7 @@ begin
   select * into v_me from public.class_members m where m.class_id = p_class and m.user_id = auth.uid();
   select * into v_them from public.class_members m where m.class_id = p_class and m.user_id = p_to;
   if v_me.user_id is null or v_them.user_id is null then raise exception 'You can only challenge someone in a class you share.'; end if;
-  if v_game not in ('quiz', 'siege', 'fleet', 'rush') then raise exception 'Pick a game: quiz, siege, fleet or rush.'; end if;
+  if v_game not in ('quiz', 'siege', 'fleet', 'rush', 'summit', 'pairup') then raise exception 'Pick a game: quiz, siege, fleet, rush, summit or pairup.'; end if;
   v_max := case when v_game = 'quiz' then 15 else 30 end;
   if jsonb_typeof(p_questions) is distinct from 'array' or jsonb_array_length(p_questions) not between 3 and v_max or octet_length(p_questions::text) > v_max * 2000 then
     raise exception 'A challenge needs 3 to % questions.', v_max;

@@ -60,6 +60,12 @@ Judge each by replay pull; drop the third if it doesn't earn its place and say w
 
 Prefer DOM/SVG with CSS for new games (the look then lives in CSS); use canvas only where it's clearly better.
 
+**Decision (PR 3): Summit and Pair Up are built; Vault is dropped.** Vault's loop is Summit's: right answers move a
+meter forward, wrong ones knock it back. A dial puts the same loop in a less readable picture, and its one new idea
+(less time to answer each vault) is already in Marker Rush's speed tiers. A third game that plays like the second
+adds a card to scan, not a reason to come back. Pair Up earns its place differently: it's the only game where you see
+the question and the answer side by side, which is where the study value is.
+
 ### A better locked preview for free users (proposal only)
 
 Opus writes a short proposal at the end of this file (what a free user sees: e.g. one playable round of a game with
@@ -138,4 +144,42 @@ unless done for real: a real iPad, Apple Pencil, live Supabase.
 
 ## Proposal: locked preview for free users
 
-(Opus fills this in.)
+Status: proposal only. Nothing here is built. What's free and what's Pro stays as it is, and so do the prices, until
+Vinayak says yes.
+
+**The problem.** Today a free student who taps ✦ Pro gets a paywall: five lines of feature names, emoji art and a plan
+picker. The games are the reason to go Pro, but you can't feel a game from a list. A student is asked to commit before
+they've had the one moment that sells it: a question from their own notes turning into a shot that sinks a ship.
+
+**What a free user would see.**
+1. *The games tab, not the paywall.* Free users get the real games tab, with the plan picker as a band at the top
+   ("Pro: every game, every day"). Each game card shows its art, what it is and a **Try a round** button instead of
+   Play. Daily challenge, levels, unlocks and "vs classmate" show as they would for Pro, but locked, with one line each
+   on what they are. No fake progress.
+2. *One real round.* **Try a round** plays a short round of that game: Quick hunt, Quick siege, Summit, Pair Up, or
+   Marker Rush with its normal three hearts. It uses the student's own markers when they have 8 or more questions,
+   otherwise the sample deck, and the start of the round says which ("from your notes" / "a sample deck"). It's the
+   real game code with no special version to maintain: `play(id, deck, mode)` with the same `GameOpts`.
+3. *The end of the round is the pitch.* The normal end screen: score, right answers, accuracy and how each topic
+   moved, but nothing is recorded (no XP, no best, no streak; `recordGame` isn't called). Under it, one line about what
+   Pro adds *for what they just did*: "With Pro this counts toward your level, a best score and a daily run. Play
+   every game, every day, and challenge a classmate." Then the trial / upgrade button and "Not now".
+4. *How often.* One try per game per device (5 tries in all). Kept in localStorage next to `lb-pro`
+   (`lb-pro-tries: { siege: true, … }`). A used game's card says "You've tried this one" and the button goes to the
+   plans. It's honest and simple, and nothing needs the server: clearing storage gets the tries back, the same as the
+   trial today, which is fine for a preview.
+
+**Why this shape.**
+- It sells with the product itself: a round of one's own notes takes 60 to 90 seconds, which is shorter than reading
+  a feature list.
+- It stays a study tool: every try is real recall practice, even for someone who never pays.
+- It's one gesture: the free user taps a game and plays. No sign-up wall, no tutorial, no settings.
+- It's small to build: a `preview` flag on the games tab render, a tries map, and a different end-of-round block.
+  Game modules don't change.
+
+**What I'd measure** (on device first, as counts only, like the rest of the app's local stats): tries started, tries
+finished, and which game was tried before a trial or upgrade started.
+
+**Open questions for Vinayak.** Should the lecture summary get a matching "try one with the sample lecture"? (It
+costs an AI call, so probably not, or only signed in.) Should a free student who's challenged by a classmate get to
+play that one challenge (the share loop), or still meet the paywall as today?
