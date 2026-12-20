@@ -146,8 +146,58 @@ export function drawTower(ctx: CanvasRenderingContext2D, tw: SiegeTower, t: numb
   drawBar(ctx, tw.x - 50, lane - 135, 100, 10, tw.hp / tw.max, team);
 }
 
+/** A brass twin-bell alarm clock. The same walk cycle drives the boots, bell hammer and minute hand. */
+function drawDeadline(ctx: Pen, u: SiegeUnit) {
+  const stride = Math.sin(u.bob);
+  const brass = "#ffbf47", enamel = "#ea4158";
+  ctx.save();
+  ctx.translate(u.x, u.y);
+  oval(ctx, 0, 50, 56, 10, "#21183455");
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    ctx.translate(22 + side * stride * 8, 40 - Math.max(0, side * stride * 9));
+    box(ctx, -9, -15, 17, 24, 5, edge);
+    box(ctx, -13, 0, 30, 12, 6, edge);
+    box(ctx, -10, 2, 24, 4, 2, brass);
+    ctx.restore();
+  }
+  ctx.translate(0, -Math.abs(stride) * 4);
+  ctx.save(); ctx.rotate(.34 * stride);
+  box(ctx, -3, -60, 6, 22, 2, edge);
+  box(ctx, -11, -63, 22, 10, 4, edge);
+  ctx.restore();
+  for (const side of [-1, 1]) {
+    ctx.save(); ctx.scale(side, 1);
+    shape(ctx, "M13 -54Q34 -78 54 -29L47 -22Z", brass, 5);
+    shape(ctx, "M24 -54Q37 -60 43 -44Z", "#fff4ad");
+    shape(ctx, "M40 -6L58 5 51 26 32 14Z", enamel, 5);
+    ctx.restore();
+  }
+  for (const [radius, fill] of [[46, edge], [41, enamel], [35, edge], [31, "#fff1c9"]] as const) {
+    oval(ctx, 0, 0, radius, radius, fill);
+  }
+  ctx.save();
+  for (let i = 0; i < 12; i++) {
+    box(ctx, -1.6, -29, 3.2, i % 3 ? 4 : 7, 1, edge);
+    ctx.rotate(Math.PI / 6);
+  }
+  ctx.restore();
+  ctx.save(); ctx.rotate(u.bob / 9);
+  box(ctx, -2, -25, 4, 29, 2, enamel); ctx.restore();
+  shape(ctx, "M-24 -11L-3 -3Q-14 15 -24 -11M24 -11L3 -3Q14 15 24 -11", edge);
+  shape(ctx, "M-13 16Q0 2 13 16L0 13Z", edge);
+  oval(ctx, 0, 0, 4, 4, brass);
+  if (u.hit) {
+    ctx.globalAlpha = u.hit;
+    shape(ctx, "M-44 -23L-67 -46 -45 -40 -43 -60 -28 -38Z", "#fff7bb", 3);
+  }
+  ctx.restore();
+}
+
 /** A tiny stationery party against the rival's ghost, bat, stone golem and bugs. */
 export function drawUnit(ctx: CanvasRenderingContext2D, u: SiegeUnit, C: GameColors) {
+  if (u.card.id === "boss") return drawDeadline(ctx, u);
   const r = u.card.size, team = u.side === 1 ? C.me : C.foe;
   oval(ctx, u.x, u.y + r * .49, r * .53, r * .12, "#161b3944");
   ctx.save(); ctx.translate(u.x, u.y - Math.abs(Math.sin(u.bob)) * 3);

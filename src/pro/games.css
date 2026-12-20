@@ -236,31 +236,31 @@
 .suclimber { position: absolute; z-index: 2; left: calc(11% + (var(--at) - 1) * var(--run)); bottom: calc(var(--at) * var(--rise)); translate: -40% 0; width: min(10%, 44px); color: #ff6341; filter: drop-shadow(0 3px 2px #16163855); }
 .suclimber.them { color: #bb81ff; margin-left: min(10%, 48px); }
 .suclimber svg { display: block; width: 100%; overflow: visible; }
-.su:has(.gq.held) .me, .sustep.cp.built ~ .me { filter: drop-shadow(0 0 6px #ffef84); }
+.su[data-phase="summit"] .me, .sustep.cp.built ~ .me { filter: drop-shadow(0 0 6px #ffef84); }
 @media (prefers-reduced-motion: no-preference) {
   .sumtn { transition: background-position .75s ease-out; }
   .sumtn::before { transition: opacity .6s; }
   .sumtn::after { animation: suSnow 6s linear infinite; }
-  .sustep.built { animation: suIce .32s ease-out; }
+  .sustep.built { animation: suIce .32s ease-out calc(var(--k, 0) * 90ms) backwards; }
   .sustep.crumbled { animation: suFall .55s both; }
   .sustep.built ~ .me { animation: suBound .46s ease-out; }
   .sustep.built ~ .me .boot { transform-origin: 20px 33px; animation: suStride .45s; }
   .sustep.built ~ .me .rear { animation-direction: reverse; }
   .sustep.built ~ .me .axe { transform-origin: 26px 26px; animation: suReach .46s; }
   .sustep.cp.built::before { transform-origin: bottom; animation: suIce .55s .22s backwards; }
-  .su:has(.gq.held) .me::after, .sustep.cp.built ~ .me::after {
+  .su[data-phase="summit"] .me::after, .sustep.cp.built ~ .me::after {
     content: ""; position: absolute; inset: -100%; z-index: -1;
     background: repeating-conic-gradient(#fff7ad 0 5deg, transparent 6deg 24deg);
     mask-image: radial-gradient(circle, transparent 20%, black 32%, transparent 65%);
     animation: suHalo .86s both;
   }
-  .su:has(.gq.held) .me .axe { transform-origin: 26px 26px; transform: rotate(-55deg); transition: transform .3s; }
+  .su[data-phase="summit"] .me .axe { transform-origin: 26px 26px; transform: rotate(-55deg); transition: transform .3s; }
 }
 @keyframes suHalo { from { transform: scale(.45); } to { transform: scale(1.45) rotate(24deg); opacity: 0; } }
 @keyframes suSnow { to { transform: translate(-128px,96px); } }
 @keyframes suIce { from { opacity: 0; transform: scale(.3); } 70% { transform: scale(1.12); } }
 @keyframes suFall { to { transform: translateY(32px) rotate(24deg); opacity: 0; } }
-@keyframes suBound { from { left: calc(11% + (var(--at) - 2) * var(--run)); bottom: calc((var(--at) - 1) * var(--rise)); } 60% { transform: translateY(-11px) rotate(9deg); } 85% { transform: scaleY(.9); } }
+@keyframes suBound { from { left: calc(11% + (var(--at) - 1 - var(--jump, 1)) * var(--run)); bottom: calc((var(--at) - var(--jump, 1)) * var(--rise)); } 60% { transform: translateY(-11px) rotate(9deg); } 85% { transform: scaleY(.9); } }
 @keyframes suStride { 30% { transform: rotate(-36deg); } 80% { transform: rotate(19deg); } }
 @keyframes suReach { 38% { transform: rotate(-40deg); } }
 /* Pair Up keeps complete prompts readable, with distinct bindings for questions and answers. */
