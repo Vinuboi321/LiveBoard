@@ -32,10 +32,22 @@ function monthDay(now: Date, m: number, day: number) {
   return d;
 }
 
+/** A date written out in full, with its year. Null if there's no such day (February 30th). */
+function exact(y: number, m: number, day: number) {
+  if (m < 0 || m > 11 || day < 1) return null;
+  const d = new Date(y, m, day);
+  return d.getMonth() === m ? d : null;
+}
 /** Reads a date out of `text`. Returns the date and the words that said it (to take out of the title). */
 export function findDate(text: string, now = new Date()): { date: Date; span: string } | null {
   const low = ` ${text.toLowerCase().replace(/[,.!?]/g, " ").replace(/\s+/g, " ").trim()} `;
+  const mon = (word: string) => MONTHS.findIndex(x => x.startsWith(word.slice(0, 3)));
   const tests: [RegExp, (m: RegExpMatchArray) => Date | null][] = [
+    // written dates with a year, as an AI or a syllabus writes them: "2027-05-14", "May 14, 2027", "14 May 2027", "5/14/2027"
+    [/ (\d{4})-(\d{1,2})-(\d{1,2}) /, m => exact(+m[1], +m[2] - 1, +m[3])],
+    [new RegExp(` (${MONTHS.map(m => m.slice(0, 3) + "[a-z]*").join("|")}) (\\d{1,2})(?:st|nd|rd|th)? (\\d{4}) `), m => exact(+m[3], mon(m[1]), +m[2])],
+    [new RegExp(` (?:the )?(\\d{1,2})(?:st|nd|rd|th)? (?:of )?(${MONTHS.map(m => m.slice(0, 3) + "[a-z]*").join("|")}) (\\d{4}) `), m => exact(+m[3], mon(m[2]), +m[1])],
+    [/ (\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2}) /, m => exact(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[1] - 1, +m[2])],
     [/ (?:the )?day after tomorrow /, () => addDays(now, 2)],
     [/ (?:today|tonight|this (?:morning|afternoon|evening)) /, () => now],
     [/ tomorrow(?: (?:morning|afternoon|night|evening))? /, () => addDays(now, 1)],
@@ -46,7 +58,7 @@ export function findDate(text: string, now = new Date()): { date: Date; span: st
     [/ next week /, () => addDays(now, ((1 - now.getDay() + 7) % 7) || 7)],
     // "november 21", "nov 21st", "21st of november", "the 21st of nov"
     [new RegExp(` (${MONTHS.map(m => m.slice(0, 3) + "[a-z]*").join("|")}) (\\d{1,2})(?:st|nd|rd|th)? `), m => monthDay(now, MONTHS.findIndex(x => x.startsWith(m[1].slice(0, 3))), +m[2])],
-    [new RegExp(` (?:the )?(\\d{1,2})(?:st|nd|rd|th)? of (${MONTHS.map(m => m.slice(0, 3) + "[a-z]*").join("|")}) `), m => monthDay(now, MONTHS.findIndex(x => x.startsWith(m[2].slice(0, 3))), +m[1])],
+    [new RegExp(` (?:the )?(\\d{1,2})(?:st|nd|rd|th)? (?:of )?(${MONTHS.map(m => m.slice(0, 3) + "[a-z]*").join("|")}) `), m => monthDay(now, MONTHS.findIndex(x => x.startsWith(m[2].slice(0, 3))), +m[1])],
     [new RegExp(` (${MONTHS.join("|")}) (${Object.keys(ORD).join("|")}) `), m => monthDay(now, MONTHS.indexOf(m[1]), ORD[m[2]])],
     // "11/21" (month first, as said in the US)
     [/ (\d{1,2})\/(\d{1,2}) /, m => monthDay(now, +m[1] - 1, +m[2])],

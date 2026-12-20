@@ -99,6 +99,8 @@ function inScope(m: Marker) {
 }
 const queue = () => liveMarkers().filter(m => isDue(m) && recallable(m) && inScope(m)).sort((a, b) => a.due - b.due).slice(0, 20);
 const doneToday = () => state.meta.studyDays.includes(dayKey(Date.now()));
+/** How many markers are waiting in Recall right now (the Review menu links to the slip with this). */
+export const dueCount = () => queue().length;
 
 /* ---------- the latest-marker pin ----------
    The newest marker stands up out of the dial like a pin pushed into the hub: its foot is on the hub's rim and it leans
@@ -1459,6 +1461,8 @@ let installed = false;
 export function installHomeListeners() {
   if (installed) return;
   installed = true;
+  // the Review menu's "N due in Recall": the same as tapping the slip
+  addEventListener("lb-recall-now", () => { if (alive && $("#dial") && !R) startRecall(); });
   addEventListener("resize", () => { if (alive && $("#dial")) { sizeDial(); lastDrawn = null; } });
   // Dial-first home: the top line and what's under the dial stay tucked away, and come up to full size when you go to
   // them. Hover and keyboard focus are handled in CSS; this covers scrolling toward them and touch.

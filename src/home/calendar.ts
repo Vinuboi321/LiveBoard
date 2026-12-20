@@ -38,7 +38,8 @@ const KIND_LABEL: Record<string, string> = { deadline: "Deadline", exam: "Exam",
 const when = (date: string) => { const d = daysUntil(date); return d === 0 ? "today" : d === 1 ? "tomorrow" : d === -1 ? "yesterday" : d > 0 ? (d < 14 ? `in ${d} days` : fmtDay(date, { month: "short", day: "numeric" })) : `${-d} days late`; };
 const ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2.500"/><path d="M2 6.500h12M5.500 1.500v3M10.500 1.500v3"/></svg>`;
 const ticks = (x: AgendaItem) => x.own && !x.repeat && x.kind !== "event" && x.kind !== "note"; // things you finish get a box
-const kindsHere = (): EntryKind[] => getRole() === "student" ? ["deadline", "exam", "event", "study"] : ["deadline", "event", "study"];
+// exams are for students and for someone getting ready for something of their own; teachers and parents don't sit them
+const kindsHere = (): EntryKind[] => getRole() === "student" || getRole() === "individual" ? ["deadline", "exam", "event", "study"] : ["deadline", "event", "study"];
 
 /** What still needs doing: not ticked off, today or later, or late (a late deadline stays until it's ticked). */
 const open = (list: AgendaItem[]) => list.filter(x => !x.done && x.kind !== "note" && (daysUntil(x.date) >= 0 || (x.kind === "deadline" && x.own && !x.repeat)));
@@ -123,6 +124,7 @@ function draw(sheet: HTMLElement) {
           ${addKind === "event" || addKind === "study" ? `<label class="crepeat"><input type="checkbox" id="calRepeat"> Every week</label>` : ""}
           <div class="cacts"><button class="btn primary">Add to ${picked === today ? "today" : fmtDay(picked, { weekday: "short", month: "short", day: "numeric" })}</button>
             <button type="button" class="btn" id="calNote" title="A new note, kept on this day">Write a note for this day</button></div>
+          ${addKind === "exam" ? `<button type="button" class="linkbtn expastelink" id="calPaste">Paste all your exam dates from your AI</button>` : ""}
         </form>
         ${comingUp.length ? `<h4>After this</h4><div class="callist small">${comingUp.map(x => `<button class="cnext" data-day="${x.date}" style="--c:${x.color}"><i></i><span>${esc(x.title)}</span><small>${when(x.date)}</small></button>`).join("")}</div>` : ""}
       </aside>
@@ -176,6 +178,7 @@ function wire(sheet: HTMLElement) {
     await addDeadline(n.title, date, cid, { kind: "note", noteId: n.id });
     const h = handlers; closeCalendar(); h?.openNote(n.id);
   };
+  sheet.querySelector<HTMLButtonElement>("#calPaste")?.addEventListener("click", () => { closeCalendar(true); void import("../review/review").then(m => m.openExamPaste()); });
   const vb = sheet.querySelector<HTMLButtonElement>("#calVoice");
   if (vb) vb.onclick = () => {
     if (vb.classList.contains("on")) { talking?.stop(); return; }
@@ -186,13 +189,9 @@ function wire(sheet: HTMLElement) {
 /** Adds an entry. A student's exam for a course becomes that course's exam date (which drives the exam countdown and
  *  cram); anything else is an entry of its own. Resolves with an undo. */
 async function add(e: { title: string; date: string; courseId: string | null; kind: EntryKind; time?: string | null; repeat?: "weekly" | null }): Promise<(() => Promise<void>) | null> {
-  const c = e.courseId ? course(e.courseId) : undefined;
   let undo: (() => Promise<void>) | null = null;
-  if (e.kind === "exam" && c && getRole() === "student") {
-    const before = c.examDate ?? null;
-    await putCourse({ ...c, examDate: e.date });
-    undo = async () => { const now = course(c.id); if (now) await putCourse({ ...now, examDate: before }); };
-  } else {
+  if (e.kind === "exam") undo = await saveExam(e.title, e.date, e.courseId, e.time);
+  else {
     const id = await addDeadline(e.title, e.date, e.courseId, { kind: e.kind, time: e.time, repeat: e.repeat });
     if (id) undo = () => removeDeadline(id);
   }
@@ -201,6 +200,20 @@ async function add(e: { title: string; date: string; courseId: string | null; ki
   setTimeout(() => { landed = null; }, 50);
   changed();
   return undo;
+}
+/** Saves an exam. For a student, an exam for a course becomes that course's exam date; for someone using LiveBoard for
+ *  themselves, a notebook's goal and date (both drive the countdown and cram on the home screen). If the course already
+ *  has a sooner exam still to come, or there's no course, it's an exam entry of its own. Resolves with an undo. */
+export async function saveExam(title: string, date: string, courseId: string | null, time: string | null = null): Promise<(() => Promise<void>) | null> {
+  const c = courseId ? course(courseId) : undefined, role = getRole();
+  const sooner = c?.examDate && daysUntil(c.examDate) >= 0 && c.examDate < date;
+  if (c && !sooner && (role === "student" || role === "individual")) {
+    const before = { examDate: c.examDate ?? null, goal: c.goal ?? null };
+    await putCourse({ ...c, examDate: date, ...(role === "individual" ? { goal: title.trim().slice(0, 80) } : {}) });
+    return async () => { const now = course(c.id); if (now) await putCourse({ ...now, ...before }); };
+  }
+  const id = await addDeadline(title, date, courseId, { kind: "exam", time });
+  return id ? () => removeDeadline(id) : null;
 }
 const changed = () => handlers?.redraw();
 

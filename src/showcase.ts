@@ -47,7 +47,7 @@ export function showcase(openNote: (id: string) => void, tour: () => void) {
     ["Calendar", "Plan the next session", click("#calBtn")],
     ["Focus timer", "End a session with a quiz", click("#focusBtn")],
     ["Study crew", "Weekly goals and challenges", click("#frBtn")],
-    ["LiveBoard Pro", "Review games and summaries", click("#proBtn")],
+    ["Review", "Exam cram, games and summaries", click("#rvBtn")],
     ["Make a marker", "Hands-on tutorial", tour]
   ];
   if (student) stops.unshift(["Exam prep", "Practice chemistry from notes", click('[data-cram="demo-chem"]')],
