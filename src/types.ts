@@ -95,6 +95,7 @@ export interface ThreadMsg {
   at: number;
   journey?: { before: string; after: string };
   inserted?: boolean; // this reply was written into the note
+  from?: "focus"; // a Lost me here dropped by Focus when attention drifted (src/focusDrift.ts)
   calc?: string | null;
   result?: string | null;
 }
