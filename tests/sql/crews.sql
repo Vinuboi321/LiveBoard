@@ -1,4 +1,4 @@
--- Study crews (supabase/migrations/20261211_crews.sql). Plain SQL, so it also runs outside psql. Included from check.sql;
+-- Study crews (supabase/migrations/20261219_crews.sql). Plain SQL, so it also runs outside psql. Included from check.sql;
 -- run as a superuser after the schema.
 reset role;
 insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000c1'), ('00000000-0000-0000-0000-0000000000c2'), ('00000000-0000-0000-0000-0000000000c3'), ('00000000-0000-0000-0000-0000000000c4');

@@ -1,5 +1,6 @@
 /* App themes (src/theme.ts): every palette, light and dark, has readable text, links and buttons; the picker swatches
-   match the stylesheet; seasonal and all-year scene themes have their art. Part of `npm test`. No browser needed. */
+   match the stylesheet; the seasons, holidays and scenes are Pro, and the ones with a drawn scene have their art; Through
+   the year only ever picks a season or a holiday. Part of `npm test`. No browser needed. */
 const Module = require("node:module");
 const { buildSync } = require("esbuild");
 const load = (file, stubs = "") => {
@@ -8,9 +9,9 @@ const load = (file, stubs = "") => {
   return m.exports;
 };
 // theme.ts touches localStorage and the page only when a theme is applied; a bare stub is enough to read the list
-const { PALETTES, inSeason, hasArt } = load("src/theme.ts", "globalThis.localStorage={getItem:()=>null,setItem(){},removeItem(){}};globalThis.matchMedia=()=>({matches:false,addEventListener(){}});globalThis.addEventListener=()=>{};\n");
+const { PALETTES, inSeason } = load("src/theme.ts", "globalThis.localStorage={getItem:()=>null,setItem(){},removeItem(){}};globalThis.matchMedia=()=>({matches:false,addEventListener(){}});globalThis.addEventListener=()=>{};\n");
 const { contrast } = load("src/golden.ts");
-const { seasonArt } = load("src/seasonArt.ts");
+const { seasonArt, hasSeasonArt } = load("src/seasonArt.ts");
 const errs = [];
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) errs.push(msg); };
 
@@ -28,13 +29,19 @@ const PAIRS = [["ink", "paper"], ["ink", "desk"], ["muted", "paper"], ["muted", 
 
 const list = PALETTES.filter(p => p.id !== "own"); // Your colour is worked out at run time; tests/golden.cjs checks it for any colour
 ok(new Set(PALETTES.map(p => p.id)).size === PALETTES.length, "every theme has its own id");
-const free = list.filter(p => !p.pro), scenes = list.filter(p => p.scene), seasonal = list.filter(p => p.months);
-ok(free.length === 12, `twelve everyday themes come free (${free.map(p => p.name).join(", ")})`);
+const inGroup = g => list.filter(p => p.group === g);
+const free = list.filter(p => !p.pro), scenes = inGroup("scene"), seasons = inGroup("season"), holidays = inGroup("holiday");
+ok(free.length === 12 && free.every(p => p.group === "everyday"), `twelve everyday themes come free (${free.map(p => p.name).join(", ")})`);
 ok(["mint", "sky", "honey", "plum", "slate"].every(id => free.some(p => p.id === id)), "the five new everyday themes are free");
-ok(scenes.length === 10 && scenes.every(p => p.pro && !p.months), `ten Pro themes with a drawn scene, all year round (${scenes.map(p => p.name).join(", ")})`);
-ok(list.filter(p => p.pro).length + 1 === 18, "with Your colour, eighteen themes come with Pro");
-ok(seasonal.length === 7 && seasonal.every(p => p.pro && !p.scene), "the seven seasonal themes are still Pro and seasonal");
-ok(scenes.every(p => [...Array(12)].every((_, m) => !inSeason(p, new Date(2026, m, 15)))), "scene themes never jump the queue as \"in season\"");
+ok(scenes.length === 10 && scenes.every(p => p.pro && hasSeasonArt(p.id)), `ten Pro themes with a drawn scene, all year round (${scenes.map(p => p.name).join(", ")})`);
+ok(seasons.length === 4 && holidays.length === 7 && [...seasons, ...holidays].every(p => p.pro), `the four seasons and seven holidays are Pro (${[...seasons, ...holidays].map(p => p.name).join(", ")})`);
+ok(list.filter(p => p.pro).length + 1 === 22, "with Your colour, twenty-two themes come with Pro");
+ok(!PALETTES.some(p => p.id === "christmas"), "the holidays are ones anyone can celebrate: no religious ones");
+// every day of a year: Through the year shows a season, or a holiday near its day, never a scene or an everyday theme
+const picks = new Set();
+for (let d = 0; d < 366; d++) { const n = inSeason(new Date(2026, 0, 1 + d)); picks.add(n.season); if (n.holiday) picks.add(n.holiday); }
+ok([...picks].every(id => seasons.some(p => p.id === id) || holidays.some(p => p.id === id)) && seasons.every(p => picks.has(p.id)) && holidays.every(p => picks.has(p.id)),
+  `through a year, Through the year picks every season and holiday and nothing else (${[...picks].join(", ")})`);
 ok(list.every(p => p.name.trim() && p.sub.trim() && !/[A-Z]{3,}|!$/.test(p.sub)), "each theme has a plain name and a short line about it");
 
 let pairs = 0;
@@ -53,7 +60,8 @@ for (const p of list) {
 }
 ok(pairs === list.length * 2 * PAIRS.length, `checked ${pairs} colour pairs across ${list.length} themes`);
 
-for (const p of list.filter(hasArt)) {
+ok(list.filter(p => hasSeasonArt(p.id)).length === 16, "sixteen themes draw a scene: the four seasons, Halloween, Valentine's and the ten scenes");
+for (const p of list.filter(p => hasSeasonArt(p.id))) {
   const day = seasonArt(p.id, false), night = seasonArt(p.id, true);
   ok(day.includes("image/svg+xml") && night.includes("image/svg+xml") && day !== night, `${p.name} has its own day and night scene`);
 }

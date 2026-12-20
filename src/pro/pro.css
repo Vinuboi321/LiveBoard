@@ -46,10 +46,10 @@
 @media (hover: hover) { .btn.pwgo:hover { transform: translateY(-1px); filter: brightness(1.05); } }
 .pwfine { margin: 0; font-size: 12.5px; color: var(--muted); text-align: center; }
 /* the previews */
-.pvgames { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.pvg { display: grid; justify-items: center; gap: 4px; padding: 18px 10px 16px; border-radius: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 22%, var(--paper)), var(--paper)); border: 1px solid color-mix(in srgb, var(--c) 25%, var(--line)); }
+.pvgames { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.pvg { display: grid; justify-items: center; gap: 4px; align-content: start; padding: 18px 10px 16px; border-radius: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 22%, var(--paper)), var(--paper)); border: 1px solid color-mix(in srgb, var(--c) 25%, var(--line)); }
 .pvg span { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; color: var(--c); background: var(--paper); box-shadow: 0 8px 18px -12px var(--c); animation: pwfloat 3.2s ease-in-out infinite; }
-.pvg:nth-child(2) span { animation-delay: .5s; } .pvg:nth-child(3) span { animation-delay: 1s; }
+.pvg:nth-child(2) span { animation-delay: .5s; } .pvg:nth-child(3) span { animation-delay: 1s; } .pvg:nth-child(4) span { animation-delay: 1.5s; } .pvg:nth-child(5) span { animation-delay: 2s; }
 .pvg span .ic { width: 28px; height: 28px; }
 .pvg b { font: 800 15px var(--display); } .pvg small { font: 600 10.5px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
 @keyframes pwfloat { 50% { transform: translateY(-5px); } }
@@ -76,7 +76,8 @@
 .pvnote mark { background: color-mix(in srgb, var(--mark) 45%, transparent); border-radius: 3px; padding: 0 2px; }
 @media (max-width: 720px) {
   .pwgrid { grid-template-columns: 1fr; }
-  .pvgames { grid-template-columns: 1fr 1fr 1fr; gap: 8px; } .pvg { padding: 12px 4px; } .pvg b { font-size: 13px; text-align: center; }
+  /* three, then two under them */
+  .pvgames { grid-template-columns: repeat(6, 1fr); gap: 8px; } .pvg { grid-column: span 2; padding: 12px 4px; } .pvg:nth-child(n+4) { grid-column: span 3; } .pvg b { font-size: 13px; text-align: center; }
   .pvsum { grid-template-columns: 1fr; } .pvarrow { justify-self: center; transform: rotate(90deg); }
   .pvcov div { grid-template-columns: 100px 1fr 60px; }
 }
@@ -358,8 +359,12 @@
   .proscreen { padding: 0; }
   .prosheet { border-radius: 0; height: 100%; }
   .pwgrid, .ps, .nrcols { grid-template-columns: 1fr; }
-  .protabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .protabs button { white-space: nowrap; padding: 6px 11px; }
+  /* the badge and Close on one row, the three tabs side by side under them, by their short names */
+  .prohead { display: grid; grid-template-columns: auto 1fr auto; row-gap: 10px; }
+  .progrow { display: none; }
+  .proclose { grid-column: 3; grid-row: 1; }
+  .protabs { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .protabs button { justify-content: center; white-space: nowrap; padding: 7px 6px; }
   .nrtop { flex-direction: column; text-align: center; }
   .nrchips { justify-content: center; }
   .nrcov li { grid-template-columns: minmax(0, 1fr) 70px 40px; }
@@ -374,6 +379,8 @@
 .probadge { display: inline-flex; align-items: center; gap: 5px; }
 .protabs button { display: inline-flex; align-items: center; gap: 7px; }
 .protabs button .ic { width: 16px; height: 16px; }
+.protabs .tshort { display: none; }
+@media (max-width: 760px) { .protabs .tlong { display: none; } .protabs .tshort { display: inline; } }
 .linkbtn.back { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; color: var(--cobalt); font-weight: 600; }
 .nrchips span, .nrmark, .nrgo, .nra small, .nrcard .btn, .pgfoot .btn.small { display: inline-flex; align-items: center; gap: 5px; }
 .nrgood h3, .nrfix h3 { display: flex; align-items: center; gap: 7px; }

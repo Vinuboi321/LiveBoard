@@ -334,8 +334,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(!(await f.$("#pagedone")), "only once per page");
 
   // ---- Pro note review: the page Fran just wrote, reviewed on the device (no AI here)
-  await f.click(".probtn"); await f.waitForSelector("#proBody");
-  await f.click('.protabs [data-tab="review"]');
+  // with Pro on, Pro opens from the header's Review menu (the ✦ Pro button is only there without Pro)
+  await f.click("#rvBtn"); await f.click('.rvtile[data-rv="review"]'); await f.waitForSelector("#proBody .nrnote");
   await f.click("#proBody .nrnote >> nth=0");
   await f.waitForSelector("#proBody .nrscore", { timeout: 8000 }).catch(() => {});
   ok(/Reviewed on this device/.test(await f.textContent("#proBody .nrverdict").catch(() => "")) && (await f.$$("#proBody .nrcov li")).length >= 1, "a note review scores the page and maps what's marked in it");

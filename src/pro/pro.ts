@@ -22,6 +22,7 @@ import { openFriends } from "../friends/friends";
 
 type Tab = "games" | "review" | "summary";
 const TABS: [Tab, string, string][] = [["games", "Review games", "gamepad"], ["review", "Note review", "review"], ["summary", "Lecture summary", "mic"]];
+const SHORT: Record<Tab, string> = { games: "Games", review: "Review", summary: "Summary" }; // the tab names on a phone
 interface Opts { tab?: Tab; openNote: (id: string) => void; onClose?: () => void }
 let O: Opts | null = null, tab: Tab = "games", plan: PlanId = "yearly", stopGame: (() => void) | null = null, offPro: (() => void) | null = null;
 let topic: string | null = null; // the course the games ask about; null: all of them
@@ -40,7 +41,7 @@ export function openPro(o: Opts) {
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "LiveBoard Pro");
   el.innerHTML = `<section class="prosheet"><header class="prohead">
       <span class="probadge">${ic("sparkle")}Pro</span>
-      <div class="protabs" role="tablist">${TABS.map(([t, l, i]) => `<button role="tab" data-tab="${t}">${ic(i)}<span>${l}</span></button>`).join("")}</div>
+      <div class="protabs" role="tablist">${TABS.map(([t, l, i]) => `<button role="tab" data-tab="${t}">${ic(i)}<span class="tlong">${l}</span><span class="tshort">${SHORT[t]}</span></button>`).join("")}</div>
       <span class="progrow"></span>
       <button class="iconbtn proclose" aria-label="Close Pro" title="Close (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </header><div class="probody" id="proBody"></div></section>`;
@@ -97,7 +98,7 @@ const PITCH: Record<Tab, { title: string; line: string; points: [string, string,
     ["bolt", "Straight into Recall", "The new markers come up in Recall and in the review games."]] }
 };
 function preview(t: Tab) {
-  if (t === "games") return `<div class="pvgames">${([["castle", "Tower Siege", "Lane battle", "g5"], ["ship", "Fleet Hunt", "Grid hunt", "g4"], ["marker", "Marker Rush", "Falling answers", "g7"]] as const)
+  if (t === "games") return `<div class="pvgames">${([["castle", "Tower Siege", "Lane battle", "g5"], ["ship", "Fleet Hunt", "Grid hunt", "g4"], ["marker", "Marker Rush", "Falling answers", "g7"], ["mountain", "Summit", "Climb", "g6"], ["puzzle", "Pair Up", "Match", "mark"]] as const)
     .map(([i, n, tg, c]) => `<div class="pvg" style="--c:var(--${c})"><span>${ic(i)}</span><b>${n}</b><small>${tg}</small></div>`).join("")}</div>`;
   if (t === "review") return `<div class="pvrev"><span class="pvring" style="--p:72"><b>72</b><small>score</small></span>
     <div class="pvcov">${[["Glycolysis", 92, 2], ["Krebs cycle", 70, 1], ["Electron transport", 58, 0], ["Fermentation", 80, 1]].map(([n, w, m]) => `<div class="${m ? "" : "blind"}"><span>${n}</span><i style="--w:${w}%"></i><em>${m ? "●".repeat(+m) : "blind spot"}</em></div>`).join("")}</div>

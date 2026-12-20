@@ -19,7 +19,7 @@ import { CHECKOUT_URL, isPro, onPro, PLANS, setPro, TRIAL_DAYS, trialLeft, trial
    classmates, challenges against them (a Quiz Duel or a Pro game, the same questions, live or one after the other;
    src/friends/duel.ts and src/friends/vsgame.ts), and the crew: friends who joined with your invite link or QR code, or
    whose link you opened. Everyone's week comes from their own notes and markers, so nobody can change anyone else's.
-   A crew is a class of kind 'crew' on the server (supabase/migrations/20261211_crews.sql); when signed out, practice
+   A crew is a class of kind 'crew' on the server (supabase/migrations/20261219_crews.sql); when signed out, practice
    classmates and a practice crew stand in (src/friends/mates.ts). Your weekly goal and the activity feed live on this device.
    Classmate games are part of LiveBoard Pro (src/pro/plan.ts), like the other review games; the rest of the crew is free. */
 

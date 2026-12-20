@@ -254,7 +254,8 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 .folder.loose .file.solo { left: 0; top: 0; width: 100%; height: 100%; transform: rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)); transform-origin: 50% 50%; transition: transform .16s ease-out, box-shadow .2s; border-top-width: .55em; border-radius: .7em; background: var(--paper); box-shadow: 0 10px 26px color-mix(in srgb, var(--c) 30%, transparent), 0 0 0 1px color-mix(in srgb, var(--c) 25%, transparent); padding: .75em .85em; gap: .3em; justify-content: flex-start; overflow: visible; }
 .folder.loose.open .file.solo { transform: translateY(-.5em) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)); box-shadow: 0 16px 34px color-mix(in srgb, var(--c) 40%, transparent), 0 0 0 2px var(--c); }
 .file.solo .fc { font: 600 .8em var(--mono); letter-spacing: .05em; color: var(--muted); display: flex; align-items: center; gap: .4em; }
-.file.solo .ft { font: 700 1.45em/1.15 var(--display); letter-spacing: -.01em; white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; padding: 0; }
+/* two lines at most: the card is a fixed size, and a third line ran into the marker dots (a long title, such as a lecture summary's) */
+.file.solo .ft { flex: none; font: 700 1.45em/1.15 var(--display); letter-spacing: -.01em; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding: 0; }
 .file.solo .fm { font: .8em var(--mono); margin-top: auto; padding: 0; }
 .file.solo .md { width: .7em; height: .7em; top: .8em; right: .8em; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
@@ -1725,6 +1726,8 @@ html.cramming { overflow: hidden; }
 }
 /* an open panel on the top line sits above the dial, whose cards otherwise draw over it */
 .morning:has(.lbpop:not([hidden])) { position: relative; z-index: 620; }
+/* and above the Recall and Crew tabs at the screen's edges, which a tall one (the streak's, with a restore) reaches on a phone */
+body:has(.morning .lbpop:not([hidden])) :is(.rslip, .rotunda, .crewtab) { z-index: 610; }
 
 /* ---------- dial-first home ----------
    The dial is the screen. The top line (greeting, recall, streak, calendar, exams, classes) is drawn small and faint
@@ -3148,7 +3151,7 @@ body:has(.fcback) .focuscue { display: none; }
 /* Seasons and holidays: a narrower sheet in the preview, so the pattern on its desk shows */
 .thcard.deco .thprev i, .thcard.deco .thprev b, .thauto .thprev i, .thauto .thprev b { left: 28%; right: 28%; }
 .thcard.deco .thprev u, .thauto .thprev u { left: 35%; right: 40%; }
-.thcard.now small { color: var(--g6); font-weight: 600; }
+.thcard.now small { color: var(--cobalt); font-weight: 600; } /* the accent: it reads at 4.5:1 on the paper in every theme (tests/themes.cjs) */
 .thcard.now .thprev::before { z-index: 1; content: ""; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--ta); box-shadow: 0 0 0 2px var(--tp); }
 .thauto { flex-direction: row; align-items: center; gap: 12px; padding: 8px; }
 .thauto .thprev { width: 104px; flex: none; margin: 0; }
@@ -3233,7 +3236,7 @@ html.themefade, html.themefade *, html.themefade *::before, html.themefade *::af
 }
 .thcard.locked { position: relative; }
 .thcard.locked .thprev::after { content: ""; position: absolute; inset: 0; background: rgb(255 255 255 / .18); }
-.thpro { position: absolute; top: 8px; right: 8px; z-index: 2; padding: 1px 7px; border-radius: 99px; font: 700 10px var(--display); color: #fff; background: linear-gradient(90deg, #8338EC, #FF4FA3); }
+.thpro { position: absolute; top: 8px; right: 8px; z-index: 2; padding: 1px 7px; border-radius: 99px; font: 700 10px var(--display); color: #fff; background: linear-gradient(90deg, #8338EC, #C2338F); } /* white reads at 4.5:1 or better across it */
 /* a season with a scene shows it on its card, stretched to the card like the desk's */
 .thprev.art { background: var(--tart) center / 100% 100% no-repeat; }
 
@@ -3315,6 +3318,7 @@ html.themefade, html.themefade *, html.themefade *::before, html.themefade *::af
 .rvt small { display: block; font: 11.5px var(--display); color: var(--muted); }
 .rvlock { position: absolute; top: 8px; right: 8px; padding: 1px 7px; border-radius: 99px; font: 700 10px var(--display); color: #fff; background: linear-gradient(90deg, #8338EC, #FF4FA3); }
 .rvtile.locked .rvico, .rvtile.locked .rvt { opacity: .7; }
+.rvtiles > .rvtile:last-child:nth-child(odd) { grid-column: 1 / -1; } /* the third of three tiles takes the whole row */
 .rvrecall { align-self: flex-start; }
 .exback { position: fixed; inset: 0; z-index: 995; display: grid; place-items: center; padding: 12px; background: rgb(0 0 0 / .35); }
 .exsheet { width: min(520px, 100%); max-height: calc(100dvh - 24px); overflow: auto; padding: 16px; border-radius: 18px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }

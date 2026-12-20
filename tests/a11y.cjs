@@ -48,7 +48,8 @@ const checkThemes = async (p, scheme, pal) => {
   await p.emulateMedia({ reducedMotion: "reduce" });
   for (const [width, height] of [[1280, 800], [390, 844]]) {
     await p.setViewportSize({ width, height });
-    for (const [button, selector] of [["#paletteBtn", ".themepop"], ["#settingsBtn", "#sPalette"]]) {
+    // themes live on the header's Themes button (Settings has none)
+    for (const [button, selector] of [["#paletteBtn", ".themepop"]]) {
       await p.click(button);
       await p.waitForSelector(selector);
       await p.$eval(selector, el => el.scrollIntoView({ block: "nearest" }));
@@ -154,7 +155,7 @@ const checkWorkspace = async (p, scheme, pal) => {
 };
 (async () => {
   const b = await chromium.launch();
-  const PALS = ["", "paper", "ocean", "forest", "sunset", "graphite", "neon", "mint", "sky", "honey", "plum", "slate", "library", "stars", "cafe", "aurora", "deepsea", "dunes", "city", "rainforest", "lake", "orbit", "christmas", "winter", "valentine", "spring", "summer", "fall", "halloween", "own"];
+  const PALS = ["", "paper", "ocean", "forest", "sunset", "graphite", "neon", "mint", "sky", "honey", "plum", "slate", "library", "stars", "cafe", "aurora", "deepsea", "dunes", "city", "rainforest", "lake", "orbit", "winter", "spring", "summer", "fall", "newyear", "lunar", "valentine", "earthday", "july4", "halloween", "thanksgiving", "own"];
   for (const [scheme, pal] of PALS.flatMap(x => [["light", x], ["dark", x]])) {
     await Promise.all([checkApp(b, scheme, pal), checkGames(b, scheme, pal)]);
   }

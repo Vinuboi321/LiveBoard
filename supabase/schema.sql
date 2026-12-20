@@ -1576,7 +1576,7 @@ end $$;
 revoke all on function public.delete_my_data() from public;
 grant execute on function public.delete_my_data() to authenticated;
 
--- ===== Study crews and marker maps (see supabase/migrations/20261211_crews.sql) =====
+-- ===== Study crews and marker maps (see supabase/migrations/20261219_crews.sql) =====
 -- Study crews from an invite link, and marker maps between classmates.
 --
 -- A crew is a small group of friends: a class of kind 'crew', made the first time you ask for your invite link
