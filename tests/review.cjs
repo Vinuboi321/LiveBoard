@@ -66,7 +66,7 @@ for (const [said, want] of [["2027-05-14", "2027-05-14"], ["May 14, 2027", "2027
   const b = await chromium.launch();
   const open = async (role, { pro = false, w = 1280, h = 800 } = {}) => {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
-    await ctx.addInitScript(([role, pro]) => { try { if (!localStorage.getItem("lb-set")) { localStorage.setItem("lb-set", "1"); localStorage.setItem("liveboard-role", role); localStorage.setItem("lb-toured", "1"); const d = new Date(); localStorage.setItem("lb-recall-auto", `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); if (pro) localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true })); } } catch {} }, [role, pro]);
+    await ctx.addInitScript(([role, pro]) => { try { if (!localStorage.getItem("lb-set")) { localStorage.setItem("lb-set", "1"); if (role !== "student") localStorage.setItem("lb-roles", "1"); /* the other sides are kept for later (src/role.ts) */ localStorage.setItem("liveboard-role", role); localStorage.setItem("lb-toured", "1"); const d = new Date(); localStorage.setItem("lb-recall-auto", `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); if (pro) localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true })); } } catch {} }, [role, pro]);
     const p = await ctx.newPage();
     p.setDefaultTimeout(10000);
     p.on("pageerror", e => errs.push(`pageerror (${role}): ${e.message}`));

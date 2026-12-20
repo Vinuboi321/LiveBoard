@@ -5,15 +5,13 @@ serves that. `docs/deployment.md` has the deeper checklists; this is the order t
 
 ## What testers get
 
-The pilot build (`LIVEBOARD_PILOT=1`) is the whole app: notes, markers, PDFs, handwriting, recall, Focus, the calendar,
-classes, live lessons and the teacher side. Only the developer switch is hidden. The first screen offers Just me, or
-Education → Student, Parent or Teacher. Parents land on an explanation with an example of what they would see (connecting needs accounts). Students and Just me get a two-minute tour: a marker on a practice note, then the dial, notebook wheel,
-learning map, Focus, Search and Settings. Teachers land on their presentations with a short teacher tour
-(presentations, importing slides, going live, what students marked, Student notes, Classes). Both tours end on
-the **Feedback** button, which is in the header on both sides; teachers get questions about teaching. A teacher signs in
-to make a class and shares its code; students sign in and join it from Settings or Classes. Live lessons need no
-sign-in for students (they join with the 8-character code). On your own device, `?full=1` turns the testing extras
-(Feedback) off; `?full=0` turns them back on.
+The pilot build (`LIVEBOARD_PILOT=1`) is the whole app as one personal account: notes, markers, PDFs, handwriting,
+recall, Focus, the calendar, classes and the crew. The developer switch is hidden, and so are the teacher, parent and
+Just me sides, which are kept for later (`src/role.ts`), so nobody runs a live lesson. Nothing asks who it's for: the
+first run opens straight on the notes with a two-minute tour: a marker on a practice note, then the dial, notebook
+wheel, learning map, Focus, Search and Settings. The tour ends on the **Feedback** button in the header. A tester signs
+in to share a course as a class and shares its code; others sign in and join it from Settings or Classes. On your own
+device, `?full=1` turns the testing extras (Feedback) off; `?full=0` turns them back on.
 
 ## Steps
 

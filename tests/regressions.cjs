@@ -510,11 +510,43 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     await c3.close();
   }
 
-  // who LiveBoard is for: chosen once per device on the welcome dial. Individuals and students get the notes app
-  // (students with class things), teachers the classroom.
+  // one personal account (src/role.ts): nothing asks who LiveBoard is for, Settings shows the account with no side to
+  // pick, and a device that picked another side before, or a ?as= link, opens as the personal account
+  {
+    const ca = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+    await ca.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
+    const r = await ca.newPage();
+    r.on("pageerror", e => errs.push("pageerror: " + e.message));
+    await r.route(/fonts\.(googleapis|gstatic)\.com/, x => x.abort());
+    await r.route("**/api/marker", x => x.fulfill({ json: { ai: false } }));
+    const role = () => r.evaluate(() => localStorage.getItem("liveboard-role"));
+    await r.goto(BASE); await r.waitForSelector(".fcard");
+    ok(!(await r.$(".welcome")) && await role() === "student", "a first run asks nothing and opens the notes as the one personal account");
+    await r.waitForSelector("#tourGo");
+    ok(true, "and the marker tour starts, as it did after the welcome");
+    await r.click("#tourSkip"); await r.waitForSelector("#tour", { state: "detached" });
+    ok(await r.isVisible("#discussionJoin") && await r.isVisible("#calBtn") && await r.isVisible("#frBtn") && !(await r.isVisible("#teacherLink")), "it has classes, the calendar and the crew, and no teaching tools");
+    await r.click("#settingsBtn"); await r.waitForSelector("#account .acctkind");
+    ok(/Personal account/.test(await r.textContent("#account .acctkind")) && !(await r.$("#sRole")) && !(await r.$("#sParents")), "Settings → Account shows the personal account, with no Just me, Student, Parent or Teacher to pick, and no parents to connect");
+    await r.keyboard.press("Escape");
+    await r.evaluate(() => localStorage.setItem("liveboard-role", "teacher")); // as if this device had picked Teacher before
+    await r.goto(BASE + "?as=parent"); await r.waitForSelector(".fcard");
+    ok(!new URL(r.url()).pathname.endsWith("/classroom.html") && await role() === "student" && !new URL(r.url()).searchParams.has("as") && await r.isVisible("#discussionJoin"), "a device that picked Teacher before, opened with a ?as=parent link, opens as the personal account (and the link is tidied)");
+    ok(!(await r.$("#tour")), "without starting the tour again");
+    await r.click("#devDot");
+    ok((await r.$$eval("#devSwitch .devopts button", bs => bs.map(x => x.textContent.trim()))).join() === "Start over", "the developer switch has only Start over: there's no side to switch to");
+    await r.click('#devSwitch [data-dev="welcome"]'); await r.waitForSelector("#tourGo");
+    ok(!(await r.$(".welcome")) && await role() === "student", "Start over opens as a new personal account, with the tour and no welcome dial");
+    await ca.close();
+  }
+
+  // with the other sides back on for development (kept for later, src/role.ts): who LiveBoard is for, chosen once per
+  // device on the welcome dial. Individuals and students get the notes app (students with class things), teachers the
+  // classroom.
   {
     const c4 = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     await c4.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
+    await c4.addInitScript(() => { try { localStorage.setItem("lb-roles", "1"); } catch {} });
     const r = await c4.newPage();
     r.on("pageerror", e => errs.push("pageerror: " + e.message));
     await r.route(/fonts\.(googleapis|gstatic)\.com/, x => x.abort());
@@ -612,7 +644,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     await r.waitForSelector("#devSwitch");
     ok(await role() === "teacher", "and to Teacher, where the switch is there too");
     await r.click("#devDot"); await r.click('#devSwitch [data-dev="welcome"]'); await r.waitForSelector(".welcome");
-    ok(await role() === null, "its Welcome button forgets the choice and shows the welcome dial again");
+    ok(await role() === null, "its Start over button forgets the choice and shows the welcome dial again");
     await r.goto(BASE + "?as=student"); await r.waitForSelector(".fcard");
     ok(await role() === "student" && !new URL(r.url()).searchParams.has("as"), "a ?as=student link sets the role and tidies the address");
     await c4.close();
@@ -662,7 +694,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   {
     const c5 = await b.newContext({ viewport: { width: 1366, height: 850 }, serviceWorkers: "block" });
     await c5.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
-    await c5.addInitScript(() => { try { localStorage.setItem("liveboard-role", "individual"); } catch {} });
+    await c5.addInitScript(() => { try { localStorage.setItem("lb-roles", "1"); localStorage.setItem("liveboard-role", "individual"); } catch {} }); // Just me, kept for later (src/role.ts)
     const f = await c5.newPage();
     f.on("pageerror", e => errs.push("pageerror: " + e.message));
     await f.route(/fonts\.(googleapis|gstatic)\.com/, x => x.abort());
