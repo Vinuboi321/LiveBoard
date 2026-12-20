@@ -48,7 +48,7 @@ export function drawSiege(ctx: CanvasRenderingContext2D, s: SiegeScene, C: GameC
   ctx.clearRect(0, 0, s.W, s.H);
   ctx.save();
   ctx.lineJoin = "round"; ctx.lineCap = "round";
-  drawLane(ctx, s.W, s.lane, C);
+  drawLane(ctx, s.W, s.lane, C, s.still ? 0 : s.t);
   for (const tw of [s.me, s.foe]) drawTower(ctx, tw, s.still ? 0 : s.t, s.lane, C);
   for (const u of [...s.units].sort((a, b) => a.y - b.y)) drawUnit(ctx, s.still ? { ...u, bob: 0 } : u, C);
   for (const f of s.fx) drawFx(ctx, f, s.W, C, s.still);
@@ -56,31 +56,46 @@ export function drawSiege(ctx: CanvasRenderingContext2D, s: SiegeScene, C: GameC
 }
 
 /** A river divides the two camps. The plank bridge marks the halfway line. */
-export function drawLane(ctx: CanvasRenderingContext2D, W: number, lane: number, C: GameColors) {
+export function drawLane(ctx: CanvasRenderingContext2D, W: number, lane: number, C: GameColors, t = 0) {
   ctx.save();
   ctx.scale(W / 1000, lane / 150);
   // Translucent washes let the theme's paper show through.
   ctx.globalAlpha = .17;
   box(ctx, 0, 0, 1000, 300, 0, C.me);
-  ctx.globalAlpha = .8;
+  const sky = ctx.createLinearGradient(0, 0, 0, 108);
+  sky.addColorStop(0, C.me); sky.addColorStop(1, "#ffe0ad");
+  ctx.globalAlpha = .52; ctx.fillStyle = sky; ctx.fillRect(0, 0, 1000, 110);
+  ctx.globalAlpha = .24;
+  for (const r of [47, 37]) oval(ctx, 704, 50, r, r, "#fff2ac");
+  ctx.globalAlpha = .92;
   oval(ctx, 704, 50, 29, 29, C.mark);
   ctx.globalAlpha = .5;
-  for (const x of [193, 624, 815]) {
+  for (const base of [193, 624, 815]) {
+    const x = base + 32 * Math.sin(t * .26 + base);
     oval(ctx, x, 39, 24, 13, "#fff"); oval(ctx, x + 24, 45, 22, 7, "#fff");
     oval(ctx, x - 19, 44, 23, 8, "#fff");
   }
-  ctx.globalAlpha = .24;
+  ctx.globalAlpha = .29;
+  shape(ctx, "M114 99L230 36 268 52 325 9 407 70 478 39 551 82 643 31 764 90Z", edge);
+  shape(ctx, "M268 52L325 9 381 51 333 32 343 46 317 27Z M609 50L643 31 699 58 649 44 632 53 638 39Z", "#fff");
+  ctx.globalAlpha = .38;
   shape(ctx, "M0 85 Q145 5 288 64 T560 57 T840 78 L1000 44 V300 H0Z", C.good);
   shape(ctx, "M0 100 Q110 120 285 79 T600 90 T915 70 L1000 76 V300 H0Z", C.good);
   ctx.globalAlpha = .65;
   shape(ctx, "M405 56 Q550 71 450 175 T490 310 H638 Q532 250 539 181 T405 56", C.me);
-  ctx.globalAlpha = .55;
+  for (let i = 0; i < 8; i++) {
+    const y = (t * 24 + i * 10) % 80;
+    box(ctx, 482 + y * .62 + Math.sin(i * 9) * 34, 222 + y, 12 + i, 3, 2, "#ffffffbd");
+  }
+  ctx.globalAlpha = .78;
   for (const [x, y, scale] of [[148,93,.8],[175,98,.56],[359,91,.45],[806,96,.65],[837,95,1],[218,269,.9],[249,262,.62],[738,260,.73],[765,270,1]]) {
     ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
     shape(ctx, "M0 -62 L-17 -29 H-10 L-24 -6 H-4 V3 H4 V-6 H24 L10 -29 H17Z", C.good);
+    shape(ctx, "M0 -62 L17 -29 H10 L24 -6 H0Z", "#16265260");
     ctx.restore();
   }
   ctx.globalAlpha = .76;
+  box(ctx, 12, 98, 976, 130, 65, "#29203f66");
   box(ctx, 12, 91, 976, 130, 65, C.line);
   ctx.globalAlpha = .14;
   box(ctx, 12, 91, 488, 130, 65, C.me);
@@ -109,7 +124,11 @@ export function drawTower(ctx: CanvasRenderingContext2D, tw: SiegeTower, t: numb
   if (tw.hp <= 0) ctx.globalAlpha = .35;
   oval(ctx, 0, 36, 62, 12, "#15183242");
   box(ctx, -5, -111, 5, 47, 2, edge);
+  ctx.save();
+  ctx.translate(0, -110); ctx.transform(1, .13 * Math.sin(t * 4), 0, 1, 0, 0); ctx.translate(0, 110);
   shape(ctx, "M0 -110 L45 -100 L32 -93 L42 -82 L0 -89Z", team, 3);
+  shape(ctx, "M2 -107L32 -100 2 -101Z", "#ffffff99");
+  ctx.restore();
   shape(ctx, "M-48 35 L-39 -36 H39 L48 35Z", "#fff1d4", 5);
   shape(ctx, "M19 -33 H39 L48 35 H22Z", "#cebfae");
   for (const y of [-19, -3, 13]) box(ctx, -35, y, 14, 6, 2, "#d5bda4");
@@ -119,6 +138,9 @@ export function drawTower(ctx: CanvasRenderingContext2D, tw: SiegeTower, t: numb
   box(ctx, -15, 20, 30, 17, 0, edge);
   shape(ctx, "M-14 -27 H14 V-15 Q14 -6 0 -2 Q-14 -6 -14 -15Z", team, 3);
   shape(ctx, "M0 -23 L5 -16 L0 -9 L-5 -16Z", "#fff");
+  for (const x of [-9, -2, 5]) box(ctx, x, 10, 4, 23, 2, "#89614b");
+  for (const x of [-40, 0, 40]) box(ctx, x - 7, -61, 14, 4, 2, "#ffffff8c");
+  if (tw.hp < tw.max * .55) shape(ctx, "M31 -28L19 -9 29 -12 21 7 36 -18 26 -16Z", edge);
   box(ctx, -53, 32, 106, 8, 4, edge);
   ctx.restore();
   drawBar(ctx, tw.x - 50, lane - 135, 100, 10, tw.hp / tw.max, team);
@@ -175,8 +197,8 @@ export function drawFx(ctx: CanvasRenderingContext2D, f: SiegeFx, W: number, C: 
   ctx.save(); ctx.globalAlpha = 1 - age;
   if (f.kind === "shot") {
     const p = still ? 1 : Math.min(1, age * 2.4);
-    const x = f.x + (f.x2! - f.x) * p, y = f.y + (f.y2! - f.y) * p;
-    ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(x, y);
+    const x = f.x + (f.x2! - f.x) * p, y = f.y + (f.y2! - f.y) * p - 36 * p * (1 - p);
+    ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.quadraticCurveTo((f.x + x) / 2, (f.y + y) / 2 - 18 * p * p, x, y);
     ctx.strokeStyle = f.color; ctx.lineWidth = 4; ctx.stroke();
     oval(ctx, x, y, 6, 6, edge); oval(ctx, x, y, 4, 4, f.color);
   } else if (f.kind === "pop" || f.kind === "blast") {
@@ -184,7 +206,12 @@ export function drawFx(ctx: CanvasRenderingContext2D, f: SiegeFx, W: number, C: 
     const radius = (blast ? W * .26 : 20) * (still ? 1 : .35 + age * .85);
     ctx.beginPath(); ctx.arc(blast ? W * .75 : f.x, f.y, radius, 0, 2 * Math.PI);
     ctx.strokeStyle = f.color; ctx.lineWidth = blast ? 11 : 4; ctx.stroke();
-    ctx.globalAlpha *= .14; ctx.fillStyle = f.color; ctx.fill();
+    ctx.fillStyle = f.color; ctx.save(); ctx.globalAlpha *= .14; ctx.fill(); ctx.restore();
+    ctx.translate(blast ? W * .75 : f.x, f.y);
+    for (let i = 0; i < 10; i++) {
+      ctx.rotate(Math.PI / 5);
+      box(ctx, radius + 3, -2, i % 2 ? 7 : 14, 4, 2, i % 2 ? f.color : C.mark);
+    }
   } else {
     const y = f.y - (still ? 0 : age * 25);
     box(ctx, f.x - 49, y - 16, 98, 32, 16, edge);
@@ -207,8 +234,8 @@ export function drawBar(ctx: CanvasRenderingContext2D, x: number, y: number, w: 
 const icon = (d: string) => `<svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor"><path d="${d}"/></svg>`;
 export function fleetMark(kind: "hit" | "sunk" | "miss" | "ship" | "") {
   if (kind === "miss") return "<i></i>";
-  if (kind === "ship") return icon("M3 16H29L23 24H9ZM8 14V10H13V6H19V10H24V14Z");
-  if (kind === "hit") return icon("M16 2L20 12L30 16L20 20L16 30L12 20L2 16L12 12Z");
+  if (kind === "ship") return icon("M2 16H30L23 23H9ZM7 14V10H12V6H15V2L22 5H17V10H24V14ZM2 26Q6 23 10 26T18 26T26 26L30 25V28Q26 30 22 28T14 28T6 28L2 29Z");
+  if (kind === "hit") return icon("M16 1L19 10L27 5L23 13L31 16L22 19L27 27L19 23L16 31L13 23L5 27L9 19L1 16L9 13L5 5L13 10ZM16 11L11 16L16 21L21 16Z");
   if (kind === "sunk") return icon("M4 8L8 4L16 12L24 4L28 8L20 16L28 24L24 28L16 20L8 28L4 24L12 16Z");
   return "";
 }
@@ -216,6 +243,7 @@ export function fleetMark(kind: "hit" | "sunk" | "miss" | "ship" | "") {
 const marker = `<svg aria-hidden="true" viewBox="0 0 48 38" stroke="#252644" stroke-width="2.6" stroke-linejoin="round"><title>Highlighter</title>
   <path fill="var(--mark)" d="M5 34L8 25L31 3Q34 0 37 3L44 10Q46 13 43 16L20 34Z"/>
   <path fill="#fff" d="M8 25L15 18L27 29L20 34H13Z"/>
+  <path stroke="none" fill="#ffffffa6" d="M20 16L32 5L35 8L23 19Z"/>
   <path d="M25 10L37 21M5 34L12 31" fill="none"/>
 </svg>`;
 export const rushCatcher = () => `<span>${marker}</span>`;

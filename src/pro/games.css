@@ -16,7 +16,7 @@
 .gqc.right { border-color: var(--good); background: color-mix(in srgb, var(--good) 14%, var(--paper)); opacity: 1; }
 .gqc.wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, var(--paper)); opacity: 1; }
 .gqc:disabled { opacity: 1; box-shadow: none; }
-.gqc.right kbd { border-color: var(--good); border-bottom-width: 4px; }
+.gqc.right kbd { border-color: var(--good); box-shadow: 0 3px var(--good); }
 .gqc.wrong kbd { border-color: var(--bad); text-decoration: line-through; }
 .gq.compact .gqq { font-size: 16px; }
 
@@ -57,7 +57,7 @@
 /* Fleet Hunt */
 .fhstatus { color: var(--ink); --signal: var(--g5); text-align: center; font: 700 15px var(--display); padding: 8px; border-radius: 12px; background: color-mix(in srgb, var(--signal) 8%, var(--paper)); }
 .fhstatus[data-k="good"] { --signal: var(--good); } .fhstatus[data-k="bad"] { --signal: var(--bad); }
-.fhboards { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: clamp(10px, 2vw, 26px); width: min(100%, 530px); margin: auto; }
+.fhboards { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: clamp(10px, 2vw, 26px); width: min(100%, 570px); margin: auto; }
 .fhside { min-width: 0; align-self: start; overflow-wrap: anywhere; }
 .fhside h4 { margin: 0 0 6px; font: 700 14px var(--display); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; }
 .fhside h4 small { font: 500 12px var(--mono); color: var(--muted); }
@@ -162,7 +162,7 @@
 .fhscore b { font: 800 22px var(--mono); color: var(--ink); }
 .fhtools { display: flex; justify-content: center; }
 .fhtools:has(.fhsonar[hidden]), .fhtools [hidden] { display: none; }
-.fhtools .fhsonar { min-height: 42px; border: 1px solid var(--g4); border-radius: 14px; background: color-mix(in srgb, var(--g4) 12%, var(--paper)); color: var(--ink); }
+.fhtools .fhsonar { min-height: 44px; border: 1px solid var(--g4); border-radius: 14px; background: color-mix(in srgb, var(--g4) 12%, var(--paper)); color: var(--ink); }
 .fhsonar kbd { margin-left: 6px; padding: 1px 5px; border: 1px solid currentColor; border-radius: 5px; font: 600 11px var(--mono); }
 .fhtools .fhsonar[aria-pressed="true"] { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 3px var(--g4); }
 .fhc.spot { background: color-mix(in srgb, var(--g4) 35%, var(--paper)); box-shadow: inset 0 0 0 2px var(--ink); }
@@ -189,31 +189,80 @@
 :is(.sunews, .punews)[data-k="good"] { color: color-mix(in srgb, var(--good) 30%, var(--ink)); }
 :is(.sunews, .punews)[data-k="bad"] { color: color-mix(in srgb, var(--bad) 30%, var(--ink)); }
 
-/* The mountain and picker share a skyline. Each shelf is one of twelve visible steps. */
-.sumtn { --rise: 7.7%; position: relative; height: clamp(236px, 36vh, 310px); isolation: isolate; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+/* Summit. The distant snowline, nearer pines and sky track height at different rates.
+   Keep the moving layers on the mountain itself: the steps get replaced even on a versus tick. */
 .sumtn, .pgcard[data-g="summit"] .pgart {
-  background: radial-gradient(ellipse 7% 2.7% at 35% 23%, #ffffff85 95%, transparent),
-    radial-gradient(ellipse 3% 4% at 34% 21%, #ffffff85 95%, transparent),
-    radial-gradient(ellipse 6% 2% at 59% 12%, #ffffff80 95%, transparent),
-    radial-gradient(circle at 22% 25%, var(--g3) 0 5%, transparent 5.3%),
-    linear-gradient(175deg, color-mix(in srgb, var(--g5) 45%, var(--paper)), var(--paper) 80%); }
-:is(.sumtn, .pgcard[data-g="summit"] .pgart)::before, :is(.sumtn, .pgcard[data-g="summit"] .pgart)::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  clip-path: polygon(0 68%, 15% 40%, 27% 59%, 43% 23%, 58% 53%, 72% 13%, 86% 44%, 93% 32%, 100% 47%, 100% 100%, 0 100%);
-  background: linear-gradient(165deg, transparent 25%, color-mix(in srgb, var(--g6) 20%, transparent)), color-mix(in srgb, var(--g5) 25%, var(--paper)); }
-:is(.sumtn, .pgcard[data-g="summit"] .pgart)::after {
-  clip-path: polygon(0 88%, 17% 69%, 29% 82%, 53% 42%, 66% 60%, 84% 26%, 100% 56%, 100% 100%, 0 100%);
-  background: linear-gradient(121deg, transparent 69%, color-mix(in srgb, var(--ink) 10%, transparent) 69%), linear-gradient(178deg, #f1f8ff 38%, color-mix(in srgb, var(--g4) 42%, var(--paper)) 38%); }
-.sustep { position: absolute; z-index: 1; left: calc(10% + var(--n) * 6.7%); bottom: calc((var(--n) + 1) * var(--rise) - 9px); width: 13%; height: 9px; border-radius: 4px; background: var(--ink); box-shadow: 0 3px 0 color-mix(in srgb, var(--ink) 25%, transparent); }
-.sustep.cp { background: var(--mark); border: 2px solid var(--ink); }
-.sustep.next { background: var(--paper); border: 2px dashed var(--ink); box-shadow: none; }
-.sustep.crumbled { background: linear-gradient(105deg, var(--bad) 40%, transparent 40% 60%, var(--bad) 60%); box-shadow: none; }
+  --alt: clamp(0, var(--h, 0) / 20, 1);
+  --alps: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 300' preserveAspectRatio='none'>\
+    <path fill='%23fff' opacity='.54' d='M40 80q26-10 59-8q18-19 48-3l58 11M350 55l43-5q25-20 54 0l40 5M585 85l78-10 84 10'/>\
+    <path fill='%239698c6' d='M0 145L95 98 148 121 297 44 409 134 506 80 637 132 751 65 800 89V300H0Z'/>\
+    <path fill='%23ffe4cc' d='M148 121L297 44 260 96 266 81 236 97 247 83ZM297 44L365 98 327 80 313 88ZM688 102L751 65 785 82 751 77 730 94 737 82Z'/>\
+    <path fill='%2355639a' d='M0 98L45 60 112 123 139 116 282 210 415 136 459 134 569 16 678 125 702 115 800 177V300H0Z'/>\
+    <path fill='%233d497d' d='M569 16L678 125 702 115 800 177V241L640 176 612 123 571 110 598 159 531 126Z'/>\
+    <path fill='%23fff4df' d='M0 98L45 60 112 123 63 92 70 105 43 83 28 103 31 80ZM415 136L459 134 569 16 522 130 531 82 471 166 490 123ZM569 16L678 125 621 83 634 112 588 67 604 124Z'/>\
+    <path fill='%23a5c5e9' d='M569 16L588 67 604 124 568 73 541 109ZM621 83L678 125 672 142Z'/>\
+    <path fill='%237c99bc' d='M0 163L134 143 199 182 331 138 515 207 696 153 800 167V300H0Z'/></svg>");
+  --forest: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 300' preserveAspectRatio='none'>\
+    <defs><path id='t' d='M0 0l-10 27h5l-12 23h9l-14 22h44L8 50h9L5 27h5Z'/></defs>\
+    <path fill='%23396583' d='M0 160Q361 317 800 138V300H0Z'/>\
+    <g fill='%231c375a'><use href='%23t' x='15' y='132'/><use href='%23t' x='70' y='173'/><use href='%23t' x='116' y='160'/><use href='%23t' x='163' y='184'/><use href='%23t' x='605' y='184'/><use href='%23t' x='668' y='159'/><use href='%23t' x='739' y='145'/><use href='%23t' x='782' y='109'/>\
+    <path d='M0 181Q384 333 800 158V300H0Z'/></g>\
+    <path fill='%23c2def6' d='M0 240Q252 311 800 201V300H0Z'/><path fill='%23f4fbff' d='M0 262Q356 233 800 295V300H0Z'/></svg>");
+  background: var(--forest) center calc(100% - var(--alt) * 100%) / 100% 112% no-repeat,
+    var(--alps) center calc(75% - var(--alt) * 75%) / 100% 106% no-repeat,
+    radial-gradient(circle at 20% 22%, #fffcd7 0 21px, #ffdb9780 22px, transparent 75px),
+    linear-gradient(#182458, #ed76a0 37%, #ffcc92 55%, #67bddf 76%, #ffeabd) center calc(100% - var(--alt) * 100%) / 100% 235%;
+}
+.sumtn { --rise: 7%; --run: 6.6%; position: relative; height: clamp(244px, 37vh, 320px); isolation: isolate; border-radius: 18px; overflow: hidden; }
+.sumtn::after {
+  content: ""; position: absolute; inset: -96px -128px 0 0; pointer-events: none;
+  background: radial-gradient(circle at 12% 20%, white 1.5px, transparent 2px),
+    radial-gradient(circle at 60% 71%, #fffd 1px, transparent 1.6px),
+    radial-gradient(ellipse 12px 1px at 91% 37%, #fffb, transparent);
+  background-size: 128px 96px; opacity: calc(.45 + var(--alt) * .5);
+}
+.sustep { position: absolute; z-index: 1; left: calc(6% + var(--n) * var(--run)); bottom: calc((var(--n) + 1) * var(--rise) - 9px);
+  width: 11%; height: 9px; border-radius: 5px; border-top: 3px solid white; background: linear-gradient(110deg,#76ddfb 32%,#4793d0 33% 65%,#3667ae 66%); box-shadow: 0 2px #223056, 0 5px 8px #19204d66; }
+.sustep.cp { background: #ffac27; }
+.sustep.next { background: #ffffffa6; border: 2px dashed #2d3563; box-shadow: none; }
+.sustep.crumbled { background: linear-gradient(105deg, #af324c 40%, transparent 40% 60%, #af324c 60%); border: none; box-shadow: none; }
 .sustep.ahead { opacity: .6; }
-.sustep.built { box-shadow: 0 3px var(--g4); }
-.suclimber { position: absolute; z-index: 2; left: calc(3% + var(--at) * 6.7%); bottom: calc(var(--at) * var(--rise)); width: clamp(26px, 4vw, 40px); color: var(--g2); }
-.suclimber.them { color: var(--g6); margin-left: max(27px, 5%); }
-.suclimber svg { display: block; width: 100%; }
-
+.sustep.cp:not(.crumbled)::before, .sumtn::before {
+  content: ""; position: absolute; right: 90%; bottom: 6px; width: 45px; height: 38px;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 42'><path stroke='%23262242' stroke-width='3' d='M27 2V41'/><path fill='%23fa434f' stroke='%23752548' d='M28 2Q39 6 49 2L43 9 49 15Q40 18 28 14Z'/><path fill='%23ffb433' stroke='%23262242' stroke-width='2' d='M2 41L15 20H29L41 41Z'/><path fill='%23e67027' d='M16 21H28L39 40H26Z'/><path fill='%23262242' d='M9 41L15 30 21 41Z'/></svg>") center/contain no-repeat;
+}
+.sumtn::before { right: 13%; bottom: 9%; width: 60px; height: 52px; opacity: clamp(0, 1 - var(--h) / 9, 1); }
+.sustep.cp.next::before { opacity: .65; }
+.suclimber { position: absolute; z-index: 2; left: calc(11% + (var(--at) - 1) * var(--run)); bottom: calc(var(--at) * var(--rise)); translate: -40% 0; width: min(10%, 44px); color: #ff6341; filter: drop-shadow(0 3px 2px #16163855); }
+.suclimber.them { color: #bb81ff; margin-left: min(10%, 48px); }
+.suclimber svg { display: block; width: 100%; overflow: visible; }
+.su:has(.gq.held) .me, .sustep.cp.built ~ .me { filter: drop-shadow(0 0 6px #ffef84); }
+@media (prefers-reduced-motion: no-preference) {
+  .sumtn { transition: background-position .75s ease-out; }
+  .sumtn::before { transition: opacity .6s; }
+  .sumtn::after { animation: suSnow 6s linear infinite; }
+  .sustep.built { animation: suIce .32s ease-out; }
+  .sustep.crumbled { animation: suFall .55s both; }
+  .sustep.built ~ .me { animation: suBound .46s ease-out; }
+  .sustep.built ~ .me .boot { transform-origin: 20px 33px; animation: suStride .45s; }
+  .sustep.built ~ .me .rear { animation-direction: reverse; }
+  .sustep.built ~ .me .axe { transform-origin: 26px 26px; animation: suReach .46s; }
+  .sustep.cp.built::before { transform-origin: bottom; animation: suIce .55s .22s backwards; }
+  .su:has(.gq.held) .me::after, .sustep.cp.built ~ .me::after {
+    content: ""; position: absolute; inset: -100%; z-index: -1;
+    background: repeating-conic-gradient(#fff7ad 0 5deg, transparent 6deg 24deg);
+    mask-image: radial-gradient(circle, transparent 20%, black 32%, transparent 65%);
+    animation: suHalo .86s both;
+  }
+  .su:has(.gq.held) .me .axe { transform-origin: 26px 26px; transform: rotate(-55deg); transition: transform .3s; }
+}
+@keyframes suHalo { from { transform: scale(.45); } to { transform: scale(1.45) rotate(24deg); opacity: 0; } }
+@keyframes suSnow { to { transform: translate(-128px,96px); } }
+@keyframes suIce { from { opacity: 0; transform: scale(.3); } 70% { transform: scale(1.12); } }
+@keyframes suFall { to { transform: translateY(32px) rotate(24deg); opacity: 0; } }
+@keyframes suBound { from { left: calc(11% + (var(--at) - 2) * var(--run)); bottom: calc((var(--at) - 1) * var(--rise)); } 60% { transform: translateY(-11px) rotate(9deg); } 85% { transform: scaleY(.9); } }
+@keyframes suStride { 30% { transform: rotate(-36deg); } 80% { transform: rotate(19deg); } }
+@keyframes suReach { 38% { transform: rotate(-40deg); } }
 /* Pair Up keeps complete prompts readable, with distinct bindings for questions and answers. */
 .pugrid { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 12px; }
 .putile { --binding: var(--g5); position: relative; min-height: clamp(95px, 16vh, 145px); padding: 16px; border: 1px solid color-mix(in srgb, var(--binding) 50%, var(--line)); border-radius: 14px; background: color-mix(in srgb, var(--binding) 7%, var(--paper)); box-shadow: 0 3px color-mix(in srgb, var(--binding) 44%, var(--line)); text-align: left; font: 600 15px/1.35 var(--display); overflow-wrap: anywhere; color: var(--ink); }
@@ -232,6 +281,119 @@
   .pu[data-mode="big"] .putile { min-height: 79px; }
   .putile::before { top: 6px; left: 7px; }
   .sucheck, .pustreak { font-size: 12px; }
-  .sumtn { height: 210px; }
+  .gmhead .gmtopic { display: block; }
+  .sumtn { height: 232px; }
   .su { gap: 6px; }
 }
+
+/* Reserve the feedback line and leave the controls in place while a move resolves. */
+.gm :is(.btn, #gmBack, .gmhow summary), .mrhelp button { min-height: 44px; }
+.gmhow summary { align-content: center; }
+.sucheck, .pustreak { min-height: 2.5em; align-content: center; }
+.sunews, .punews, .fhstatus { min-height: 3em; align-content: center; }
+.fhstatus { min-height: calc(2.5em + 16px); box-shadow: inset 0 -3px var(--signal); }
+.gqtop { min-height: 22px; }
+.gqstreak:not(:empty), .pustreak:not(:empty) { text-decoration: underline 3px var(--mark); text-underline-offset: 3px; }
+.gq.flash-good, .mrfield.good { --reply: var(--good); }
+.gq.flash-bad, .mrfield.bad { --reply: var(--bad); }
+.gq:has(.right), .mrfield:has(.right) { border-color: var(--reply); box-shadow: inset 0 0 0 2px var(--reply); }
+.tsinkbar i { box-shadow: inset 0 3px #ffffff4a, inset 0 -3px #1c144331; }
+.tscard:enabled .ico { filter: drop-shadow(0 3px 2px #261e4838); }
+.tscard.armed { background: radial-gradient(circle, var(--paper), color-mix(in srgb, var(--good) 26%, var(--paper))); }
+
+/* Fleet Hunt. The passive map becomes a small inset above the firing grid on narrow boards. */
+.fh { container-type: inline-size; }
+.fhgrid { position: relative; background:
+  repeating-radial-gradient(ellipse at 20% 90%, transparent 0 17px, #ffffff35 18px 19px, transparent 20px 32px),
+  linear-gradient(145deg, #289db0, #204782 80%); box-shadow: inset 0 2px 6px #13163c69, 0 3px 0 #1b3457; }
+.fhgrid.aim { grid-template-columns: repeat(7, minmax(44px, 1fr)); gap: 2px; padding: 4px; }
+.fhgrid.armed .fhc:enabled { background-color: color-mix(in srgb, var(--paper) 85%, transparent); }
+.fhgrid.armed .fhc:enabled::before { border-color: var(--ink); }
+.fhgrid.sonar::after, .fhgrid.armed::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.fhgrid.sonar::after { background: repeating-radial-gradient(circle, transparent 0 36px, #23c8ad88 37px 39px, transparent 40px 50px); }
+.fhc.miss i { background: var(--ink); box-shadow: 0 0 0 3px var(--paper); }
+.fhc.hit svg { filter: drop-shadow(0 2px 0 var(--mark)); }
+@container (max-width: 549px) {
+  .fhboards { grid-template-columns: 1fr; width: min(100%, 355px); gap: 4px; }
+  .fhside.mine { grid-row: 1; display: flex; align-items: center; justify-content: end; gap: 6px; }
+  .fhside.mine h4 { text-align: right; max-width: calc(55% - 82px); }
+  .fhside.mine .fhgrid { width: 76px; gap: 1px; padding: 2px; border-radius: 6px; }
+  .fhside.mine .fhc.miss i { width: 3px; height: 3px; box-shadow: none; }
+  .fhside h4 { flex-direction: column; }
+  .fhside:first-child h4 { width: 45%; margin-block: 0; position: absolute; top: 0; height: 76px; justify-content: center; flex-wrap: nowrap; overflow: auto; }
+  .fhboards { position: relative; }
+}
+@container (max-width: 329px) {
+  .fhboards { width: 310px; justify-self: center; }
+  .fhgrid.aim { gap: 0; padding: 0; }
+  .fhside.mine .fhgrid { width: 65px; }
+  .fhside:first-child h4 { height: 65px; }
+  .fhstatus { min-height: calc(3.75em + 16px); }
+}
+
+/* Rush. The lit lane follows the catcher independently of the falling choices. */
+.mrfield::before {
+  content: ""; position: absolute; inset-block: 6px; left: calc(6px + var(--lane) * (100% - 12px) / 4);
+  width: calc((100% - 12px) / 4); border-radius: 12px;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--mark) 32%, transparent));
+  box-shadow: inset 0 -4px var(--mark);
+}
+.mrlane { box-shadow: inset 0 3px var(--stripe), inset 0 0 0 1px var(--line); }
+.mrlane::before { content: ""; position: absolute; inset: 12% 10% 16%; opacity: .52;
+  background: repeating-linear-gradient(transparent 0 25px, var(--stripe) 25px 36px, transparent 36px 64px) left top/2px 100% no-repeat,
+    repeating-linear-gradient(transparent 0 42px, var(--stripe) 42px 60px, transparent 60px 64px) right top/2px 100% no-repeat; }
+.mrblock { box-shadow: 0 4px var(--stripe), 0 9px 14px #17133426; }
+.mrcatch::before { box-shadow: 0 3px var(--ink), 0 0 14px var(--mark); }
+.mrfield:has(.right) .mrcatch::before { background: var(--reply); }
+
+.putile span { display: block; }
+/* Pair Up. Contrasting clipped corners for prompts and answers. */
+.putile:not(.done) { background-image: linear-gradient(135deg, color-mix(in srgb, var(--binding) 13%, transparent), transparent 65%); }
+.putile:not(.done)::after { content: ""; position: absolute; top: 0; right: 0; width: 15px; height: 15px; border-top-right-radius: inherit; background: linear-gradient(45deg, transparent 49%, var(--binding) 50%); }
+.putile[data-kind="a"]::after { right: auto; left: 0; transform: scaleX(-1); }
+.putile.sel { outline: 2px solid var(--binding); outline-offset: 2px; }
+.putile.wrong { border-width: 1px; box-shadow: inset 0 0 0 2px var(--bad); }
+.putile.done { background: color-mix(in srgb, var(--good) 5%, var(--paper)); color: color-mix(in srgb, var(--ink) 80%, var(--paper)); }
+.putile.done::before { border-color: color-mix(in srgb, var(--good) 65%, var(--ink)); }
+
+/* Results. Keep the longest streak alongside accuracy, even on a phone. */
+.gm .gmend { position: relative; isolation: isolate; overflow: hidden; box-shadow: inset 0 5px var(--result), 0 8px 25px #1b154218; }
+.gmend::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: repeating-conic-gradient(from 7deg at 50% 116px, color-mix(in srgb, var(--result) 10%, transparent) 0 7deg, transparent 7deg 19deg);
+  mask-image: linear-gradient(black, transparent 230px); }
+.gmend .gmstats { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.gmend .gmstats:not(:has(:nth-child(4))) { grid-template-columns: repeat(3,1fr); }
+.gmend .gmstats span { padding: 0 3px; }
+.gmend .gmbest span { padding: 4px 10px; border-radius: 10px; background: color-mix(in srgb, var(--mark) 24%, var(--paper)); }
+.gmend .gmscore { text-shadow: 0 4px color-mix(in srgb, var(--result) 22%, transparent); }
+.gmend .gmscore small { text-shadow: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .gmstage > * { animation: gmAppear .22s ease-out; }
+  .tsbanner.on { animation: tsban .2s ease-out; }
+  .tscard:enabled .ico, .ts:has(.flash-good) .tsink b, .flash-good .gqstreak,
+  .gqc.right kbd, .mrfield.good:has(.right) .mrcatch span, .mrcombo.hot, .su:has(.built) .suheight,
+  .punews.on[data-k="good"], .sunews.on, .gmend .gmscore, .gmend .gmbest { animation: gmPop .38s ease-out; }
+  .gqc.wrong kbd, .putile.wrong span, .mrfield.bad:has(.right) .mrcatch span, .punews.on[data-k="bad"] { animation: gmMiss .32s; }
+  .fhgrid.armed::after { animation: fhPing .8s ease-out; }
+  .fhgrid.armed.sonar::after { animation: fhPing 1.7s ease-out infinite; }
+  .fh:has(.fhstatus[data-k="good"]) .aim:not(.armed) { animation: fhImpact .48s; }
+  .mrfield::before { transition: left .14s ease-out; }
+  .mrlane::before { animation: mrSpeed 2s linear infinite; }
+  .mrblock.right { animation: gmPop .32s; }
+  .mrblock.wrong { animation: gmMiss .32s; }
+
+  .putile.new { animation: gmAppear .35s backwards; }
+  .putile.new:nth-child(even) { animation-delay: .09s; }
+  .putile.sel span { animation: gmPop .25s; }
+  .gmend .gmburst { display: block; position: absolute; left: 50%; top: 112px; pointer-events: none; }
+  .gmburst i { position: absolute; width: 4px; height: 14px; border-radius: 3px; background: var(--result); animation: gmRay .72s var(--d) both; }
+  .gmburst i:nth-child(odd) { background: var(--mark); }
+}
+@keyframes gmAppear { from { opacity: .3; } }
+@keyframes gmPop { from { scale: .94; } 48% { scale: 1.06; } }
+@keyframes gmMiss { 25%,75% { translate: -3px; } 50% { translate: 3px; } }
+@keyframes gmRay { from { transform: rotate(var(--a)) translateY(62px) scaleY(.1); } to { transform: rotate(var(--a)) translateY(148px); opacity: 0; } }
+@keyframes fhPing { from { box-shadow: inset 0 0 0 8px #5df0d5; } }
+@keyframes fhImpact { 35% { box-shadow: 0 0 0 4px var(--good), 0 0 26px var(--good); } }
+@keyframes mrSpeed { to { background-position-y: 64px; } }
