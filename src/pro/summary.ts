@@ -1,6 +1,6 @@
 import { aiHealth, askSummary, type LectureSummary } from "../ai";
 import { course, ensureStarterCourse, liveCourses, newMarker, newNote, putMarker, putNote, state } from "../store";
-import { esc } from "../util";
+import { esc, htmlText } from "../util";
 
 /* Lecture summary (Pro): a lecture you paste, or one of your notes, becomes a new note: an overview, sections of points
    to study from, and markers already placed on what matters most, each with a recall question. The AI writes it when
@@ -100,7 +100,7 @@ export async function summarizeLecture(o: { text: string; title: string; courseI
 ${summary.sections.map(s => `<h2>${esc(s.heading)}</h2><ul>${s.points.map(p => `<li><p>${point(p)}</p></li>`).join("")}</ul>`).join("\n")}
 <p></p><p><strong>Markers were placed on the passages that matter most.</strong> Tap a dot to see why, and they'll come up in Recall.</p>`;
   for (const m of markers) { state.markers.set(m.id, m); await putMarker(m); }
-  await putNote({ ...n, html, plain: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() });
+  await putNote({ ...n, html, plain: htmlText(html) });
   return { noteId: n.id, summary, markers: markers.length, byAI };
 }
 

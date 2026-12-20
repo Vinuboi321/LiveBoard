@@ -531,6 +531,26 @@ function pureRules() {
     await p.close();
   }
 
+  /* ---------- notices wait while a round is in play ---------- */
+  // On a phone the Live now card and a toast sat over the bottom answers. While a round runs, the lesson and quiz
+  // notices wait (they come back when it ends) and a toast shows at the top, clear of the question panel.
+  for (const [w, h] of [[390, 844], [1280, 800]]) {
+    const p = await open(b, { w, h, at: new Date(2026, 11, 19, 10) });
+    const notice = () => p.evaluate(() => { for (const [id, cls] of [["liveNotice", "livenotice"], ["quizNotice", "livenotice quiznotice"]]) if (!document.getElementById(id)) { const a = document.createElement("aside"); a.id = id; a.className = cls; a.innerHTML = `<div class="lntext"><small>Live now</small><b>A lesson</b></div><button class="btn primary">Join</button>`; document.body.appendChild(a); } });
+    const shown = () => p.$$eval(".livenotice", ns => ns.map(n => getComputedStyle(n).display !== "none"));
+    await games(p); await notice();
+    ok((await shown()).every(Boolean), `${w} wide: on the games tab the lesson and quiz notices show`);
+    await p.click("[data-play=summit]"); await p.waitForSelector(".su .gqc:not(:disabled)"); await hold(p);
+    ok((await shown()).every(x => !x), `${w} wide: once a round starts they wait, off the answers`);
+    await p.evaluate(() => { const t = document.querySelector("#toast"); t.textContent = "Pro is on. Have fun!"; t.classList.add("on"); });
+    await p.clock.runFor(400);
+    const [tb, qb] = await p.evaluate(() => [document.querySelector("#toast").getBoundingClientRect().bottom, document.querySelector(".gq").getBoundingClientRect().top]);
+    ok(tb <= qb, `${w} wide: a toast during a round shows above the question panel (toast ends at ${Math.round(tb)}, questions start at ${Math.round(qb)})`);
+    await p.clock.resume(); await p.clock.fastForward("01:20"); await p.waitForSelector(".gmend", { timeout: 15000 });
+    ok((await shown()).every(Boolean), `${w} wide: when the round ends the notices come back`);
+    await p.close();
+  }
+
   /* ---------- Pair Up ---------- */
   {
     const tileText = q => q.replace(/^Which word completes this\?\s*/i, "").replace(/^[“"](.*)[”"]$/s, "$1");

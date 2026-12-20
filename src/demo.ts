@@ -1,6 +1,6 @@
 import { db, putCourse, putLocalMeta, putMarker, putMeta, putNote, state } from "./store";
 import type { Course, Marker, MarkerType, Mastery, Note, ThreadMsg } from "./types";
-import { DAY, H, dayKey, esc } from "./util";
+import { DAY, H, dayKey, esc, htmlText } from "./util";
 
 /* Sample notes for the preview build only (never in the installed app). Everything here uses "demo-" ids
    so Settings can remove it in one tap. */
@@ -153,7 +153,7 @@ export async function seedDemo() {
     const byId: Record<string, M> = Object.fromEntries(n.ms.map(m => [m.id, m]));
     const html = n.html(byId);
     const t = now - n.ago;
-    const rec: Note = { id: n.id, courseId: n.course, title: n.title, kind: n.kind, doc: null, html, plain: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), createdAt: t, updatedAt: t, openedAt: t };
+    const rec: Note = { id: n.id, courseId: n.course, title: n.title, kind: n.kind, doc: null, html, plain: htmlText(html), createdAt: t, updatedAt: t, openedAt: t };
     await putNote(rec, false);
     n.ms.forEach(m => markers.push({ ...m, noteId: n.id }));
   }
