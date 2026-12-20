@@ -552,5 +552,7 @@ reset role;
 
 -- classmate challenges and the study crew
 \ir challenges.sql
+-- study crews from an invite link
+\ir crews.sql
 
 \echo 'ALL SQL CHECKS PASS'

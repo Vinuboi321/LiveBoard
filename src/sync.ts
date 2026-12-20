@@ -2,7 +2,7 @@ import { createClient, type Session, type SupabaseClient } from "@supabase/supab
 import Dexie from "dexie";
 import { cleanDeadlines, mergeDeadlines, sameDeadlines } from "./deadlines";
 import { ack, ANON_DB, applyRemote, applyRemoteMeta, block, blockAll, blockedCount, db, dbNameFor, type Kind, openDb, outboxRows, pendingCount, putCourse, putLocalMeta, putMarker, putMeta, putNote, requeueAll, setWriteHook, state, deleteLocalDb } from "./store";
-import type { DayProgress, Course, Marker, Meta, Note, ThreadMsg } from "./types";
+import type { DayProgress, Course, Marker, MarkerType, Meta, Note, ThreadMsg } from "./types";
 import { $, deviceId, uid } from "./util";
 
 /*
@@ -181,7 +181,7 @@ async function doPush(): Promise<boolean> {
     const meta = rows.find(r => r.kind === "meta");
     if (meta && !suspended) {
       const m = state.meta;
-      const { data, error } = await sb!.rpc("push_profile", { p_data: { studyDays: m.studyDays, points: m.points, displayName: m.displayName, deadlines: m.deadlines || [], progress: m.progress || {} }, p_gen: m.gen });
+      const { data, error } = await sb!.rpc("push_profile", { p_data: { studyDays: m.studyDays, restoredDays: m.restoredDays || [], points: m.points, displayName: m.displayName, deadlines: m.deadlines || [], progress: m.progress || {} }, p_gen: m.gen });
       if (error) throw error;
       if ((data as { status?: string } | null)?.status === "erased") { await accountErased(); return false; }
       if ((data as { status?: string } | null)?.status === "ok") await ack("meta", "meta", meta.ver);
@@ -347,13 +347,14 @@ export async function pull(): Promise<boolean> {
     }
     const { data: prof } = await sb!.from("profiles").select("data").maybeSingle();
     if (prof?.data) {
-      const d = prof.data as { studyDays?: unknown; points?: unknown; displayName?: unknown; deadlines?: unknown; progress?: unknown };
+      const d = prof.data as { studyDays?: unknown; restoredDays?: unknown; points?: unknown; displayName?: unknown; deadlines?: unknown; progress?: unknown };
       // deadlines merge one by one (newest copy of each wins); if this device holds anything newer, it goes back up
       const mine = state.meta.deadlines || [], theirs = mergeDeadlines([], cleanDeadlines(d.deadlines)), merged = mergeDeadlines(mine, theirs);
       if (!sameDeadlines(merged, theirs)) await putMeta({ deadlines: merged });
       else if (!sameDeadlines(merged, mine)) await applyRemoteMeta({ deadlines: merged });
       await applyRemoteMeta({
         studyDays: [...new Set([...state.meta.studyDays, ...(Array.isArray(d.studyDays) ? d.studyDays.filter(x => typeof x === "string" && /^\d{4}-\d\d-\d\d$/.test(x)) : [])])],
+        restoredDays: [...new Set([...(state.meta.restoredDays || []), ...(Array.isArray(d.restoredDays) ? d.restoredDays.filter(x => typeof x === "string" && /^\d{4}-\d\d-\d\d$/.test(x)) : [])])].sort().slice(-400),
         points: Math.max(state.meta.points, Number(d.points) || 0),
         displayName: state.meta.displayName || (typeof d.displayName === "string" ? d.displayName.slice(0, 40) : "")
       });
@@ -488,7 +489,7 @@ export async function createClass(name: string, displayName: string) {
   if (error) throw error;
   return (Array.isArray(data) ? data[0] : data) as { id: string; code: string };
 }
-export type ClassPreview = { name: string; kind: "study" | "teacher"; teacher: string; students: number };
+export type ClassPreview = { name: string; kind: "study" | "teacher" | "crew"; teacher: string; students: number };
 export type MyClass = { id: string; name: string; code: string; kind: "study" | "teacher"; teacher: string; students: number; courseId: string | null; shares: boolean; liveRoom: string | null; liveTitle: string | null };
 /** What a class code leads to, before joining it (so a teacher's class can ask for consent first). Null: no such class. */
 export async function classPreview(code: string): Promise<ClassPreview | null> {
@@ -496,7 +497,7 @@ export async function classPreview(code: string): Promise<ClassPreview | null> {
   const { data, error } = await sb.rpc("class_preview", { p_code: code.trim().toUpperCase() });
   if (error) throw new Error(error.message);
   const r = (Array.isArray(data) ? data[0] : data) as { name: string; kind: string; teacher_name: string | null; students: number } | undefined;
-  return r ? { name: r.name, kind: r.kind === "teacher" ? "teacher" : "study", teacher: r.teacher_name || "", students: Number(r.students) || 0 } : null;
+  return r ? { name: r.name, kind: r.kind === "teacher" ? "teacher" : r.kind === "crew" ? "crew" : "study", teacher: r.teacher_name || "", students: Number(r.students) || 0 } : null;
 }
 /** Joins a class and links one of this student's courses to it. A teacher's class only takes `share: true`: the
  *  teacher can then read that one course's notes and markers until the student leaves. */
@@ -610,7 +611,11 @@ export const parentProgress = (id: string) => call<ParentProgress>("parent_progr
 
 /* ---------- classmate challenges (supabase/schema.sql, "Classmate challenges and the study crew") ----------
    Two people in the same class play the same questions, live or one after the other, and compare scores. */
-export type Classmate = { classId: string; className: string; userId: string; name: string; pages: number; markers: number; mastered: number };
+/** Someone you share a class or a crew with (kind "crew": a friend group from an invite link; ownerId: whose it is). */
+export type Classmate = { classId: string; className: string; userId: string; name: string; pages: number; markers: number; mastered: number; sharesMap?: boolean; kind?: "study" | "teacher" | "crew"; ownerId?: string };
+/** One marker on a classmate's shared map: what it marks, where and when. Never how well they know it. */
+export type MapMark = { id: string; noteId: string; noteTitle: string; text: string; type: MarkerType; at: number; links: string[] };
+export type MapShare = { classId: string; className: string; linked: boolean; on: boolean };
 export type ChallengeQ = { q: string; a: string; choices: string[]; from?: string };
 /** What a challenge is played as: a Quiz Duel, or one of the Pro review games (src/pro/games.ts). */
 export type ChallengeGame = "quiz" | "siege" | "fleet" | "rush" | "summit" | "pairup";
@@ -626,11 +631,25 @@ const asChallenge = (r: Record<string, unknown>): Challenge => ({
   theirScore: num(r.their_score), theirRight: num(r.their_right), theirDetail: pts(r.their_detail), declined: !!r.declined,
   createdAt: Date.parse(String(r.created_at)) || Date.now(), finishedAt: r.finished_at ? Date.parse(String(r.finished_at)) : null
 });
-/** Everyone you share a class with, and the pages and markers they finished since `since` (ms) in the course they linked. */
+/** Everyone you share a class or crew with, and the pages and markers they finished since `since` (ms): in the course they
+ *  linked to a class, in every course in a crew. */
 export const classMates = (since: number) => call<Record<string, unknown>[]>("class_mates", { p_since: Math.round(since) }, "Challenges").then(rows => (rows || []).map(r => ({
   classId: String(r.class_id), className: String(r.class_name || ""), userId: String(r.user_id), name: String(r.display_name || "Classmate"),
-  pages: Number(r.pages) || 0, markers: Number(r.markers) || 0, mastered: Number(r.mastered) || 0
+  pages: Number(r.pages) || 0, markers: Number(r.markers) || 0, mastered: Number(r.mastered) || 0, sharesMap: !!r.shares_map,
+  kind: r.class_kind === "crew" ? "crew" : r.class_kind === "teacher" ? "teacher" : "study", ownerId: r.class_owner ? String(r.class_owner) : undefined
 } as Classmate)));
+/** Your crew's invite: the crew's id and the code that goes in your link (the crew is made the first time). */
+export const crewInvite = (displayName: string) => call<{ id: string; code: string }[]>("crew_invite", { p_display: displayName }, "Crews").then(r => (r || [])[0] || null);
+/** Takes someone out of your crew, or (with your own id) takes you out of theirs. */
+export const crewRemove = (classId: string, userId: string) => call<null>("crew_remove", { p_class: classId, p_user: userId }, "Crews");
+const MARK_TYPES: MarkerType[] = ["note", "question", "explain", "math", "visual", "link", "reminder"];
+/** A classmate's marker map, when they share it with this class (supabase/schema.sql, classmate_map). */
+export const classmateMap = (classId: string, userId: string) => call<Record<string, unknown>[]>("classmate_map", { p_class: classId, p_user: userId }, "Classmates").then(rows => (rows || []).map((r): MapMark => ({
+  id: String(r.marker_id), noteId: String(r.note_id), noteTitle: String(r.note_title || ""), text: String(r.marker_text || ""),
+  type: MARK_TYPES.includes(r.marker_type as MarkerType) ? (r.marker_type as MarkerType) : "note", at: Number(r.placed_at) || 0, links: Array.isArray(r.linked_to) ? r.linked_to.map(String) : []
+})));
+export const myMapSharing = () => call<Record<string, unknown>[]>("my_map_sharing", {}, "Classmates").then(rows => (rows || []).map((r): MapShare => ({ classId: String(r.class_id), className: String(r.class_name || ""), linked: !!r.linked, on: !!r.shares_map })));
+export const setMapSharing = (classId: string, on: boolean) => call<boolean>("set_map_sharing", { p_class: classId, p_on: on }, "Classmates");
 export const sendChallenge = (classId: string, to: string, live: boolean, title: string, questions: ChallengeQ[], game: ChallengeGame = "quiz") =>
   call<string>("challenge_send", { p_class: classId, p_to: to, p_live: live, p_title: title, p_questions: questions, p_game: game }, "Challenges");
 export const myChallenges = () => call<Record<string, unknown>[]>("my_challenges", {}, "Challenges").then(rows => (rows || []).map(asChallenge));

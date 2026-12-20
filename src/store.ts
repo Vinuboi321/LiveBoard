@@ -67,7 +67,7 @@ export const state = {
 };
 
 const defaultMeta = (): Meta => ({ key: "meta", studyDays: [], points: 0, scope: "due", showTools: true, lastPull: 0, displayName: "", updatedAt: Date.now(), seeded: false });
-const SYNCED_META: (keyof Meta)[] = ["studyDays", "points", "displayName", "deadlines", "progress"];
+const SYNCED_META: (keyof Meta)[] = ["studyDays", "restoredDays", "points", "displayName", "deadlines", "progress"];
 
 /** Open the database for this owner (null = signed out) and load it. Nothing renders before this resolves. */
 export async function openStore(owner: string | null) {
@@ -399,7 +399,7 @@ export async function reconcilePins(noteId: string, pinIds: Set<string>) {
 
 /* ---------- streak ---------- */
 export function streak() {
-  const set = new Set(state.meta.studyDays);
+  const set = new Set([...state.meta.studyDays, ...(state.meta.restoredDays || [])]); // a restored day (Pro) keeps the run going
   let d = Date.now(), n = 0;
   const key = (t: number) => { const x = new Date(t); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
   if (!set.has(key(d))) d -= DAY;

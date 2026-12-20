@@ -9,19 +9,26 @@ import { bestScores, GAME_ORDER, GAMES, onAnswers, saveBest, SIEGE_HAND, siegePo
 import { dailyDeck, dailyPlan, type DailyPlan } from "./games/daily";
 import { dailyState, dayOf, dropAnswers, gameStats, noteAnswer, recordDaily, recordGame, UNLOCKS, unlocks, weakTopics, type GameKey } from "./stats";
 import { animateGain, gainView } from "./gain";
-import { SAMPLE_LECTURE, summarizeLecture } from "./summary";
+import { SAMPLE_LECTURE, summarizeLecture, type SummaryResult } from "./summary";
+import { isBlind, keepReview, reviewNote, savedReviews } from "./review";
 import { aiHealth } from "../ai";
-import { course, courseColor, liveCourses, liveNotes } from "../store";
+import { course, courseColor, liveCourses, liveMarkers as liveMarkersOf, liveNotes } from "../store";
 import { $, esc, toast } from "../util";
+import { ic } from "../icons";
 import { openFriends } from "../friends/friends";
 
-/* LiveBoard Pro: one screen over the app with the paid features. Locked, it shows what Pro adds and how to get it. */
+/* LiveBoard Pro: one screen over the app with the paid features. Each tab is its own page; locked, a tab shows what
+   that feature does, a preview of it, and how to get Pro. */
 
-type Tab = "games" | "summary";
+type Tab = "games" | "review" | "summary";
+const TABS: [Tab, string, string][] = [["games", "Review games", "gamepad"], ["review", "Note review", "review"], ["summary", "Lecture summary", "mic"]];
 interface Opts { tab?: Tab; openNote: (id: string) => void; onClose?: () => void }
 let O: Opts | null = null, tab: Tab = "games", plan: PlanId = "yearly", stopGame: (() => void) | null = null, offPro: (() => void) | null = null;
 let topic: string | null = null; // the course the games ask about; null: all of them
-let draft = { text: "", title: "", noteId: "", courseId: "", keys: 5, busy: false, step: -1, err: "" };
+type Source = "paste" | "file" | "note";
+let draft = { text: "", title: "", noteId: "", courseId: "", keys: 5, busy: false, step: -1, err: "", src: "paste" as Source, file: "" };
+let done: SummaryResult | null = null, shown: Record<number, boolean> = {};
+let rv: { id: string | null; busy: boolean; err: string; all: boolean; got: Record<number, boolean> } = { id: null, busy: false, err: "", all: false, got: {} };
 
 export const proOpen = () => !!O;
 
@@ -32,15 +39,15 @@ export function openPro(o: Opts) {
   el.id = "pro"; el.className = "proscreen";
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "LiveBoard Pro");
   el.innerHTML = `<section class="prosheet"><header class="prohead">
-      <span class="probadge">✦ Pro</span>
-      <div class="protabs" role="tablist">${(["games", "summary"] as Tab[]).map(t => `<button role="tab" data-tab="${t}">${t === "games" ? "🎮 Review games" : "🎙️ Lecture summary"}</button>`).join("")}</div>
+      <span class="probadge">${ic("sparkle")}Pro</span>
+      <div class="protabs" role="tablist">${TABS.map(([t, l, i]) => `<button role="tab" data-tab="${t}">${ic(i)}<span>${l}</span></button>`).join("")}</div>
       <span class="progrow"></span>
       <button class="iconbtn proclose" aria-label="Close Pro" title="Close (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </header><div class="probody" id="proBody"></div></section>`;
   document.body.appendChild(el);
   el.querySelector<HTMLButtonElement>(".proclose")!.onclick = closePro;
   el.addEventListener("click", e => { if (e.target === el) closePro(); });
-  el.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab as Tab; endGame(); render(); });
+  el.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b => b.onclick = () => { go(b.dataset.tab as Tab); });
   addEventListener("keydown", onEsc);
   offPro = onPro(render);
   render();
@@ -61,28 +68,57 @@ function render() {
   if (!body || !O) return;
   document.querySelectorAll<HTMLElement>("#pro [data-tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
   body.scrollTop = 0;
+  body.classList.toggle("locked", !isPro());
   if (!isPro()) { body.innerHTML = paywall(); wirePaywall(body); return; }
-  if (tab === "games") renderGames(body); else renderSummary(body);
+  if (tab === "games") renderGames(body); else if (tab === "review") renderReview(body); else renderSummary(body);
+}
+/** Opens a tab: its own page, from the top. */
+function go(t: Tab) {
+  if (t !== tab) done = null;
+  tab = t; endGame(); render();
 }
 
-/* ---------- paywall ---------- */
+/* ---------- locked: each tab's own page, with a preview of the feature ---------- */
+const PITCH: Record<Tab, { title: string; line: string; points: [string, string, string][] }> = {
+  games: { title: "Review games", line: "The markers in your notes become the questions in five quick games, and in duels with your classmates.", points: [
+    ["castle", "Tower Siege", "A lane battle where right answers are your ammo."],
+    ["ship", "Fleet Hunt", "Sink the hidden fleet, one right answer per shot."],
+    ["marker", "Marker Rush", "Catch the right answer as it falls. Combos stack."],
+    ["mountain", "Summit", "Climb a step for every right answer. Checkpoints keep you safe."],
+    ["puzzle", "Pair Up", "Match each question to its answer against the clock."],
+    ["swords", "Quiz Duel", "The same questions as a classmate: live 1v1, or beat their score."]] },
+  review: { title: "Note review", line: "A tutor's read of any note: which parts your markers cover, what already works, what to fix, and questions to check yourself.", points: [
+    ["chart", "A coverage map", "Every part of the note, and the ones no marker touches yet."],
+    ["pencil", "What to fix", "Concrete fixes, quoting the line each one is about."],
+    ["bulb", "Check yourself", "Questions from the note, with answers to flip and a tally."]] },
+  summary: { title: "Lecture summary", line: "Paste a lecture, upload a transcript, or pick one of your notes. Get a clean note with markers already on what matters.", points: [
+    ["upload", "Paste, upload or pick a note", "Transcripts (.txt, .vtt, .srt), slide text or rough notes."],
+    ["marker", "Markers placed for you", "On the passages that matter most, each with a recall question."],
+    ["bolt", "Straight into Recall", "The new markers come up in Recall and in the review games."]] }
+};
+function preview(t: Tab) {
+  if (t === "games") return `<div class="pvgames">${([["castle", "Tower Siege", "Lane battle", "g5"], ["ship", "Fleet Hunt", "Grid hunt", "g4"], ["marker", "Marker Rush", "Falling answers", "g7"]] as const)
+    .map(([i, n, tg, c]) => `<div class="pvg" style="--c:var(--${c})"><span>${ic(i)}</span><b>${n}</b><small>${tg}</small></div>`).join("")}</div>`;
+  if (t === "review") return `<div class="pvrev"><span class="pvring" style="--p:72"><b>72</b><small>score</small></span>
+    <div class="pvcov">${[["Glycolysis", 92, 2], ["Krebs cycle", 70, 1], ["Electron transport", 58, 0], ["Fermentation", 80, 1]].map(([n, w, m]) => `<div class="${m ? "" : "blind"}"><span>${n}</span><i style="--w:${w}%"></i><em>${m ? "●".repeat(+m) : "blind spot"}</em></div>`).join("")}</div>
+    <div class="pvfix"><b>${ic("pencil")} To work on</b><q>The chain pumps hydrogen ions across the membrane…</q><span>No marker yet: mark it and add why it matters.</span></div></div>`;
+  return `<div class="pvsum"><div class="pvraw"><small>Lecture</small>${[96, 88, 92, 70, 94, 84, 60].map(w => `<i style="width:${w}%"></i>`).join("")}</div>
+    <span class="pvarrow">${ic("forward")}</span>
+    <div class="pvnote"><small>New note</small><b>Cellular respiration</b><p><mark>Glycolysis splits glucose</mark> into two pyruvate in the cytoplasm.</p><p>The Krebs cycle runs in the <mark>mitochondrial matrix</mark>.</p><p>Oxygen is the <mark>final electron acceptor</mark>.</p></div></div>`;
+}
 function paywall() {
-  const what = tab === "games" ? "Review games" : "Lecture summaries";
-  return `<div class="pw">
+  const p = PITCH[tab], icon = TABS.find(x => x[0] === tab)![2];
+  return `<div class="pw" data-for="${tab}">
     <div class="pwhero">
-      <div class="pwart" aria-hidden="true"><span>🏰</span><span>⚓</span><span>🖍️</span><span>⚔️</span><span>🎙️</span></div>
-      <h2>${esc(what)} are part of <b>LiveBoard Pro</b></h2>
-      <p>Turn what you marked into games worth playing, and let a lecture become marked-up notes in seconds.</p>
+      <span class="pwicon">${ic(icon)}</span>
+      <span class="pwlock">${ic("lock")}Part of LiveBoard Pro</span>
+      <h2>${p.title}</h2>
+      <p>${p.line}</p>
     </div>
+    <div class="pwprev" aria-hidden="true">${preview(tab)}</div>
     <div class="pwgrid">
-      <ul class="pwfeat">
-        <li><i>🏰</i><div><b>Tower Siege</b><span>A lane battle where right answers are your ammo.</span></div></li>
-        <li><i>⚓</i><div><b>Fleet Hunt</b><span>Sink the hidden fleet, one right answer per shot.</span></div></li>
-        <li><i>🖍️</i><div><b>Marker Rush</b><span>Catch the right answer as it falls. Combos stack.</span></div></li>
-        <li><i>🏔️</i><div><b>Summit</b><span>Climb a step for every right answer. Checkpoints keep you safe.</span></div></li>
-        <li><i>🧩</i><div><b>Pair Up</b><span>Match each question to its answer against the clock.</span></div></li>
-        <li><i>⚔️</i><div><b>Quiz Duel</b><span>Take on a classmate with the same questions: live 1v1, or beat their score.</span></div></li>
-        <li><i>🎙️</i><div><b>Lecture summary</b><span>Paste a lecture or pick a note: get a summary with markers already on what matters.</span></div></li>
+      <ul class="pwfeat">${p.points.map(([i, b, s]) => `<li><i>${ic(i)}</i><div><b>${b}</b><span>${s}</span></div></li>`).join("")}
+        <li class="pwalso"><span>Also in Pro</span>${TABS.filter(x => x[0] !== tab).map(([t, l, i]) => `<button class="pwother" data-go="${t}">${ic(i)}${l}${ic("forward")}</button>`).join("")}</li>
       </ul>
       <div class="pwplans">
         <div class="pwpick" role="radiogroup" aria-label="Plan">${(Object.keys(PLANS) as PlanId[]).map(id => `<button role="radio" aria-checked="${id === plan}" data-plan="${id}"><span class="pl">${PLANS[id].label}</span><span class="pp"><b>${PLANS[id].price}</b>${PLANS[id].per}</span><span class="pn ${id === "yearly" ? "save" : ""}">${PLANS[id].note}</span></button>`).join("")}</div>
@@ -92,7 +128,8 @@ function paywall() {
     </div></div>`;
 }
 function wirePaywall(body: HTMLElement) {
-  body.querySelectorAll<HTMLButtonElement>("[data-plan]").forEach(b => b.onclick = () => { plan = b.dataset.plan as PlanId; render(); });
+  body.querySelectorAll<HTMLButtonElement>("[data-plan]").forEach(b => b.onclick = () => { plan = b.dataset.plan as PlanId; const at = body.scrollTop; render(); body.scrollTop = at; });
+  body.querySelectorAll<HTMLButtonElement>("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go as Tab));
   body.querySelector<HTMLButtonElement>("#pwGo")!.onclick = () => {
     if (CHECKOUT_URL) { const u = new URL(CHECKOUT_URL); u.searchParams.set("plan", plan); open(u.toString(), "_blank", "noopener"); return; }
     setPro(true, plan, true);
@@ -123,7 +160,7 @@ function renderGames(body: HTMLElement) {
   const topics = [...counts].filter(([, n]) => n >= 4).map(([id, n]) => ({ id, n, name: course(id)?.name || "A course", color: courseColor(id) })).sort((a, b) => b.n - a.n);
   const tname = topic ? course(topic)?.name || "this topic" : "";
   const hand = savedHand(), pool = siegePool(un.have), extra = pool.some(c => c.unlock && c.open);
-  body.innerHTML = `<div class="pg">
+  body.innerHTML = `<div class="pg pgpage">
     <div class="pgintro"><h2>Play your markers</h2><p>${topic ? `Every question comes from <b>${esc(tname)}</b>: ${own} ready to play.` : own >= 8 ? `Every question comes from your notes: <b>${own}</b> ready to play.` : own ? `<b>${own}</b> question${own === 1 ? "" : "s"} from your notes, topped up with a sample deck. Mark more passages to make every question yours.` : "You haven't marked enough yet, so these rounds use a sample deck. Place markers in your notes to play with your own material."}</p></div>
     ${dailyTile()}
     ${progressPanel(g, un)}
@@ -232,56 +269,242 @@ function play(id: GameId, deck: ReturnType<typeof gameDeck>["deck"], mode?: stri
 }
 /* ---------- lecture summary ---------- */
 const STEPS = ["Reading the lecture", "Finding what matters", "Writing your note and placing markers"];
-function renderSummary(body: HTMLElement) {
+const KEYS: [number, string][] = [[3, "Fewer"], [5, "Balanced"], [8, "More"]];
+const wordsIn = (s: string) => (s.match(/\S+/g) || []).length;
+/** Captions (.vtt, .srt) as plain text: no cue numbers, timestamps, tags or repeated lines, in paragraphs. */
+function captionsText(s: string) {
+  const out: string[] = [];
+  for (const raw of s.replace(/\r/g, "").split("\n")) {
+    const l = raw.replace(/<[^>]+>/g, "").replace(/\{[^}]*\}/g, "").trim();
+    if (!l || /^WEBVTT/.test(l) || /^(NOTE|STYLE|REGION)\b/.test(l) || /^\d+$/.test(l) || /-->/.test(l) || /^(Kind|Language):/i.test(l)) continue;
+    if (out[out.length - 1] !== l) out.push(l);
+  }
+  const sents = out.join(" ").replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+/);
+  const paras: string[] = [];
+  for (let i = 0; i < sents.length; i += 5) paras.push(sents.slice(i, i + 5).join(" "));
+  return paras.join("\n\n");
+}
+/** The summaries made here, newest first, so the page can list them. */
+const RECENT = "lb-summaries";
+const recentSummaries = (): { id: string; at: number; markers: number }[] => { try { return JSON.parse(localStorage.getItem(RECENT) || "[]"); } catch { return []; } };
+function keepSummary(r: SummaryResult) {
+  const list = [{ id: r.noteId, at: Date.now(), markers: r.markers }, ...recentSummaries().filter(x => x.id !== r.noteId)].slice(0, 12);
+  try { localStorage.setItem(RECENT, JSON.stringify(list)); } catch { /* storage full: the list is a convenience */ }
+}
+function sourceText() {
+  if (draft.src === "note") return liveNotes().find(n => n.id === draft.noteId)?.plain || "";
+  return draft.text;
+}
+function renderSummary(body: HTMLElement): void {
+  if (done) return showDone(body, done);
   const notes = liveNotes().filter(n => (n.plain || "").trim().length >= 200).sort((a, b) => b.openedAt - a.openedAt).slice(0, 30);
   const courses = liveCourses();
   if (!draft.courseId || !courses.some(c => c.id === draft.courseId)) draft.courseId = courses[0]?.id || "";
+  if (draft.src === "note" && !notes.length) draft.src = "paste";
+  const live = new Set(liveNotes().map(n => n.id)), recent = recentSummaries().filter(x => live.has(x.id)).slice(0, 4);
+  const busy = draft.busy, dis = busy ? "disabled" : "";
+  const input = draft.src === "note"
+    ? `<div class="psnotes" role="radiogroup" aria-label="Your notes">${notes.map(n => `<button role="radio" aria-checked="${n.id === draft.noteId}" data-pick="${n.id}" style="--c:${courseColor(n.courseId)}" ${dis}>
+        <span class="nrcourse">${esc(course(n.courseId)?.name || "")}</span><b>${esc(n.title || "Untitled")}</b><small>${fmt(wordsIn(n.plain || ""))} words · opened ${ago(n.openedAt)}</small></button>`).join("")}</div>`
+    : draft.src === "file" && !draft.file
+      ? `<label class="psdrop" id="psDrop"><input type="file" id="psFile" accept=".txt,.md,.markdown,.vtt,.srt,text/plain,text/markdown,text/vtt" ${dis}><span class="psdropi">${ic("upload")}</span><b>Drop a transcript here, or choose a file</b><small>.txt, .md, .vtt or .srt · captions are cleaned of timestamps</small></label>`
+      : `${draft.src === "file" ? `<div class="psfile">${ic("page")}<b>${esc(draft.file)}</b><span>Loaded below: edit anything before you summarize.</span><button class="linkbtn" id="psUnfile" ${dis}>Choose another</button></div>` : ""}
+         <textarea id="psText" placeholder="Paste a lecture transcript, slide text or rough notes…" spellcheck="true" aria-label="The lecture" ${dis}>${esc(draft.text)}</textarea>`;
+  const course0 = course(draft.src === "note" ? liveNotes().find(n => n.id === draft.noteId)?.courseId || draft.courseId : draft.courseId);
   body.innerHTML = `<div class="ps">
-    <div class="psmain">
-      <div class="pgintro"><h2>Lecture → marked-up notes</h2><p>Paste a lecture transcript, slide text or rough notes. You get a clean summary as a new note, with markers already on the passages that matter, each with a recall question.</p></div>
-      ${notes.length ? `<label class="psfield"><span>Start from one of your notes</span><select id="psNote"><option value="">Paste a lecture instead</option>${notes.map(n => `<option value="${n.id}" ${n.id === draft.noteId ? "selected" : ""}>${esc(n.title)}</option>`).join("")}</select></label>` : ""}
-      <label class="psfield grow" ${draft.noteId ? "hidden" : ""}><span>The lecture <button class="linkbtn" id="psSample" type="button">Use a sample lecture</button></span><textarea id="psText" placeholder="Paste the lecture here…" spellcheck="true">${esc(draft.text)}</textarea><small id="psCount"></small></label>
+    <div class="pgintro"><h2>Lecture summary</h2><p>Turn a lecture into a clean note, with markers already on what matters and a recall question for each.</p></div>
+    <section class="pscard ${busy ? "busy" : ""}">
+      <div class="pssrc" role="tablist" aria-label="Where the lecture comes from">
+        ${([["paste", "text", "Paste text"], ["file", "upload", "Upload a transcript"], ["note", "page", "One of my notes"]] as [Source, string, string][])
+          .map(([s, i, l]) => `<button role="tab" data-src="${s}" aria-selected="${draft.src === s}" ${s === "note" && !notes.length ? `disabled title="Notes need a few paragraphs to summarize"` : dis}>${ic(i)}${l}</button>`).join("")}
+      </div>
+      <div class="psin">${input}</div>
+      <div class="psmeta"><span id="psCount"></span><span class="grow"></span>
+        ${draft.src === "paste" ? `<button class="linkbtn" id="psSample" ${dis}>Try a sample lecture</button>` : ""}
+        ${draft.src !== "note" && draft.text ? `<button class="linkbtn" id="psClear" ${dis}>Clear</button>` : ""}</div>
+    </section>
+    <section class="psopts">
+      <label class="psfield"><span>Note title</span><input id="psTitle" value="${esc(draft.title)}" placeholder="e.g. Lecture 7: Cellular respiration" maxlength="140" ${dis}></label>
+      ${courses.length ? `<label class="psfield"><span>Save in</span><select id="psCourse" ${dis}>${courses.map(c => `<option value="${c.id}" ${c.id === draft.courseId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : ""}
+      <div class="psfield"><span>Markers</span><div class="psseg" role="radiogroup" aria-label="How many markers">${KEYS.map(([k, l]) => `<button role="radio" aria-checked="${draft.keys === k}" data-keys="${k}" ${dis}>${l}<small>${k}</small></button>`).join("")}</div></div>
+    </section>
+    <div class="psbar ${busy ? "busy" : ""}">
+      ${busy ? `<ol class="pssteps" aria-live="polite">${STEPS.map((s, i) => `<li class="${i < draft.step ? "done" : i === draft.step ? "on" : ""}"><i>${i < draft.step ? ic("tick") : i + 1}</i>${s}</li>`).join("")}</ol>
+        <div class="psprog"><i style="width:${Math.round(((draft.step + 0.5) / STEPS.length) * 100)}%"></i></div>`
+      : `<div class="psbartxt"><b id="psWhat"></b><small id="psAi">Checking the AI…</small>${draft.err ? `<small class="pserr">${esc(draft.err)}</small>` : ""}</div>
+        <button class="btn primary psgo" id="psGo">${ic("sparkle")}Summarize &amp; mark</button>`}
     </div>
-    <aside class="psside">
-      <label class="psfield"><span>Title (optional)</span><input id="psTitle" value="${esc(draft.title)}" placeholder="e.g. Lecture 7: Cellular respiration" maxlength="140"></label>
-      ${courses.length ? `<label class="psfield"><span>Save in</span><select id="psCourse">${courses.map(c => `<option value="${c.id}" ${c.id === draft.courseId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : ""}
-      <div class="psfield"><span>Markers</span><div class="psseg" role="radiogroup">${[[3, "Fewer"], [5, "Balanced"], [8, "More"]].map(([k, l]) => `<button role="radio" aria-checked="${draft.keys === k}" data-keys="${k}">${l}<small>${k}</small></button>`).join("")}</div></div>
-      <button class="btn primary psgo" id="psGo" ${draft.busy ? "disabled" : ""}>✦ Summarize &amp; mark</button>
-      <p class="psai" id="psAi">Checking the AI…</p>
-      ${draft.err ? `<p class="pserr">${esc(draft.err)}</p>` : ""}
-      ${draft.busy ? `<ol class="pssteps">${STEPS.map((s, i) => `<li class="${i < draft.step ? "done" : i === draft.step ? "on" : ""}">${s}</li>`).join("")}</ol>` : ""}
-    </aside></div>`;
-  const text = body.querySelector<HTMLTextAreaElement>("#psText")!;
-  const count = () => { const w = (text.value.match(/\S+/g) || []).length; body.querySelector("#psCount")!.textContent = w ? `${w.toLocaleString()} words` : ""; };
-  count();
-  text.oninput = () => { draft.text = text.value; count(); };
-  body.querySelector<HTMLButtonElement>("#psSample")!.onclick = () => { draft.text = text.value = SAMPLE_LECTURE; if (!draft.title) draft.title = "Biology 101, Lecture 7: Cellular respiration"; renderSummary(body); };
-  body.querySelector<HTMLSelectElement>("#psNote")?.addEventListener("change", e => { draft.noteId = (e.target as HTMLSelectElement).value; const n = liveNotes().find(n => n.id === draft.noteId); if (n && !draft.title) draft.title = `Summary: ${n.title}`; if (n) draft.courseId = n.courseId; renderSummary(body); });
+    ${recent.length && !busy ? `<section class="psrecent"><h3>Recent summaries</h3><div>${recent.map(x => { const n = liveNotes().find(n => n.id === x.id)!;
+      return `<button data-open="${n.id}" style="--c:${courseColor(n.courseId)}"><span class="nrcourse">${esc(course(n.courseId)?.name || "")}</span><b>${esc(n.title || "Untitled")}</b><small>${x.markers} marker${x.markers === 1 ? "" : "s"} · ${ago(x.at)}</small></button>`; }).join("")}</div></section>` : ""}
+  </div>`;
+  const text = body.querySelector<HTMLTextAreaElement>("#psText");
+  const goBtn = body.querySelector<HTMLButtonElement>("#psGo");
+  const sync = () => {
+    const src = sourceText(), w = wordsIn(src), mins = Math.max(1, Math.round(w / 130));
+    const count = body.querySelector("#psCount");
+    if (count) count.textContent = w ? `${fmt(w)} words · about ${mins} min of lecture` : draft.src === "note" ? "Pick a note to summarize" : "";
+    const ready = src.trim().length >= 200;
+    if (goBtn) goBtn.disabled = !ready;
+    const what = body.querySelector("#psWhat");
+    if (what) what.textContent = ready ? `A new note${course0 ? ` in ${course0.name}` : ""} with up to ${draft.keys} markers` : draft.src === "note" ? "Pick one of your notes" : "Add a few paragraphs of the lecture";
+  };
+  sync();
+  if (text) text.oninput = () => { draft.text = text.value; sync(); const c = body.querySelector("#psClear"); if (!!c !== !!draft.text) renderKeep(body); };
+  body.querySelectorAll<HTMLButtonElement>("[data-src]").forEach(b => b.onclick = () => { draft.src = b.dataset.src as Source; if (draft.src !== "note") draft.noteId = ""; renderSummary(body); body.querySelector<HTMLElement>("#psText, .psnotes button, #psDrop")?.focus(); });
+  body.querySelectorAll<HTMLButtonElement>("[data-pick]").forEach(b => b.onclick = () => {
+    draft.noteId = b.dataset.pick!; const n = liveNotes().find(n => n.id === draft.noteId);
+    if (n) { draft.courseId = n.courseId; if (!draft.title || draft.title.startsWith("Summary: ")) draft.title = `Summary: ${n.title}`; }
+    renderKeep(body);
+  });
+  body.querySelector<HTMLButtonElement>("#psSample")?.addEventListener("click", () => { draft.text = SAMPLE_LECTURE; if (!draft.title) draft.title = "Biology 101, Lecture 7: Cellular respiration"; renderKeep(body); });
+  body.querySelector<HTMLButtonElement>("#psClear")?.addEventListener("click", () => { draft.text = ""; draft.file = ""; renderSummary(body); body.querySelector<HTMLElement>("#psText, #psDrop")?.focus(); });
+  body.querySelector<HTMLButtonElement>("#psUnfile")?.addEventListener("click", () => { draft.file = ""; draft.text = ""; renderSummary(body); });
+  const file = body.querySelector<HTMLInputElement>("#psFile"), drop = body.querySelector<HTMLElement>("#psDrop");
+  const load = async (f: File | undefined) => {
+    if (!f) return;
+    if (f.size > 2_000_000) { toast("That file is too big. Try a transcript under 2 MB."); return; }
+    const raw = await f.text();
+    draft.text = /\.(vtt|srt)$/i.test(f.name) || /^WEBVTT/.test(raw) ? captionsText(raw) : raw.replace(/\r/g, "").trim();
+    draft.file = f.name;
+    if (!draft.title) draft.title = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 140);
+    renderSummary(body);
+  };
+  if (file) file.onchange = () => void load(file.files?.[0]);
+  if (drop) {
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); void load(e.dataTransfer?.files[0]); };
+  }
   body.querySelector<HTMLInputElement>("#psTitle")!.oninput = e => { draft.title = (e.target as HTMLInputElement).value; };
-  body.querySelector<HTMLSelectElement>("#psCourse")?.addEventListener("change", e => { draft.courseId = (e.target as HTMLSelectElement).value; });
-  body.querySelectorAll<HTMLButtonElement>("[data-keys]").forEach(b => b.onclick = () => { draft.keys = +b.dataset.keys!; renderSummary(body); });
-  void aiHealth().then(h => { const p = body.querySelector("#psAi"); if (p) p.textContent = h.ai ? "Written by AI from your lecture. Counts as one AI request." : "AI isn't connected here, so the summary is made on this device by picking the lecture's key sentences."; });
-  body.querySelector<HTMLButtonElement>("#psGo")!.onclick = async () => {
-    const src = draft.noteId ? liveNotes().find(n => n.id === draft.noteId)?.plain || "" : draft.text;
-    draft.err = ""; draft.busy = true; draft.step = 0; renderSummary(body);
+  body.querySelector<HTMLSelectElement>("#psCourse")?.addEventListener("change", e => { draft.courseId = (e.target as HTMLSelectElement).value; sync(); });
+  body.querySelectorAll<HTMLButtonElement>("[data-keys]").forEach(b => b.onclick = () => { draft.keys = +b.dataset.keys!; body.querySelectorAll("[data-keys]").forEach(x => x.setAttribute("aria-checked", String(x === b))); sync(); });
+  body.querySelectorAll<HTMLButtonElement>("[data-open]").forEach(b => b.onclick = () => { const id = b.dataset.open!, open = O?.openNote; closePro(); open?.(id); });
+  void aiHealth().then(h => { const p = body.querySelector("#psAi"); if (p) p.textContent = h.ai ? "Written by AI from your lecture · one AI request" : "Made on this device from the lecture's key sentences (AI isn't connected here)"; });
+  if (goBtn) goBtn.onclick = async () => {
+    const src = sourceText();
+    draft.err = ""; draft.busy = true; draft.step = 0; renderKeep(body);
     try {
-      const r = await summarizeLecture({ text: src, title: draft.title, courseId: draft.courseId, keys: draft.keys, onStep: i => { draft.step = i; if (O && tab === "summary") renderSummary($("#proBody")!); } });
-      draft = { text: "", title: "", noteId: "", courseId: draft.courseId, keys: draft.keys, busy: false, step: -1, err: "" };
-      if (!O) return;
-      showDone(r.noteId, r.summary.title, r.markers, r.byAI);
+      const r = await summarizeLecture({ text: src, title: draft.title, courseId: draft.courseId, keys: draft.keys, onStep: i => { draft.step = i; if (O && tab === "summary") renderKeep($("#proBody")!); } });
+      draft = { text: "", title: "", noteId: "", courseId: draft.courseId, keys: draft.keys, busy: false, step: -1, err: "", src: draft.src === "note" ? "note" : "paste", file: "" };
+      keepSummary(r);
+      done = r; shown = {};
+      if (O && tab === "summary") { const b = $("#proBody")!; renderSummary(b); b.scrollTop = 0; }
     } catch (e) {
       draft.busy = false; draft.step = -1; draft.err = (e as Error).message || "Couldn't summarize that. Try again.";
-      if (O && tab === "summary") renderSummary($("#proBody")!);
+      if (O && tab === "summary") renderKeep($("#proBody")!);
     }
   };
 }
-function showDone(noteId: string, title: string, markers: number, byAI: boolean) {
-  const body = $("#proBody")!;
-  const n = liveNotes().find(n => n.id === noteId);
-  body.innerHTML = `<div class="psdone" style="--cc:${courseColor(n?.courseId)}"><span class="psok">✓</span><h2>${esc(n?.title || title)}</h2>
-    <p>Your summary is saved as a new note with <b>${markers} marker${markers === 1 ? "" : "s"}</b> on the key passages${byAI ? "" : " (made on this device)"}. They'll come up in Recall, and in the review games.</p>
-    <div class="row"><button class="btn primary" id="psOpen">Open the note</button><button class="btn" id="psMore">Summarize another</button><button class="btn" id="psPlay">🎮 Play them</button></div></div>`;
-  body.querySelector<HTMLButtonElement>("#psOpen")!.onclick = () => { const go = O?.openNote; closePro(); go?.(noteId); };
-  body.querySelector<HTMLButtonElement>("#psMore")!.onclick = () => render();
-  body.querySelector<HTMLButtonElement>("#psPlay")!.onclick = () => { tab = "games"; render(); };
+/** Re-draws the summary page where it is, keeping the scroll and the caret in the lecture. */
+function renderKeep(body: HTMLElement) {
+  const at = body.scrollTop, t = body.querySelector<HTMLTextAreaElement>("#psText"), focused = t && document.activeElement === t, sel = t ? [t.selectionStart, t.selectionEnd] : null;
+  renderSummary(body);
+  body.scrollTop = at;
+  const t2 = body.querySelector<HTMLTextAreaElement>("#psText");
+  if (focused && t2 && sel) { t2.focus(); t2.setSelectionRange(sel[0], sel[1]); }
+}
+/** The result: the new note's outline with its markers, and the recall questions they carry. */
+function showDone(body: HTMLElement, r: SummaryResult): void {
+  const n = liveNotes().find(n => n.id === r.noteId);
+  if (!n) { done = null; return renderSummary(body); }
+  const s = r.summary, quotes = new Set(s.key.map(k => k.quote));
+  const pointHtml = (p: string) => { const q = [...quotes].find(q => p.includes(q)); if (!q) return esc(p); const at = p.indexOf(q); return `${esc(p.slice(0, at))}<mark>${esc(q)}</mark>${esc(p.slice(at + q.length))}`; };
+  const points = s.sections.reduce((t, x) => t + x.points.length, 0);
+  body.innerHTML = `<div class="psdone" style="--cc:${courseColor(n.courseId)}">
+    <header class="psdhead"><span class="psok">${ic("tick")}</span>
+      <div><span class="nrcourse" style="--c:${courseColor(n.courseId)}">${esc(course(n.courseId)?.name || "")} · saved as a new note</span><h2>${esc(n.title)}</h2>
+      <div class="nrchips"><span>${ic("text")}${s.sections.length} section${s.sections.length === 1 ? "" : "s"}</span><span>${ic("page")}${points} point${points === 1 ? "" : "s"}</span><span>${ic("pin")}${r.markers} marker${r.markers === 1 ? "" : "s"}</span><span>${ic(r.byAI ? "sparkle" : "bolt")}${r.byAI ? "Written by AI" : "Made on this device"}</span></div></div></header>
+    <div class="psact"><button class="btn primary" id="psOpen">${ic("page")}Open the note</button><button class="btn" id="psReview">${ic("review")}Review it</button><button class="btn" id="psPlay">${ic("gamepad")}Play its markers</button><span class="grow"></span><button class="linkbtn" id="psMore">${ic("plus")}Summarize another</button></div>
+    <div class="pscols">
+      <article class="psprev" aria-label="The new note">
+        ${s.overview ? `<p class="psov">${esc(s.overview)}</p>` : ""}
+        ${s.sections.map(x => `<h3>${esc(x.heading)}</h3><ul>${x.points.map(p => `<li>${pointHtml(p)}</li>`).join("")}</ul>`).join("")}
+      </article>
+      <aside class="psqs"><h3>Recall questions <small>one per marker</small></h3>
+        ${s.key.length ? `<ol>${s.key.map((k, i) => `<li><p>${esc(k.q || `Why does this matter? “${k.quote}”`)}</p>${shown[i] ? `<div class="psa"><b>${esc(k.a || k.quote)}</b><small>${esc(k.why)}</small></div>` : `<button class="btn small" data-show="${i}">Show answer</button>`}</li>`).join("")}</ol>` : `<p class="frnone">No markers this time: the lecture was too short to pick out key passages.</p>`}
+      </aside>
+    </div></div>`;
+  const openIt = () => { const go = O?.openNote; closePro(); go?.(r.noteId); };
+  body.querySelector<HTMLButtonElement>("#psOpen")!.onclick = openIt;
+  body.querySelector<HTMLButtonElement>("#psMore")!.onclick = () => { done = null; renderSummary(body); body.scrollTop = 0; };
+  body.querySelector<HTMLButtonElement>("#psReview")!.onclick = () => { rv = { id: r.noteId, busy: false, err: "", all: rv.all, got: {} }; go("review"); };
+  body.querySelector<HTMLButtonElement>("#psPlay")!.onclick = () => { topic = n.courseId; go("games"); };
+  body.querySelectorAll<HTMLButtonElement>("[data-show]").forEach(b => b.onclick = () => { shown[+b.dataset.show!] = true; const at = body.scrollTop; showDone(body, r); body.scrollTop = at; });
+}
+
+/* ---------- note review ---------- */
+const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+function renderReview(body: HTMLElement) {
+  const n = rv.id ? liveNotes().find(x => x.id === rv.id) : null;
+  if (!n) { rv.id = null; return reviewPicker(body); }
+  const r = savedReviews()[n.id];
+  if (rv.busy || !r) {
+    body.innerHTML = `<div class="nr"><div class="nrhead"><button class="linkbtn back" id="nrBack">${ic("back")}Notes</button><div><span class="nrcourse" style="--c:${courseColor(n.courseId)}">${esc(course(n.courseId)?.name || "")}</span><h2>${esc(n.title || "Untitled")}</h2></div></div>
+      ${rv.err ? `<p class="pserr">${esc(rv.err)}</p><div class="row"><button class="btn primary" id="nrAgain">Try again</button></div>` : `<div class="nrbusy" aria-live="polite"><span class="nrspin" aria-hidden="true"></span><b>Reading your note…</b><small>Checking what's marked, what isn't, and what to ask you.</small></div>`}</div>`;
+    body.querySelector<HTMLButtonElement>("#nrBack")!.onclick = () => { rv = { ...rv, id: null, err: "" }; renderReview(body); };
+    body.querySelector<HTMLButtonElement>("#nrAgain")?.addEventListener("click", () => void runReview(n.id));
+    if (!rv.busy && !rv.err) void runReview(n.id);
+    return;
+  }
+  const max = Math.max(1, ...r.sections.map(s => s.chars)), changed = n.updatedAt > r.updatedAt;
+  const right = Object.values(rv.got).filter(Boolean).length, done = Object.keys(rv.got).length;
+  body.innerHTML = `<div class="nr">
+    <div class="nrhead"><button class="linkbtn back" id="nrBack">${ic("back")}Notes</button>
+      <div><span class="nrcourse" style="--c:${courseColor(n.courseId)}">${esc(course(n.courseId)?.name || "")}</span><h2>${esc(n.title || "Untitled")}</h2></div>
+      <div class="nrbtns"><button class="btn small" id="nrAgain">${ic("restore")}Review again</button><button class="btn small primary" id="nrOpen">Open note</button></div></div>
+    ${changed ? `<p class="nrstale">This note changed since this review. <button class="linkbtn" id="nrStale">Review it again</button></p>` : ""}
+    <div class="nrtop">
+      <div class="nrscore ${r.score >= 80 ? "hi" : r.score >= 55 ? "mid" : "lo"}" style="--p:${r.score}" role="img" aria-label="Review score ${r.score} out of 100"><b>${r.score}</b><small>review<br>score</small></div>
+      <div class="nrverdict"><p>${esc(r.verdict)}</p>
+        <div class="nrchips"><span>${ic("text")}${fmt(r.words)} words</span><span>${ic("pin")}${r.markers} marker${r.markers === 1 ? "" : "s"}</span><span>${ic("page")}${r.sections.length} part${r.sections.length === 1 ? "" : "s"}</span>${r.blind ? `<span class="warn">${ic("eyeOff")}${r.blind} blind spot${r.blind === 1 ? "" : "s"}</span>` : `<span class="ok">${ic("check")}no blind spots</span>`}</div>
+        <small>${r.byAI ? "Reviewed by AI" : "Reviewed on this device"} · ${ago(r.at)}</small></div>
+    </div>
+    <section class="nrcov"><h3>Coverage <small>each row is a part of the note; ● is a marker on it</small></h3>
+      <ol>${r.sections.map((s, i) => `<li class="${isBlind(s) ? "blind" : s.markers.length ? "lit" : ""}" style="--d:${i * 40}ms"><span class="nrt" title="${esc(s.start)}">${esc(s.title)}</span><span class="nrbar"><i style="width:${Math.max(4, (100 * s.chars) / max)}%"></i></span><span class="nrdots" aria-label="${s.markers.length} markers">${"●".repeat(Math.min(6, s.markers.length))}${s.markers.length > 6 ? "+" : ""}</span>${isBlind(s) ? `<button class="nrmark" data-mark>Blind spot · mark it${ic("forward")}</button>` : "<span></span>"}</li>`).join("")}</ol></section>
+    <div class="nrcols">
+      <section class="nrgood"><h3>${ic("check")}Working well</h3>${r.strengths.length ? `<ul>${r.strengths.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="frnone">Nothing stands out yet. Start with the fixes.</p>`}</section>
+      <section class="nrfix"><h3>${ic("pencil")}To work on</h3>${r.fixes.length ? `<ol>${r.fixes.map(f => `<li><b>${esc(f.issue)}</b>${f.quote ? `<q>${esc(f.quote)}</q>` : ""}<span>${esc(f.fix)}</span></li>`).join("")}</ol>` : `<p class="frnone">Nothing to fix. Nice work.</p>`}</section>
+    </div>
+    ${r.questions.length ? `<section class="nrcheck"><h3>Check yourself <small>answer in your head, then flip the card</small></h3>
+      <div class="nrcards">${r.questions.map((q, i) => `<div class="nrcard ${i in rv.got ? (rv.got[i] ? "got" : "miss") : ""}" data-q="${i}"><span class="nrqn">${i + 1}</span><p>${esc(q.q)}</p>
+        ${i in rv.got ? `<div class="nra"><p>${esc(q.a)}</p><small>${rv.got[i] ? `${ic("tick")}Got it` : "Not yet: worth another look"}</small></div>` : `<button class="btn small" data-reveal="${i}">Show answer</button><div class="nra" hidden><p>${esc(q.a)}</p><div class="row"><button class="btn small good" data-got="${i}" data-v="1">${ic("tick")}Got it</button><button class="btn small" data-got="${i}" data-v="0">Not yet</button></div></div>`}</div>`).join("")}</div>
+      ${done ? `<p class="nrtally">${right} of ${done} right${done === r.questions.length ? (right === done ? " · you know this note" : " · open the note and look again at the ones you missed") : ""}</p>` : ""}</section>` : ""}
+  </div>`;
+  const openIt = () => { const go = O?.openNote; closePro(); go?.(n.id); };
+  body.querySelector<HTMLButtonElement>("#nrBack")!.onclick = () => { rv = { ...rv, id: null, got: {} }; renderReview(body); };
+  body.querySelector<HTMLButtonElement>("#nrOpen")!.onclick = openIt;
+  body.querySelectorAll<HTMLButtonElement>("[data-mark]").forEach(b => b.onclick = openIt);
+  for (const sel of ["#nrAgain", "#nrStale"]) body.querySelector<HTMLButtonElement>(sel)?.addEventListener("click", () => { rv.got = {}; void runReview(n.id); });
+  body.querySelectorAll<HTMLButtonElement>("[data-reveal]").forEach(b => b.onclick = () => { const c = b.closest(".nrcard")!; b.remove(); c.querySelector<HTMLElement>(".nra")!.hidden = false; c.classList.add("flip"); });
+  body.querySelectorAll<HTMLButtonElement>("[data-got]").forEach(b => b.onclick = () => {
+    const at = body.scrollTop;
+    rv.got[+b.dataset.got!] = b.dataset.v === "1"; renderReview(body); body.scrollTop = at;
+  });
+}
+async function runReview(id: string) {
+  rv = { ...rv, id, busy: true, err: "", got: {} };
+  const body = $("#proBody");
+  if (body && tab === "review") renderReview(body);
+  try { keepReview(await reviewNote(id)); rv.busy = false; }
+  catch (e) { rv.busy = false; rv.err = (e as Error).message || "Couldn't review that note. Try again."; }
+  const b = $("#proBody");
+  if (O && tab === "review" && b && rv.id === id) { renderReview(b); b.scrollTop = 0; }
+}
+function reviewPicker(body: HTMLElement) {
+  const saved = savedReviews();
+  const all = liveNotes().filter(n => (n.plain || "").trim().length >= 40 || n.pdf).sort((a, b) => b.openedAt - a.openedAt);
+  const notes = rv.all ? all : all.slice(0, 9);
+  const counts = new Map<string, number>();
+  for (const m of liveMarkersOf()) counts.set(m.noteId, (counts.get(m.noteId) || 0) + 1);
+  body.innerHTML = `<div class="nrpick">
+    <div class="pgintro"><h2>Review a note</h2><p>Pick one of your notes and get a tutor's read of it: where it's covered by markers and where it isn't, what already works, what to fix, and questions to check yourself.</p></div>
+    ${notes.length ? `<div class="nrlist">${notes.map(n => { const r = saved[n.id], words = ((n.plain || "").match(/\S+/g) || []).length;
+      return `<button class="nrnote" data-note="${n.id}" style="--c:${courseColor(n.courseId)}"><span class="nrcourse">${esc(course(n.courseId)?.name || "")}</span><b>${esc(n.title || "Untitled")}</b>
+        <small>${fmt(words)} words · ${counts.get(n.id) || 0} marker${counts.get(n.id) === 1 ? "" : "s"} · opened ${ago(n.openedAt)}</small>
+        ${r ? `<span class="nrlast ${r.score >= 80 ? "hi" : r.score >= 55 ? "mid" : "lo"}">${r.score}<i>${n.updatedAt > r.updatedAt ? "changed since" : "last review"}</i></span>` : `<span class="nrgo">Review${ic("forward")}</span>`}</button>`; }).join("")}</div>
+      ${!rv.all && all.length > notes.length ? `<button class="linkbtn" id="nrAll">Show all ${all.length} notes</button>` : ""}`
+      : `<p class="frnone">Write or import a note first, then come back to review it.</p>`}
+  </div>`;
+  body.querySelectorAll<HTMLButtonElement>("[data-note]").forEach(b => b.onclick = () => { rv = { id: b.dataset.note!, busy: false, err: "", all: rv.all, got: {} }; renderReview(body); });
+  body.querySelector<HTMLButtonElement>("#nrAll")?.addEventListener("click", () => { rv.all = true; renderReview(body); });
 }

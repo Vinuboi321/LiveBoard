@@ -1,5 +1,6 @@
 import type { ChallengeQ } from "../sync";
 import { esc, reducedMotion } from "../util";
+import { ic } from "../icons";
 import { botAnswer, Q_TIME, qPoints, type Link } from "./mates";
 
 /* Quiz Duel: two classmates, the same questions in the same order, 15 seconds each. A right answer is worth 100,
@@ -29,7 +30,7 @@ export function playDuel(root: HTMLElement, o: Opts) {
       <div class="dlvs"><span>VS</span><small data-qn>${esc(o.title || "Quiz Duel")}</small></div>
       <div class="dlp them"><strong data-s="them">0</strong><div class="dlwho"><b>${esc(o.them)}</b><div class="dlpips" data-p="them"></div><em data-st></em></div><span class="dlav">${initial(o.them)}</span></div>
     </div>
-    <div class="dltug" aria-hidden="true"><i></i><span>⚡</span></div>
+    <div class="dltug" aria-hidden="true"><i></i><span>${ic("bolt")}</span></div>
     <div class="dltimer" aria-hidden="true"><i></i></div>
     <div class="dlstage" aria-live="polite"></div></div>`;
   const stage = root.querySelector<HTMLElement>(".dlstage")!, bar = root.querySelector<HTMLElement>(".dltimer i")!;
@@ -82,7 +83,7 @@ export function playDuel(root: HTMLElement, o: Opts) {
     mine[i] = qPoints(ok, left_);
     o.onAnswer?.(i, ok);
     mark(j, ok);
-    float(stage.querySelectorAll(".dlc")[j] as HTMLElement, ok ? `+${mine[i]}${left_ > 10 ? " ⚡" : ""}` : "+0", ok);
+    float(stage.querySelectorAll(".dlc")[j] as HTMLElement, ok ? `+${mine[i]}${left_ > 10 ? " fast" : ""}` : "+0", ok);
     if (opp.kind === "live") opp.link.send("ans", { i, pts: mine[i], ok });
     if (opp.kind === "ghost" && opp.detail) theirs[i] = Math.max(0, Math.min(200, Number(opp.detail[i]) || 0));
     afterMine();
@@ -171,7 +172,7 @@ export function lobby(root: HTMLElement, o: { me: string; them: string; host: bo
   let done = false, joined = false;
   const timers: number[] = [];
   root.innerHTML = `<div class="dllobby">
-    <div class="dlpair"><span class="dlav big meav">${initial(o.me)}</span><span class="dlspark" aria-hidden="true">⚡</span><span class="dlav big them waiting">${initial(o.them)}</span></div>
+    <div class="dlpair"><span class="dlav big meav">${initial(o.me)}</span><span class="dlspark" aria-hidden="true">${ic("versus")}</span><span class="dlav big them waiting">${initial(o.them)}</span></div>
     <h3 data-msg>${o.host ? `Waiting for ${esc(o.them)} to join…` : `Joining ${esc(o.them)}'s duel…`}</h3>
     <p class="dlnote">${o.host ? `${esc(o.them)} got a notice to join. The duel starts the moment they do.` : `Hang on while you connect.`}</p>
     <div class="row"><button class="btn" data-solo>${o.host ? "Play now; they can play later" : "Play it on your own"}</button><button class="linkbtn" data-cancel>Cancel</button></div></div>`;

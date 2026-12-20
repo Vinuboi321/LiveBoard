@@ -1,6 +1,7 @@
 import { liveMarkers, liveNotes, onChange, onRemote, state } from "../store";
 import type { Note } from "../types";
 import { $, esc, reducedMotion } from "../util";
+import { ic } from "../icons";
 
 /* What the study crew counts: pages finished, markers placed and markers mastered, each week (Monday to Sunday).
    A page is finished once it has real writing in it (about 70 words of your own; an imported PDF doesn't count on its
@@ -46,7 +47,8 @@ export function myWeek() {
   const rows = notes.map(n => ({ n, ...pageProgress(n, by.get(n.id) || 0) }));
   const t: Tally = { pages: rows.filter(r => r.done).length, markers: ms.filter(m => m.createdAt >= ws).length, mastered: ms.filter(m => m.mastery === 2 && m.updatedAt >= ws).length };
   const going = rows.filter(r => !r.done && (r.p > 0 || r.n.updatedAt > Date.now() - 2 * 864e5)).sort((a, b) => b.p - a.p || b.n.updatedAt - a.n.updatedAt).slice(0, 3);
-  return { ...t, points: points(t), going };
+  const finished = rows.filter(r => r.done).map(r => r.n).sort((a, b) => b.updatedAt - a.updatedAt);
+  return { ...t, points: points(t), going, finished };
 }
 
 /* ---------- finishing a page, while you write ---------- */
@@ -54,12 +56,15 @@ const DONE = "lb-pages-done";
 const doneIds = (): Set<string> | null => { try { const v = JSON.parse(localStorage.getItem(DONE) || "null"); return Array.isArray(v) ? new Set(v.map(String)) : null; } catch { return null; } };
 const keep = (s: Set<string>) => { try { localStorage.setItem(DONE, JSON.stringify([...s].slice(-400))); } catch { /* storage blocked */ } };
 let goalOf: () => number = () => 10;
+/** Who you just passed on the leaderboard, if anyone (src/friends/friends.ts knows the board). */
+let passedOf: (before: number, after: number) => string | null = () => null;
 
 /** Celebrates each page the moment it's finished: once per page, and only one you worked on here. A page that arrives
     finished (the welcome notes, an import, a lecture summary, an edit synced from another device) is counted quietly. */
 const quiet = new Set<string>();
-export function watchPages(goal: () => number) {
+export function watchPages(goal: () => number, passed?: (before: number, after: number) => string | null) {
   goalOf = goal;
+  if (passed) passedOf = passed;
   let t = 0;
   onRemote((k, ids) => { for (const id of ids) { const n = k === "notes" ? id : k === "markers" ? state.markers.get(id)?.noteId : null; if (n) quiet.add(n); } });
   onChange(k => { if (k !== "notes" && k !== "markers") return; clearTimeout(t); t = window.setTimeout(check, 400); });
@@ -76,26 +81,54 @@ function check(first = false) {
   if (fresh.length && document.visibilityState === "visible") celebrate(fresh[0].title);
 }
 
+/** A finished page, made a moment of: the page gets stamped, its block drops into the week, the milestone it reached is
+    named, confetti, and then the card flies into the Crew tab. Nothing takes the focus, so writing carries on. */
 function celebrate(title: string) {
   $("#pagedone")?.remove();
-  const w = myWeek(), goal = goalOf(), hit = w.pages === goal;
+  const w = myWeek(), goal = goalOf(), n = w.pages, hit = n === goal, over = n > goal;
+  const passed = passedOf(w.points - POINTS.page, w.points);
+  const half = Math.ceil(goal / 2);
+  const line = hit ? `That's ${goal} page${goal === 1 ? "" : "s"} this week. Weekly goal hit!`
+    : n === 1 ? "First page this week. The streak starts here."
+    : over ? `${n - goal} past your weekly goal. Unstoppable.`
+    : goal >= 4 && n === half ? `Halfway to your goal: ${goal - n} to go.`
+    : `${goal - n} more to hit your weekly goal.`;
+  const blocks = Array.from({ length: Math.min(30, Math.max(goal, n)) }, (_, i) => `<i class="${i < n - 1 ? (i >= goal ? "over" : "on") : i === n - 1 ? "new" + (i >= goal ? " over" : "") : ""}" style="--i:${i}"></i>`).join("");
   const el = document.createElement("div");
-  el.id = "pagedone"; el.className = "pagedone" + (hit ? " goal" : "");
+  el.id = "pagedone"; el.className = "pagedone" + (hit ? " goal" : over ? " over" : "");
   el.setAttribute("role", "status");
-  el.innerHTML = `<span class="pdicon" aria-hidden="true">${hit ? "🏆" : "📄"}</span><div><b>${hit ? "Weekly goal hit!" : "Page complete!"} <em>+${POINTS.page} pts</em></b>
-    <span>${esc(title)}</span><i class="pdbar" style="--p:${Math.min(100, (100 * w.pages) / Math.max(1, goal))}%"></i><small>${w.pages} of ${goal} pages this week · ${w.points} pts</small></div>`;
+  el.innerHTML = `<div class="pdpage" aria-hidden="true"><i></i><i></i><i></i><i></i><span class="pdstamp">${hit ? "GOAL!" : "DONE"}</span></div>
+    <div class="pdtext"><b>${hit ? "Weekly goal hit!" : "Page complete!"} <em>+${POINTS.page} pts</em></b>
+      <span class="pdtitle">${esc(title || "Untitled")}</span>
+      <span class="pdline">${esc(line)}</span>${passed ? `<span class="pdpass">${ic("up")} ${esc(passed)}</span>` : ""}
+      <div class="pdblocks" aria-hidden="true">${blocks}</div>
+      <small>${n} of ${goal} pages this week · ${w.points} pts</small></div>`;
   document.body.appendChild(el);
+  dispatchEvent(new Event("lb-crew")); // the Crew tab's ring and count catch up
   if (!reducedMotion()) {
-    const r = el.getBoundingClientRect();
-    for (let i = 0; i < 14; i++) {
-      const s = document.createElement("span");
-      s.className = "frburst"; s.textContent = ["📄", "✨", "⭐", "🎉"][i % 4];
-      const a = -Math.PI / 2 + (i / 13 - 0.5) * Math.PI * 1.1, d = 70 + Math.random() * 70;
-      s.style.cssText = `left:${r.left + 28}px;top:${r.top + 24}px;--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d}px;--r:${(Math.random() * 2 - 1) * 70}deg`;
+    const r = el.querySelector(".pdpage")!.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const colors = ["var(--g1)", "var(--g2)", "var(--g3)", "var(--g4)", "var(--g5)", "var(--g6)", "var(--g7)"], count = hit ? 56 : 34;
+    for (let i = 0; i < count; i++) {
+      const s = document.createElement("span"), emoji = i % 6 === 0;
+      s.className = emoji ? "frburst" : "pdconf";
+      if (emoji) { s.innerHTML = ic(hit ? ["trophy", "star", "medal"][i % 3] : ["page", "sparkle", "star"][i % 3]); s.style.color = colors[i % colors.length]; }
+      else s.style.background = colors[i % colors.length];
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.5, d = 90 + Math.random() * (hit ? 190 : 130);
+      s.style.cssText += `;left:${cx}px;top:${cy}px;--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d}px;--r:${(Math.random() * 2 - 1) * 540}deg;--d:${Math.round(Math.random() * 120)}ms`;
       document.body.appendChild(s);
-      setTimeout(() => s.remove(), 900);
+      setTimeout(() => s.remove(), 1500);
     }
   }
-  setTimeout(() => el.classList.add("out"), 4200);
-  setTimeout(() => el.remove(), 4700);
+  // off into the Crew tab, which takes the points with a little bounce
+  setTimeout(() => {
+    const tab = $("#frBtn");
+    if (tab && !reducedMotion()) {
+      const a = el.getBoundingClientRect(), b = tab.getBoundingClientRect();
+      el.style.setProperty("--fx", `${b.left + b.width / 2 - (a.left + a.width / 2)}px`);
+      el.style.setProperty("--fy", `${b.top + b.height / 2 - (a.top + a.height / 2)}px`);
+      el.classList.add("fly");
+      setTimeout(() => { tab.classList.remove("gain"); void tab.offsetWidth; tab.classList.add("gain"); tab.dataset.gain = `+${POINTS.page}`; setTimeout(() => tab.classList.remove("gain"), 1400); }, 520);
+    } else el.classList.add("out");
+  }, hit ? 4600 : 4000);
+  setTimeout(() => el.remove(), hit ? 5200 : 4600);
 }

@@ -144,6 +144,7 @@ export interface FocusEntry { at: number; mins: number; markers: number; rounds:
 export interface Meta {
   key: "meta";
   studyDays: string[];
+  restoredDays?: string[]; // Pro: missed days filled in to mend a broken streak. They count for the streak, never as days studied
   points: number;
   scope: "due" | "night" | "week" | "unit"; // recall filter; "due" = everything due
   showTools: boolean;

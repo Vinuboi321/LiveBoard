@@ -1,5 +1,7 @@
-import { classMates, currentUser, declineChallenge, duelChannel, finishChallenge, myChallenges, sendChallenge, subscribeChallenges, syncConfigured,
-  type Challenge, type ChallengeGame, type ChallengeQ, type Classmate } from "../sync";
+import { classMates, classmateMap, classPreview, crewInvite, crewRemove, currentUser, declineChallenge, joinClass, duelChannel, finishChallenge, myChallenges, myMapSharing, sendChallenge, setMapSharing, subscribeChallenges, syncConfigured,
+  type Challenge, type ChallengeGame, type ChallengeQ, type Classmate, type MapMark, type MapShare } from "../sync";
+import type { MarkerType } from "../types";
+import { state } from "../store";
 import { gameDeck } from "../pro/deck";
 
 /* Where classmates and challenges come from: the server when you're signed in (src/sync.ts), or else a few practice
@@ -20,7 +22,21 @@ export type Mates = {
   channel(id: string, onMsg: (event: string, payload: Record<string, unknown>) => void): Link | null;
   /** In practice: how well a practice classmate does (0 to 1). */
   skill(id: string): number;
+  /** A classmate's marker map, if they share it with that class (empty if not). */
+  map(classId: string, userId: string): Promise<MapMark[]>;
+  /** Your classes, and whether you share your map with each. Practice classmates have nothing to share with. */
+  sharing(): Promise<MapShare[]>;
+  share(classId: string, on: boolean): Promise<boolean>;
+  /** Your crew's invite code, for your link (the crew is made the first time). */
+  invite(): Promise<string>;
+  /** Whose crew an invite code is, and how many are in it; null when no crew has that code. */
+  preview(code: string): Promise<CrewInfo | null>;
+  join(code: string): Promise<void>;
+  /** Takes someone out of your crew, or (with your own id) you out of theirs. */
+  remove(classId: string, userId: string): Promise<void>;
 };
+export type CrewInfo = { name: string; owner: string; people: number };
+const display = () => state.meta.displayName?.trim() || "Student";
 
 export const Q_TIME = 15; // seconds a question stays open
 /** Points for one question: 100 for a right answer and up to 100 more for answering fast. The server allows up to 200. */
@@ -62,16 +78,51 @@ const server: Mates = {
   decline: async id => { await declineChallenge(id); },
   subscribe: cb => subscribeChallenges(cb),
   channel: (id, onMsg) => duelChannel(id, onMsg),
-  skill: () => 0
+  skill: () => 0,
+  map: (c, u) => classmateMap(c, u),
+  sharing: () => myMapSharing(),
+  share: (c, on) => setMapSharing(c, on),
+  invite: async () => { const r = await crewInvite(display()); if (!r) throw new Error("Couldn't make your invite link. Try again."); return r.code; },
+  preview: async code => { const p = await classPreview(code); return p && p.kind === "crew" ? { name: p.name, owner: p.teacher || p.name.replace(/'s crew$/, ""), people: p.students } : null; },
+  join: async code => { try { await joinClass(code, display()); } catch (e) { throw new Error(/no class has/i.test((e as Error).message) ? "No crew has that link." : (e as Error).message); } },
+  remove: async (c, u) => { await crewRemove(c, u); }
 };
 
 /* ---------- practice ---------- */
-const CLASS = "practice-class";
+const CLASS = "practice-class", CREW = "practice-crew";
+/** Who "you" are in practice: the owner of the practice crew. */
+export const PRACTICE_ME = "p-me";
 const PEOPLE: (Classmate & { skill: number })[] = [
-  { classId: CLASS, className: "AP Biology (practice)", userId: "p-priya", name: "Priya", pages: 5, markers: 21, mastered: 7, skill: 0.82 },
-  { classId: CLASS, className: "AP Biology (practice)", userId: "p-marcus", name: "Marcus", pages: 3, markers: 11, mastered: 4, skill: 0.66 },
-  { classId: CLASS, className: "AP Biology (practice)", userId: "p-jo", name: "Jo", pages: 1, markers: 6, mastered: 1, skill: 0.5 }
+  { classId: CREW, className: "Your crew (practice)", userId: "p-maya", name: "Maya", pages: 9, markers: 24, mastered: 6, sharesMap: true, kind: "crew", ownerId: PRACTICE_ME, skill: 0.78 },
+  { classId: CREW, className: "Your crew (practice)", userId: "p-jordan", name: "Jordan", pages: 5, markers: 16, mastered: 7, sharesMap: false, kind: "crew", ownerId: PRACTICE_ME, skill: 0.6 },
+  { classId: CREW, className: "Your crew (practice)", userId: "p-sam", name: "Sam", pages: 7, markers: 12, mastered: 4, sharesMap: true, kind: "crew", ownerId: PRACTICE_ME, skill: 0.7 },
+  { classId: CLASS, className: "AP Biology (practice)", userId: "p-priya", name: "Priya", pages: 5, markers: 21, mastered: 7, sharesMap: true, skill: 0.82 },
+  { classId: CLASS, className: "AP Biology (practice)", userId: "p-marcus", name: "Marcus", pages: 3, markers: 11, mastered: 4, sharesMap: true, skill: 0.66 },
+  { classId: CLASS, className: "AP Biology (practice)", userId: "p-jo", name: "Jo", pages: 1, markers: 6, mastered: 1, sharesMap: false, skill: 0.5 }
 ];
+/* what practice classmates have marked lately, for their maps */
+const TOPICS: [string, string[]][] = [
+  ["Cellular respiration", ["Glycolysis happens in the cytoplasm and needs no oxygen", "Why does the Krebs cycle stop without oxygen if it never uses it?", "ATP synthase spins like a turbine as protons flow back", "NADH carries the electrons to the transport chain", "Net yield: about 32 ATP per glucose", "Fermentation only exists to regenerate NAD+"]],
+  ["Photosynthesis", ["The light reactions happen in the thylakoid membrane", "What does the Calvin cycle actually fix, and where?", "Chlorophyll absorbs red and blue light, reflects green", "RuBisCO is the most common enzyme on Earth", "C4 plants split carbon fixation from the Calvin cycle in space"]],
+  ["DNA replication", ["Helicase unzips the double helix at the origin", "Why is the lagging strand built in pieces?", "Okazaki fragments are joined by ligase", "DNA polymerase only adds nucleotides to the 3′ end", "Primase lays down a short RNA primer first"]],
+  ["Natural selection", ["Variation + inheritance + selection + time", "Fitness means reproductive success, not strength", "Is a vestigial structure evidence of common ancestry?", "Genetic drift matters most in small populations", "Hardy-Weinberg: p² + 2pq + q² = 1"]],
+  ["Enzymes", ["The active site fits the substrate, then shifts to grip it", "Competitive vs non-competitive inhibition: which one more substrate beats?", "Enzymes lower activation energy, not ΔG", "Past the optimum temperature the enzyme denatures"]]
+];
+function rand(key: string) { let h = 2166136261; for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296; }
+function practiceMap(p: Classmate): MapMark[] {
+  const r = rand(p.userId), n = Math.max(4, Math.min(18, p.markers)), now = Date.now();
+  const topics = [...TOPICS].sort(() => r() - 0.5).slice(0, Math.max(2, Math.min(5, Math.ceil(n / 4))));
+  const out: MapMark[] = [];
+  for (let i = 0; out.length < n && i < 40; i++) {
+    const [title, lines] = topics[i % topics.length], text = lines[Math.floor(i / topics.length)];
+    if (!text) continue;
+    const type: MarkerType = text.endsWith("?") ? "question" : /[=²+]/.test(text) ? "math" : i % 3 ? "explain" : "note";
+    out.push({ id: `${p.userId}-m${i}`, noteId: `${p.userId}-${title}`, noteTitle: title, text, type, at: now - Math.round((0.05 + r() * 9) * 864e5), links: [] });
+  }
+  // a few links between ideas, as a classmate would make
+  for (let i = 0; i + 3 < out.length; i += 4) if (r() < 0.7) out[i].links.push(out[i + 3].id);
+  return out.sort((a, b) => b.at - a.at);
+}
 function practice(): Mates {
   const list: (Challenge & { who: string })[] = [];
   const listeners = new Set<(id: string, kind: "new" | "changed") => void>();
@@ -117,11 +168,19 @@ function practice(): Mates {
     decline: async id => { const c = list.find(x => x.id === id); if (c) c.declined = true; },
     subscribe: cb => { listeners.add(cb); return () => { listeners.delete(cb); }; },
     channel: () => null,
+    map: async (_c, u) => { const p = PEOPLE.find(x => x.userId === u); return p?.sharesMap ? practiceMap(p) : []; },
+    sharing: async () => [],
+    share: async () => { throw new Error("Sign in to share your map with your crew and classmates."); },
+    invite: async () => (practiceCode ||= Array.from({ length: 7 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)]).join("")),
+    preview: async () => { throw new Error(noAccount()); },
+    join: async () => { throw new Error(noAccount()); },
+    remove: async (_c, u) => { const i = PEOPLE.findIndex(p => p.userId === u && p.kind === "crew"); if (i >= 0) PEOPLE.splice(i, 1); },
     skill: id => PEOPLE.find(p => p.userId === list.find(c => c.id === id)?.who)?.skill ?? 0.7
   };
 }
 
-let practiceSrc: Mates | null = null;
+let practiceSrc: Mates | null = null, practiceCode = "";
+const noAccount = () => (syncConfigured() ? "Sign in to join a crew." : "Crews need an account, which isn't set up in this version.");
 /** The server once you're signed in; practice classmates otherwise. */
 export const mates = (): Mates => (syncConfigured() && currentUser() ? server : (practiceSrc ||= practice()));
 /** Practice classmates even when signed in (someone with no classmates yet can still try a duel). */

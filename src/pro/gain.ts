@@ -7,7 +7,7 @@ import type { Gain, Level } from "./stats";
 export function gainView(g: Gain) {
   const up = g.after.level > g.before.level;
   return `<div class="gmgain ${up ? "up" : ""}">
-    <div class="gmxprow"><span class="gmxpn">+${g.xp} XP</span><span class="gmlv">Level <b data-lv>${g.before.level}</b></span><span class="gmbar"><i data-from="${g.before.pct}" data-to="${up ? 100 : g.after.pct}" style="width:${g.before.pct}%"></i></span>${up ? `<span class="gmup" hidden>Level up! 🎉</span>` : ""}</div>
+    <div class="gmxprow"><span class="gmxpn">+${g.xp} XP</span><span class="gmlv">Level <b data-lv>${g.before.level}</b></span><span class="gmbar"><i data-from="${g.before.pct}" data-to="${up ? 100 : g.after.pct}" style="width:${g.before.pct}%"></i></span>${up ? `<span class="gmup" hidden>Level up!</span>` : ""}</div>
     ${g.topics.length ? `<div class="gmtopics">${g.topics.slice(0, 3).map(t => `<span>${esc(t.name)} <b>${t.acc}%</b>${t.delta ? `<em class="${t.delta > 0 ? "up" : "down"}">${t.delta > 0 ? "▲" : "▼"} ${Math.abs(t.delta)}</em>` : ""}</span>`).join("")}</div>` : ""}
   </div>`;
 }
