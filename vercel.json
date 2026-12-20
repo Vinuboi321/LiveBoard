@@ -5,6 +5,12 @@
   "functions": {
     "api/marker.ts": {
       "maxDuration": 30
+    },
+    "api/pro.ts": {
+      "maxDuration": 15
+    },
+    "api/stripe-webhook.ts": {
+      "maxDuration": 15
     }
   },
   "headers": [

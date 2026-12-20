@@ -1,6 +1,8 @@
 import "./pro.css";
 import { legalUrl } from "../legal";
-import { CHECKOUT_URL, isPro, onPro, PLANS, proState, setPro, TRIAL_DAYS, trialLeft, trialUsed, type PlanId } from "./plan";
+import { activateLaunch, hadLaunch, isPro, launchOpen, onPro, PLANS, proState, type PlanId } from "./plan";
+import { checkoutKnown, checkoutOpen, onBilling, signedIn, startCheckout } from "./billing";
+import { launchLastDay, referralCard, signInLine, wireReferral, wireYours, yoursView } from "./referral";
 import { gameDeck, topicCounts } from "./deck";
 import { cardArt } from "./gameart";
 import { pairupCard } from "./art/pairup";
@@ -20,6 +22,7 @@ import { openFriends } from "../friends/friends";
 type Tab = "games" | "summary";
 interface Opts { tab?: Tab; openNote: (id: string) => void; onClose?: () => void }
 let O: Opts | null = null, tab: Tab = "games", plan: PlanId = "yearly", stopGame: (() => void) | null = null, offPro: (() => void) | null = null;
+let yours = false; // the "Your Pro" view, over the tab
 let topic: string | null = null; // the course the games ask about; null: all of them
 let draft = { text: "", title: "", noteId: "", courseId: "", keys: 5, busy: false, step: -1, err: "" };
 
@@ -40,7 +43,7 @@ export function openPro(o: Opts) {
   document.body.appendChild(el);
   el.querySelector<HTMLButtonElement>(".proclose")!.onclick = closePro;
   el.addEventListener("click", e => { if (e.target === el) closePro(); });
-  el.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab as Tab; endGame(); render(); });
+  el.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab as Tab; yours = false; endGame(); render(); });
   addEventListener("keydown", onEsc);
   offPro = onPro(render);
   render();
@@ -61,13 +64,16 @@ function render() {
   if (!body || !O) return;
   document.querySelectorAll<HTMLElement>("#pro [data-tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
   body.scrollTop = 0;
-  if (!isPro()) { body.innerHTML = paywall(); wirePaywall(body); return; }
+  if (!isPro()) { yours = false; body.innerHTML = paywall(); wirePaywall(body); return; }
+  if (yours) { body.innerHTML = yoursView(); wireYours(body, () => { yours = false; render(); }, signInFromPro); return; }
   if (tab === "games") renderGames(body); else renderSummary(body);
 }
 
 /* ---------- paywall ---------- */
+/* During the launch (until LAUNCH_ENDS in plan.ts): no prices, one "Activate Pro". After it: the plans with checkout on
+   Stripe, and "Refer a friend". Markup hooks are listed at the top of referral.ts. */
 function paywall() {
-  const what = tab === "games" ? "Review games" : "Lecture summaries";
+  const what = tab === "games" ? "Review games" : "Lecture summaries", launch = launchOpen();
   return `<div class="pw">
     <div class="pwhero">
       <div class="pwart" aria-hidden="true"><span>🏰</span><span>⚓</span><span>🖍️</span><span>⚔️</span><span>🎙️</span></div>
@@ -84,20 +90,53 @@ function paywall() {
         <li><i>⚔️</i><div><b>Quiz Duel</b><span>Take on a classmate with the same questions: live 1v1, or beat their score.</span></div></li>
         <li><i>🎙️</i><div><b>Lecture summary</b><span>Paste a lecture or pick a note: get a summary with markers already on what matters.</span></div></li>
       </ul>
-      <div class="pwplans">
-        <div class="pwpick" role="radiogroup" aria-label="Plan">${(Object.keys(PLANS) as PlanId[]).map(id => `<button role="radio" aria-checked="${id === plan}" data-plan="${id}"><span class="pl">${PLANS[id].label}</span><span class="pp"><b>${PLANS[id].price}</b>${PLANS[id].per}</span><span class="pn ${id === "yearly" ? "save" : ""}">${PLANS[id].note}</span></button>`).join("")}</div>
-        <button class="btn primary pwgo" id="pwGo" ${!CHECKOUT_URL && trialUsed() ? "disabled" : ""}>${CHECKOUT_URL ? `Upgrade · ${PLANS[plan].price}${PLANS[plan].per}` : trialUsed() ? "Your free trial has ended" : `Start ${TRIAL_DAYS}-day free trial`}</button>
-        <p class="pwfine">${CHECKOUT_URL ? `${PLANS[plan].price}${PLANS[plan].per}, renewing each ${plan === "yearly" ? "year" : "month"} until you cancel. Cancel any time. <a href="${legalUrl("terms")}#pro" target="_blank" rel="noopener">Renewal and refunds</a>. Checkout opens in a new tab. Everything free in LiveBoard stays free.` : trialUsed() ? "Payments aren't connected yet, so Pro can't be bought here. Everything free in LiveBoard stays free." : `Payments aren't connected yet, so this turns Pro on for this device for ${TRIAL_DAYS} days. No card needed, and it doesn't turn into a paid plan. Everything free in LiveBoard stays free.`}</p>
-      </div>
-    </div></div>`;
+      ${launch ? `<div class="pwplans pwlaunch">
+        <span class="pwfree">Free while LiveBoard launches</span>
+        <button class="btn primary pwgo" id="pwGo">Activate Pro</button>
+        <p class="pwfine">No card needed. Pro stays on for this device through ${esc(launchLastDay())}. Everything free in LiveBoard stays free.</p>
+      </div>` : buyBox()}
+    </div>
+    ${launch ? "" : referralCard()}</div>`;
 }
+/** The plans and the checkout button (after the launch). */
+function buyBox() {
+  const open = checkoutKnown(), inAcct = signedIn(), p = PLANS[plan];
+  const go = !inAcct ? "" : open === false ? `<button class="btn primary pwgo" id="pwGo" disabled>Buying Pro isn't open yet</button>`
+    : `<button class="btn primary pwgo" id="pwGo" ${open === null ? "disabled" : ""}>Continue · ${p.price} ${p.per}</button>`;
+  const fine = inAcct && open === false ? "Pro can't be bought here just yet. Referring a friend still gets you free months, and everything free in LiveBoard stays free."
+    : `${p.price} ${p.per}, renewing each ${plan === "yearly" ? "year" : "month"} until you cancel. Cancel any time. <a href="${legalUrl("terms")}#pro" target="_blank" rel="noopener">Renewal and refunds</a>. Payment is on Stripe. Everything free in LiveBoard stays free.`;
+  return `<div class="pwplans pwbuy" data-open="${open === true}">
+    ${hadLaunch() ? `<p class="pwthanks">Thanks for trying Pro while LiveBoard launched. Keep it with a plan, or get free months by referring friends.</p>` : ""}
+    <div class="pwpick" role="radiogroup" aria-label="Plan">${(Object.keys(PLANS) as PlanId[]).map(id => `<button role="radio" aria-checked="${id === plan}" data-plan="${id}"><span class="pl">${PLANS[id].label}</span><span class="pp"><b>${PLANS[id].price}</b>${PLANS[id].per}</span><span class="pn ${id === "yearly" ? "save" : ""}">${PLANS[id].note}</span></button>`).join("")}</div>
+    ${inAcct ? "" : signInLine()}
+    ${go}
+    <p class="pwfine">${fine}</p>
+  </div>`;
+}
+/** Sign in lives in Settings → Account. */
+function signInFromPro() { closePro(); void import("../settings").then(m => m.openSettings("account")); }
 function wirePaywall(body: HTMLElement) {
-  body.querySelectorAll<HTMLButtonElement>("[data-plan]").forEach(b => b.onclick = () => { plan = b.dataset.plan as PlanId; render(); });
-  body.querySelector<HTMLButtonElement>("#pwGo")!.onclick = () => {
-    if (CHECKOUT_URL) { const u = new URL(CHECKOUT_URL); u.searchParams.set("plan", plan); open(u.toString(), "_blank", "noopener"); return; }
-    setPro(true, plan, true);
-    toast("Pro is on for this device. Have fun!", 4000);
+  body.querySelector<HTMLButtonElement>("#pwSignIn")?.addEventListener("click", signInFromPro);
+  if (launchOpen()) {
+    body.querySelector<HTMLButtonElement>("#pwGo")!.onclick = () => { if (activateLaunch()) toast("Pro is on. Have fun!", 4000); else render(); };
+    return;
+  }
+  const box = body.querySelector<HTMLElement>(".pwbuy")!;
+  const wireBuy = () => {
+    box.querySelectorAll<HTMLButtonElement>("[data-plan]").forEach(b => b.onclick = () => { plan = b.dataset.plan as PlanId; redraw(); box.querySelector<HTMLButtonElement>(`[data-plan="${plan}"]`)?.focus(); });
+    box.querySelector<HTMLButtonElement>("#pwSignIn")?.addEventListener("click", signInFromPro);
+    const go = box.querySelector<HTMLButtonElement>("#pwGo");
+    if (go) go.onclick = async () => {
+      go.disabled = true; go.textContent = "Opening checkout…";
+      try { await startCheckout(plan); } catch (e) { toast((e as Error).message, 5000); redraw(); }
+    };
   };
+  // redrawn in place (not the whole screen) when the plan changes or the server answers
+  const redraw = () => { if (!box.isConnected) return; const t = document.createElement("div"); t.innerHTML = buyBox(); box.replaceChildren(...t.firstElementChild!.childNodes); box.dataset.open = String(checkoutKnown() === true); wireBuy(); };
+  wireBuy();
+  const off = onBilling(() => { if (!box.isConnected) off(); else redraw(); });
+  wireReferral(body, signInFromPro);
+  if (signedIn() && checkoutKnown() === null) void checkoutOpen();
 }
 
 /* ---------- games ---------- */
@@ -139,7 +178,7 @@ function renderGames(body: HTMLElement) {
       <div class="pgtxt"><span class="pgtag">With classmates</span><h3>Quiz Duel</h3><p>Challenge someone in your class: the same questions from your markers, 15 seconds each. Play live 1v1, or set a score for them to beat. Every game above can be played against a classmate too.</p></div>
       <div class="pgstats">${g.games.quiz?.plays ? `<span><b>${g.vs.w}</b>won</span><span><b>${g.vs.l}</b>lost</span><span><b>${g.vs.t}</b>tied</span>${spark(g.games.quiz.recent)}` : `<span class="pgnew">Your record against classmates shows here</span>`}</div>
       <div class="pgfoot"><span></span><button class="btn primary" id="pgDuel">Challenge</button></div></article></div>
-    <p class="pgfine">Games don't change your recall schedule; Recall and Cram do. ${st?.trial ? `Free trial: ${trialLeft()} day${trialLeft() === 1 ? "" : "s"} left. <button class="linkbtn" id="proOff">End the trial now</button>` : ""}</p></div>`;
+    <p class="pgfine">Games don't change your recall schedule; Recall and Cram do. ${st ? `<button class="linkbtn" id="proYours">${st.source === "stripe" ? "Manage your Pro" : launchOpen() ? "Your Pro" : "Your Pro · Refer a friend"}</button>` : ""}</p></div>`;
   body.querySelectorAll<HTMLButtonElement>("[data-play]").forEach(b => b.onclick = () => play(b.dataset.play as GameId, deck));
   body.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(b => b.onclick = () => play(b.dataset.g as GameId, deck, b.dataset.mode));
   body.querySelector<HTMLButtonElement>("#pgDaily")?.addEventListener("click", playDaily);
@@ -155,7 +194,7 @@ function renderGames(body: HTMLElement) {
   body.querySelectorAll<HTMLButtonElement>("[data-topic]").forEach(b => b.onclick = () => { topic = b.dataset.topic || null; renderGames(body); });
   body.querySelectorAll<HTMLButtonElement>("[data-vs]").forEach(b => b.onclick = () => { closePro(); openFriends({ tab: "duels", game: b.dataset.vs as GameId }); });
   body.querySelector<HTMLButtonElement>("#pgDuel")!.onclick = () => { closePro(); openFriends({ tab: "duels", game: "quiz" }); };
-  body.querySelector<HTMLButtonElement>("#proOff")?.addEventListener("click", () => { setPro(false); toast("The free trial has ended on this device."); });
+  body.querySelector<HTMLButtonElement>("#proYours")?.addEventListener("click", () => { yours = true; render(); });
 }
 /** Today's challenge, one tap from the top of the tab, with your run of days. */
 function dailyTile() {

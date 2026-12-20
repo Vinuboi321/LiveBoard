@@ -552,5 +552,7 @@ reset role;
 
 -- classmate challenges and the study crew
 \ir challenges.sql
+-- Pro grants and referrals
+\ir billing.sql
 
 \echo 'ALL SQL CHECKS PASS'

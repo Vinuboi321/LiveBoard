@@ -10,7 +10,7 @@ import { playVsGame, raceChart } from "./vsgame";
 import { GAMES, onAnswers } from "../pro/games";
 import { dropAnswers, gameStats, noteAnswer, recordGame, type Gain } from "../pro/stats";
 import { animateGain, gainView } from "../pro/gain";
-import { CHECKOUT_URL, isPro, onPro, PLANS, setPro, TRIAL_DAYS, trialLeft, trialUsed } from "../pro/plan";
+import { activateLaunch, isPro, onPro, proOffer } from "../pro/plan";
 
 /* Study crew. Your week (pages finished, markers placed and mastered, points), a leaderboard with your crew and your
    classmates, challenges against classmates (a Quiz Duel or a Pro game, the same questions, live or one after the
@@ -276,15 +276,15 @@ function duelsTab() {
 function lockedDuels() {
   const waiting = (chs || []).filter(c => !c.mine && c.myScore === null && !c.declined);
   const names = [...new Set(waiting.map(c => c.them))];
-  const cta = CHECKOUT_URL ? `Upgrade · ${PLANS.monthly.price}${PLANS.monthly.per}` : trialUsed() ? "Your free trial has ended" : `Start ${TRIAL_DAYS}-day free trial`;
+  const offer = proOffer();
   return `<div class="frlock" id="frLock">
     <div class="frlockart" aria-hidden="true"><span>⚡</span><span>⚔️</span><span>🎯</span></div>
     <span class="frpro big">LiveBoard Pro</span>
     <h3>Classmate games are part of Pro</h3>
     <p>Take on someone in your class with the same questions, made from your markers, in a Quiz Duel, Tower Siege, Fleet Hunt or Marker Rush: <b>live 1v1</b> at the same moment, or set a score for them to <b>beat</b>.</p>
     ${names.length ? `<div class="frlockwait"><span class="frmav sm">${initial(names[0])}</span><b>${esc(names.length === 1 ? names[0] : `${names[0]} and ${names.length - 1} other${names.length === 2 ? "" : "s"}`)} challenged you.</b> Go Pro to play ${waiting.length === 1 ? "it" : "them"}.</div>` : ""}
-    <div class="row"><button class="btn primary big" data-gopro ${!CHECKOUT_URL && trialUsed() ? "disabled" : ""}>${cta}</button><button class="btn" data-seepro>See everything in Pro</button></div>
-    <p class="frfine">${CHECKOUT_URL ? "Checkout opens in a new tab." : trialUsed() ? "Payments aren't connected yet, so Pro can't be bought here." : `Payments aren't connected yet, so this turns Pro on for this device for ${TRIAL_DAYS} days.`} Your week, the leaderboard and your crew stay free.</p>
+    <div class="row"><button class="btn primary big" data-gopro>${offer.cta}</button><button class="btn" data-seepro>See everything in Pro</button></div>
+    <p class="frfine">${offer.fine} Your week, the leaderboard and your crew stay free.</p>
   </div>`;
 }
 /** Sends someone without Pro to the classmate games paywall. Returns true when they have Pro. */
@@ -388,9 +388,8 @@ function wire(el: HTMLElement) {
   on("[data-challenge]", b => { const m = list?.find(x => x.userId === b.dataset.challenge); if (m) compose(m, b.dataset.mode !== "async", 8); });
   on("[data-cancel-compose]", () => { view = null; keepScroll(render); });
   on("[data-gopro]", () => {
-    if (CHECKOUT_URL) { const u = new URL(CHECKOUT_URL); u.searchParams.set("plan", "monthly"); window.open(u.toString(), "_blank", "noopener"); return; }
-    setPro(true, "monthly", true);
-    toast(`Pro is on for this device for ${trialLeft() ?? TRIAL_DAYS} days. Go duel!`, 4000);
+    if (!activateLaunch()) { el.querySelector<HTMLButtonElement>("[data-seepro]")?.click(); return; } // after the launch: the plans, on the Pro screen
+    toast("Pro is on. Go duel!", 4000);
     log("You unlocked classmate games with LiveBoard Pro", "⚡"); save();
   });
   on("[data-seepro]", () => { const go = openNoteFn || (() => {}); closeFriends(); void import("../pro/pro").then(m => m.openPro({ openNote: go, onClose: () => openFriends({ tab: "duels" }) })); });

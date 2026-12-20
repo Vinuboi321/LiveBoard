@@ -11,3 +11,7 @@ grant usage on schema auth to authenticated, anon;
 grant execute on function auth.uid() to authenticated, anon;
 grant usage on schema public to authenticated, anon;
 alter table auth.users add column if not exists email text;
+-- Supabase's server-side role (the service_role key): skips row-level security
+do $$ begin create role service_role nologin bypassrls; exception when duplicate_object then null; end $$;
+grant usage on schema public to service_role;
+alter table auth.users add column if not exists created_at timestamptz default now();
