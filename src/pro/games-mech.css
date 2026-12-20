@@ -109,8 +109,12 @@
   border: 0; border-radius: 0; background: var(--ink); width: 44%;
   clip-path: polygon(0 30%, 55% 30%, 55% 5%, 100% 50%, 55% 95%, 55% 70%, 0 70%);
 }
-.fhgrid.torpedo .fhc:enabled:is(:hover,:focus-visible) { background: #ffd569; }
-.fhgrid.torpedo .fhc:enabled:is(:hover,:focus-visible)::before { background: #252644; }
+.fhgrid.torpedo .fhc:enabled:focus-visible { background: #ffd569; }
+.fhgrid.torpedo .fhc:enabled:focus-visible::before { background: #252644; }
+@media (hover: hover) {
+  .fhgrid.torpedo .fhc:enabled:hover { background: #ffd569; }
+  .fhgrid.torpedo .fhc:enabled:hover::before { background: #252644; }
+}
 .fhgrid .fhc.trail { position: relative; outline: 3px solid #ffbd42; outline-offset: -3px; }
 .fhc.trail::after { content: ""; position: absolute; inset: 45% 0; background: linear-gradient(90deg, #ffbd42, transparent 42% 58%, #ffbd42); }
 
