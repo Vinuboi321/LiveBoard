@@ -44,6 +44,29 @@ const checkGames = async (b, scheme, pal) => {
   }
   await games.close();
 };
+const checkThemes = async (p, scheme, pal) => {
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  for (const [width, height] of [[1280, 800], [390, 844]]) {
+    await p.setViewportSize({ width, height });
+    for (const [button, selector] of [["#paletteBtn", ".themepop"], ["#settingsBtn", "#sPalette"]]) {
+      await p.click(button);
+      await p.waitForSelector(selector);
+      await p.$eval(selector, el => el.scrollIntoView({ block: "nearest" }));
+      const label = `themes ${selector} ${width} ${scheme} ${pal}`;
+      await run(p, label, selector);
+      // The pop-up is positioned relative to its header button, which moves on phones.
+      if (await p.$eval(selector, el => {
+        const box = el.getBoundingClientRect();
+        return box.left < 0 || box.right > innerWidth || el.scrollWidth > el.clientWidth;
+      })) {
+        errs.push(label);
+        console.log("FAIL theme picker outside viewport or overflowing", label);
+      }
+      await p.keyboard.press("Escape");
+      await p.waitForSelector(selector, { state: "hidden" });
+    }
+  }
+};
 const checkApp = async (b, scheme, pal) => {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", colorScheme: scheme });
   await ctx.addInitScript(([day, pal]) => { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", day); if (pal) { localStorage.setItem("lb-palette", pal); localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true })); localStorage.setItem("lb-own-colour", "#E8590C"); } }, [day, pal]);
@@ -51,6 +74,9 @@ const checkApp = async (b, scheme, pal) => {
   await p.goto(BASE); await p.waitForSelector("#dial"); await p.waitForTimeout(3500);
   await run(p, `home ${scheme} ${pal}`);
   await p.click("#settingsBtn"); await p.waitForTimeout(800); await run(p, `settings ${scheme} ${pal}`); await p.keyboard.press("Escape"); await p.waitForTimeout(500);
+  await checkThemes(p, scheme, pal);
+  await p.setViewportSize({ width: 1280, height: 900 });
+  await p.emulateMedia({ reducedMotion: null });
   await p.click(".hbtn[data-act='blank']"); await p.waitForTimeout(600); const np = await p.$("[data-newpaper='blank']"); if (np) await np.click(); await p.waitForTimeout(800);
   await run(p, `note ${scheme} ${pal}`);
   await ctx.close();
