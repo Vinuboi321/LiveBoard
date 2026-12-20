@@ -50,7 +50,6 @@ opens it in his browser. Say in your report that it's open and which branch it s
 
 ## Current parallel work
 
-- `docs/games-plan.md`: the Pro games work (logic, new games and tests; and the look), split between two agents, and
-  which files each one owns.
-- `docs/cram-plan.md`: the exam cram work split between two agents, and which files each one owns (its PRs are still
-  open).
+- `docs/review-plan.md`: the Review menu, exam cram for individuals and students, "Paste from your AI" exam dates and
+  eight new themes, split between two agents (logic and tests; and the look), and which files each one owns. The games
+  and cram work is merged, except the cram session (PR #55), which is being rebased as part of this plan.

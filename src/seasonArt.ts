@@ -101,6 +101,57 @@ function love(night:boolean) {
     group(415,145,1.23,letter,-13)+group(362,116,.43,heart,-19)+group(454,84,.45,heart,22);
 }
 
+/* All-year Pro scenes (theme.ts `scene`). The two indoor ones paint their own wall over the sky. */
+function library(night:boolean) {
+  const wall=night?"#2b1e15":"#ecdcc4", wood=night?"#5a3822":"#8a5a36", deep=night?"#2a190f":"#5e3a22";
+  const books=night?["#7d3a30","#2d5550","#a57e35","#3a4670","#6b4428","#94573f","#4d6834"]:["#a8412f","#2f6e64","#d4a23f","#45589a","#8a552d","#c47652","#62873c"];
+  const shelf=(x0:number,w:number)=>path(`M${x0} 18H${x0+w}V176H${x0}Z`,deep)+
+    [44,90,136].map((y,r)=>{
+      let x=x0+5, out="";
+      for (let i=0; x<x0+w-12; i++) {
+        const bw=7+(i*5+r*3)%6, bh=24+(i*7+r*11)%12, lean=(i+r)%9===4;
+        out+=lean?group(x+bw/2,y,1,path(`M${-bw/2} 0V${-bh}H${bw/2}V0Z`,books[(i+r*2)%7]),-12):path(`M${x} ${y}V${y-bh}H${x+bw}V${y}Z`,books[(i+r*2)%7])+line(`M${x+2} ${y-bh+5}H${x+bw-2}`,"#ffffff40",1.2);
+        x+=bw+(lean?5:1);
+      }
+      return out+path(`M${x0-4} ${y}H${x0+w+4}V${y+6}H${x0-4}Z`,wood);
+    }).join("");
+  const glow=night?"#ffd27a":"#fff1c4";
+  const lamp=dot(0,-92,night?46:30,glow+(night?"30":"40"))+dot(0,-92,night?24:16,glow+"55")+
+    line("M0 0V-84",deep,3)+path("M-16 -82L-9 -104H9L16 -82Z",night?"#c9873a":"#2f6e64")+path("M-12 0H12V4H-12Z",deep);
+  return path("M0 0H480V200H0Z",wall)+repeat(8,i=>line(`M${60*i+30} 0V200`,night?"#ffffff08":"#5e3a2210",14))+
+    shelf(4,128)+shelf(348,128)+group(160,176,1,lamp)+
+    path("M0 176H480V200H0Z",night?"#3a2617":"#b98a5c")+path("M110 186H370L350 200H130Z",night?"#6b2f2a":"#a8412f")+
+    group(316,176,1,path("M-14 0V-22H14V0Z",wood)+path("M-10 -22V-30H10V-22Z",books[3])+path("M-8 -30V-36H8V-30Z",books[2]));
+}
+function nightSky(night:boolean) {
+  const moonC=night?"#fff4c7":"#fffbe8";
+  const tent=path("M-26 0L0 -36 26 0Z",night?"#c85a3c":"#e86f4a")+path("M-6 0L0 -12 6 0Z",night?"#ffcf6e":"#5a2e2a");
+  const scope=line("M0 0L-8 -22M0 0L8 -22M0 0V-20",night?"#c9cde8":"#2d3366",2)+group(0,-24,1,path("M-14 -4H14V4H-14Z",night?"#d8dbf2":"#3d47b8"),-28);
+  return repeat(24,i=>group((i*131+40)%480,(i*i*17+11)%110,.35+i%3*.2,star))+
+    sun(404,58,18,moonC)+dot(412,52,15,night?"#2a3070":"#c3c8ee")+
+    line("M70 36l46 16",night?"#fff7d0cc":"#ffffffcc",1.5)+
+    path("M0 128Q90 92 186 124T360 120Q420 98 480 112V200H0Z",night?"#272c63":"#7d86c8")+
+    path("M0 152Q120 120 240 150T480 142V200H0Z",night?"#1a1d45":"#5862a8")+
+    group(70,148,1,tent)+group(418,146,1,scope)+
+    path("M0 176Q140 160 260 180T480 170V200H0Z",night?"#11132f":"#3f4888")+
+    repeat(14,i=>dot((i*67+15)%480,(i*29+170)%200,1.2,night?"#fff3b0aa":"#ffffff66"));
+}
+function cafe(night:boolean) {
+  const wall=night?"#2d211b":"#f0e2d2", frame=night?"#5a3a2a":"#8f5a3c", wood=night?"#4a2e20":"#9c6a46";
+  const cup=path("M-14 -22H14L11 0H-11Z","#fffaf2")+line("M14 -17Q24 -14 12 -6","#fffaf2",3)+
+    path("M-20 0H20Q16 5 0 5Q-16 5 -20 0","#efe3d2")+path("M-12 -21H12V-18H-12Z",night?"#7a4128":"#8a4a2c")+
+    line("M-5 -28Q-9 -36 -4 -44M5 -28Q1 -36 6 -46","#ffffff99",2);
+  const plant=path("M-12 0L-14 -18H14L12 0Z","#c47652")+repeat(7,i=>group(0,-18,1,path("M0 0Q-5 -14 0 -26Q5 -14 0 0",night?"#3f7a52":"#4f9a5e"),-60+i*20));
+  const pend=line("M0 0V38",night?"#c8b8a8":"#5e3a22",1.5)+path("M-16 54L-10 38H10L16 54Z",night?"#e39b6e":"#2f5e57")+dot(0,58,night?30:0,"#ffd27a33")+dot(0,56,4,"#fff1c4");
+  return path("M0 0H480V200H0ZM22 18H160V128H22Z",wall).replace("<path","<path fill-rule=\"evenodd\"")+
+    line("M22 18H160V128H22Z",frame,6)+line("M91 18V128M22 72H160",frame,4)+
+    path("M14 128H168V136H14Z",wood)+group(46,128,1,plant)+
+    group(430,0,1,pend)+group(372,0,.8,pend)+
+    path("M300 150H480V160H300Z",wood)+line("M320 160V200M460 160V200",wood,5)+group(410,150,1,cup)+
+    group(352,150,.6,path("M-16 0H16V-6H-16Z","#d4a23f")+path("M-12 -6H12V-10H-12Z","#a8412f"))+
+    path("M0 186H480V200H0Z",night?"#22170f":"#c9a27e");
+}
+
 const scenes: Record<string, [string,string,string,string,(dark:boolean)=>string]> = {
   christmas:["#76c2bf","#faebcd","#092339","#29716c",d=>snow(d,true)],
   winter:["#87c9fa","#ffe4db","#0d1951","#42baca",d=>snow(d,false)],
@@ -108,7 +159,10 @@ const scenes: Record<string, [string,string,string,string,(dark:boolean)=>string
   fall:["#ffc17d","#ffedbc","#55203c","#ef883f",d=>orchard(d,true)],
   spring:["#95dffa","#fff2d9","#162c54","#be7fa8",d=>orchard(d,false)],
   halloween:["#8965bd","#ffac59","#1c103c","#893f8e",spooky],
-  valentine:["#ffaac8","#fff1d7","#56163d","#dd6483",love]
+  valentine:["#ffaac8","#fff1d7","#56163d","#dd6483",love],
+  library:["#ecdcc4","#ecdcc4","#2b1e15","#2b1e15",library],
+  stars:["#9fb2ee","#f6dbe9","#090d2e","#3b3f8c",nightSky],
+  cafe:["#a9d8f2","#fdeccf","#0f1838","#5a3f6e",cafe]
 };
 const cache = new Map<string,string>();
 export function seasonArt(id:string, dark:boolean) {
