@@ -1,79 +1,229 @@
-/* Plain first look for the games' newer markup (games.ts and games/*.ts document every hook). Astra restyles this in
-   games.css; keep it simple and theme-coloured. All motion is behind prefers-reduced-motion: no-preference. */
+/* Summit. Keep the active pitch, rope and weather in fixed slots, even when a rope is spent. */
+.sutools { display: grid; grid-template-columns: minmax(280px, 1fr) 76px 166px; align-items: center; gap: 8px; }
+.suroutes { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.suroute {
+  --route: #ec9734; position: relative; isolation: isolate; overflow: hidden; min-height: 48px;
+  display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 5px 10px;
+  font: 700 14px var(--display); text-align: left; color: var(--ink); border: 1px solid var(--line);
+  background: var(--paper); border-radius: 12px; box-shadow: 0 2px var(--line);
+}
+.suroute[data-r="ice"] { --route: #299eef; }
+.suroute::before {
+  content: ""; position: absolute; inset: 0 0 0 50%; z-index: -1; opacity: .32;
+  background: var(--route);
+  clip-path: polygon(0 100%, 34% 48%, 46% 63%, 68% 20%, 100% 86%, 100% 100%);
+}
+.suroute[data-r="ice"]::before { clip-path: polygon(0 100%, 32% 76%, 46% 30%, 59% 54%, 76% 4%, 100% 55%, 100% 100%); }
+.suroute small { grid-column: 1; font: 550 12px var(--display); }
+.suroute kbd { grid-area: 1 / 2 / 3; padding: 2px 5px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; }
+.suroute[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), 0 3px var(--route); background: color-mix(in srgb, var(--route) 14%, var(--paper)); }
+.suroute:disabled:not([aria-pressed="true"]) { cursor: default; opacity: 1; border-style: dashed; box-shadow: none; }
+.suroutes[data-open="false"] kbd { visibility: hidden; }
+.surope, .susky { justify-self: end; font: 700 13px var(--display); color: var(--ink); border-radius: 9px; padding: 5px 8px; }
+.surope { background: #ffda74; color: #332543; box-shadow: inset 0 -2px #d9842b; }
+.susky { grid-column: 3; background: var(--desk); }
+.susky:empty { visibility: hidden; }
+.susky[data-k="near"] { color: white; background: #722951; }
+.susky[data-k="calm"] { background: #c6f5ff; color: #202448; }
+.su[data-rope="on"] .me::before {
+  content: ""; position: absolute; z-index: -1; width: 63%; height: 47%; left: -38%; top: 42%;
+  border: 3px solid #ffcf55; border-radius: 50%; transform: rotate(-35deg);
+  box-shadow: 0 0 0 1px #502536, inset 0 0 0 1px #502536;
+}
+.suclimber.ghost { z-index: 1; margin-left: min(9%,46px); color: #7cdaff; opacity: .64; filter: drop-shadow(0 0 3px white); }
+.su[data-route="ice"] .sustep:not(.cp,.next,.crumbled) { box-shadow: 0 3px #3775ae, 0 6px 0 -1px #b7f4ff; }
+.sustep.built + .sustep.built ~ .me { --jump: 2; }
 
-/* ---------- Summit: routes, rope, sky, storm, peak, ghost ---------- */
-.sutools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.suroutes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex: 1 1 260px; }
-.suroute { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); text-align: left; font: 650 14px var(--display); cursor: pointer; }
-.suroute small { grid-column: 1; font: 500 12px var(--display); color: var(--muted); }
-.suroute kbd { grid-row: 1 / span 2; grid-column: 2; }
-.suroute[aria-pressed="true"] { border: 2px solid var(--ink); background: color-mix(in srgb, var(--mark) 30%, var(--paper)); }
-.suroute[data-r="ice"][aria-pressed="true"] { background: color-mix(in srgb, var(--g5) 28%, var(--paper)); }
-.suroute:disabled { cursor: default; opacity: .55; }
-.suroutes[data-open="false"] .suroute[aria-pressed="true"]:disabled { opacity: 1; }
-.surope { padding: 4px 10px; border-radius: 999px; border: 2px solid var(--ink); background: color-mix(in srgb, var(--good) 20%, var(--paper)); font: 650 13px var(--display); }
-.susky { font: 600 13px var(--display); color: var(--ink); }
-.susky:empty { display: none; }
-.susky[data-k="near"] { color: color-mix(in srgb, var(--bad) 45%, var(--ink)); font-weight: 750; }
-.sustorm { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: max(0px, calc((var(--s) + 1) * var(--rise, 7.7%) - 4px)); pointer-events: none;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 32%, transparent), color-mix(in srgb, var(--ink) 52%, transparent));
-  border-top: 3px solid color-mix(in srgb, var(--ink) 60%, transparent); transition: height .4s ease; }
-.sustorm[data-near="true"] { border-top-color: var(--bad); }
-.su[data-storm="calm"] .sustorm { opacity: .35; }
-.sustep.peak { background: var(--paper); border: 2px solid var(--ink); }
-.suflag { position: absolute; z-index: 2; left: calc(10% + (var(--at) - 1) * 6.7% + 9%); bottom: calc(var(--at) * var(--rise, 7.7%)); width: 3px; height: 34px; background: var(--ink); }
-.suflag::after { content: ""; position: absolute; left: 3px; top: 0; width: 20px; height: 13px; background: var(--mark); clip-path: polygon(0 0, 100% 50%, 0 100%); }
-.suclimber.ghost { z-index: 1; color: var(--muted); opacity: .4; margin-left: -12px; }
-.su[data-phase="summit"] .sumtn { box-shadow: inset 0 0 0 3px var(--mark); }
+/* The cloud bank tracks --s, measured in the same steps as the climber. */
+.sustorm {
+  --cloud: #434979; --rim: #b9cffa;
+  position: absolute; z-index: 1; inset: auto 0 0; pointer-events: none;
+  height: max(0px, calc((var(--s) + .5) * var(--rise))); opacity: .87;
+  background: linear-gradient(var(--cloud), #191a40);
+}
+.sustorm::before {
+  content: ""; position: absolute; inset: -17px -120px auto 0; height: 18px;
+  background: radial-gradient(ellipse 27px 16px at 28px 100%, var(--cloud) 88%, var(--rim) 94%, transparent),
+    radial-gradient(ellipse 42px 11px at 80px 100%, var(--cloud) 83%, var(--rim) 95%, transparent);
+  background-size: 120px 18px;
+}
+.sustorm::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 14px, #d4deff36 15px, transparent 17px 26px); }
+.sustorm[data-near="true"] { --cloud: #753859; --rim: #ffd990; }
+.su[data-storm="near"] .sumtn::before {
+  inset: 0 0 auto; height: 100%; width: 100%; opacity: 1;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 220' preserveAspectRatio='none'><path fill='%23fff4b3' d='M99 0L67 58 84 53 56 107 101 39 82 46 114 0ZM354 0L331 42 344 40 320 92 359 29 345 33 369 0Z'/><path fill='%23332a55' d='M0 0H380V23Q345 30 328 16Q299 35 267 9Q238 29 203 14Q169 34 122 17Q94 41 60 19Q35 44 0 31Z'/></svg>") center / 100% 100%;
+}
+.su[data-storm="near"] .sumtn { box-shadow: inset 0 0 0 3px #ffbd67, inset 0 -45px 65px #8a255cac; }
+.su:is([data-storm="calm"],[data-storm="shelter"]) .sustorm { opacity: .25; }
+.su:has(.susky:empty) .sustorm, .su[data-phase="summit"] .sustorm { opacity: 0; }
+.su[data-storm="calm"] .sumtn::after { opacity: 0; }
+.sustep.cp:first-child::before { right: auto; left: 1px; }
+.sustep.peak { background: #ffcf4b; box-shadow: 0 3px #834223, 0 0 16px #ffed98; }
+.sustep.peak.cp::before { display: none; }
+.suflag {
+  position: absolute; z-index: 2; left: calc(17% + (var(--at) - 1) * var(--run)); bottom: calc(var(--at) * var(--rise));
+  width: 4px; height: min(21%,58px); background: #262348; border-radius: 3px; transform-origin: bottom;
+}
+.suflag::after { content: ""; position: absolute; left: 3px; top: 2px; width: min(10vw,54px); height: 23px;
+  background: radial-gradient(circle at 35% 50%, #fff6ab 4px, transparent 5px), linear-gradient(120deg,#ff4856 48%,#c92557 50%);
+  clip-path: polygon(0 0,100% 5%,77% 50%,100% 95%,0 100%); }
+.su[data-phase="summit"] .sumtn { box-shadow: inset 0 0 0 3px #ffda75; }
+.su[data-phase="summit"] .sumtn::after {
+  inset: 0; opacity: 1; animation: none;
+  background: repeating-conic-gradient(at 77% 16%, #fff3a854 0 6deg, transparent 7deg 18deg),
+    radial-gradient(circle at 77% 16%, #fff7bd, transparent 43%);
+}
+.su[data-phase="summit"] .sunews { padding-inline: 10px; background: #ffdc79; color: #31203a; border-radius: 12px; font-weight: 800; }
 
-/* ---------- Tower Siege: the Deadline ---------- */
-.tsfield { position: relative; }
-.tsboss { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: auto minmax(80px, 160px); align-items: center; gap: 2px 8px; padding: 4px 10px; border-radius: 10px; background: color-mix(in srgb, var(--paper) 88%, transparent); border: 1px solid var(--line); font: 700 13px var(--display); }
-.tsboss[hidden] { display: none; }
-.tsboss small { grid-column: 1 / -1; font: 500 11px var(--display); color: var(--muted); text-align: center; }
-.tsbossbar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--bad) 18%, var(--paper)); overflow: hidden; }
-.tsbossbar i { display: block; height: 100%; width: calc(var(--f, 1) * 100%); background: var(--bad); }
+/* Siege. Keep both the battlefield and the boss health visible during announcements. */
+.ts[data-boss="on"] .tsfield { border-color: #bc3858; box-shadow: 0 0 0 2px #bc3858; }
+.ts[data-boss="on"] .tsclock { background: #83203f; color: #fff; }
+.tsboss:not([hidden]) {
+  position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); width: min(96%, 490px);
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 5px 10px;
+  background: #291932; color: white; font: 800 14px var(--display); border-radius: 10px; box-shadow: inset 0 0 0 2px #ff916c;
+}
+.tsboss small { font: 600 12px var(--display); }
+.tsbossbar { height: 11px; border-radius: 4px; background: #64415a; overflow: hidden; }
+.tsbossbar i { display: block; height: 100%; width: calc(var(--f) * 100%); background: repeating-linear-gradient(110deg,#ff5d68 0 12px,#ff956d 12px 15px); box-shadow: inset 0 3px #ffffff5e; }
+.ts[data-boss="down"] .tsfield { box-shadow: 0 0 0 2px var(--good); }
+@media (max-width: 760px) {
+  .tsfield {
+    padding-block: 42px 35px;
+    background: linear-gradient(180deg, #668dbb, #adc9e2 29%, #cfe1c1 50%, #60b48f 79%, #306564);
+  }
+  .tsfield::after {
+    content: ""; position: absolute; inset: auto 0 0; height: 28px;
+    background: repeating-linear-gradient(118deg, transparent 0 21px, #17344444 21px 32px);
+    mask-image: linear-gradient(transparent, black); pointer-events: none;
+  }
+  .tsboss { z-index: 1; }
+  .tsfield .tsbanner { top: 0; width: 100%; max-width: none; padding: 4px 6px; font-size: 12px; border-radius: 0; box-shadow: none; }
+  .tsboss:not([hidden]) { font-size: 12px; gap: 5px; }
+  .tsboss small { font-size: 11px; }
+}
 
-/* ---------- Fleet Hunt: the torpedo ---------- */
-.fhgrid.torpedo { outline: 3px dashed var(--mark); outline-offset: 3px; }
-.fhgrid .fhc.trail { outline: 3px solid var(--mark); outline-offset: -3px; }
+/* Torpedo sights point along the selected row. The wake is drawn in shot order. */
+.fhgrid.aim.torpedo { box-shadow: 0 0 0 3px #e19327, 0 4px 12px #321c4740; }
+.fhgrid.torpedo .fhc:enabled::before {
+  border: 0; border-radius: 0; background: var(--ink); width: 44%;
+  clip-path: polygon(0 30%, 55% 30%, 55% 5%, 100% 50%, 55% 95%, 55% 70%, 0 70%);
+}
+.fhgrid.torpedo .fhc:enabled:is(:hover,:focus-visible) { background: #ffd569; }
+.fhgrid.torpedo .fhc:enabled:is(:hover,:focus-visible)::before { background: #252644; }
+.fhgrid .fhc.trail { position: relative; outline: 3px solid #ffbd42; outline-offset: -3px; }
+.fhc.trail::after { content: ""; position: absolute; inset: 45% 0; background: linear-gradient(90deg, #ffbd42, transparent 42% 58%, #ffbd42); }
 
-/* ---------- Marker Rush: freezes and a heart back ---------- */
-.mrfreeze b { font-family: var(--mono); }
-.mrfield.frozen { box-shadow: inset 0 0 0 3px var(--g5); background: color-mix(in srgb, var(--g5) 16%, var(--paper)); }
-.mrhearts i.back { text-decoration: underline 2px var(--good); text-underline-offset: 3px; }
+/* Freeze. Keep the falling words and the selected lane clear of the frost. */
+.mrhelp .mrfreeze:disabled { opacity: 1; color: var(--muted); background: var(--paper); border-style: dashed; }
+.mrfreeze b { font: 800 13px var(--mono); padding: 2px 6px; border-radius: 6px; background: var(--ink); color: var(--paper); }
+.mrhelp .mrfreeze:enabled { color: #12284d; background: #b6efff; border-color: #3187c2; box-shadow: 0 3px #3187c2; }
+.mrfield.frozen {
+  border-color: #3898ca; box-shadow: inset 0 0 0 4px #8bdeff, inset 0 0 36px #47bcff94;
+  background: repeating-conic-gradient(from 10deg at 50% -20%, #73e5ff42 0 10deg, #6ca7ff30 11deg 22deg, transparent 23deg 38deg), var(--desk);
+}
+.mrfield.frozen .mrlane::before { animation-play-state: paused; }
+.mrfield.frozen .mrblock { box-shadow: 0 4px var(--stripe), 0 8px 0 #9ceaff, 0 10px 16px #185b9966; }
+.mrhearts i.back { display: inline-block; text-shadow: 0 0 10px var(--good); text-decoration: underline 3px var(--good); text-underline-offset: 3px; }
+.mr:has(.frozen) .mrnews { opacity: 1; animation: none; background: #c6f5ff; color: #142648; border-radius: 10px; }
 
-/* ---------- Pair Up: chain and lightning round ---------- */
-.puhud:has(.puchain) { grid-template-columns: 1fr auto 1fr auto; }
-.puchain { justify-self: end; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); font: 700 13px var(--mono); }
-.puchain:not([data-x="1"]) { border: 2px solid var(--ink); background: color-mix(in srgb, var(--mark) 30%, var(--paper)); }
-.pu[data-phase="lightning"] .pugrid { outline: 3px solid var(--mark); outline-offset: 4px; border-radius: 14px; }
-.putile.got { border-color: var(--good); }
+/* Pair Up. Five filled segments at the top multiplier. */
+.puhud:has(.puchain) { grid-template-columns: auto auto 1fr auto; }
+.puchain {
+  --charge: 20%; position: relative; padding: 5px 8px 10px; min-width: 12ch; text-align: center;
+  border-radius: 10px; color: var(--ink); background: var(--desk); font: 700 13px var(--mono);
+}
+.puchain::after { content: ""; position: absolute; inset: auto 6px 4px; height: 4px;
+  background: linear-gradient(90deg, var(--ink) var(--charge), var(--line) var(--charge));
+  mask: repeating-linear-gradient(90deg, black 0 17%, transparent 17% 20%); }
+.puchain[data-x="1.5"] { --charge: 40%; }
+.puchain[data-x="2"] { --charge: 60%; }
+.puchain[data-x="2.5"] { --charge: 80%; }
+.puchain[data-x="3"] { --charge: 100%; }
+.puchain:not([data-x="1"]) { background: #ffdb76; color: #2f203c; --ink: #39284e; --line: #d9ab47; }
+.putile.done.got { border-style: solid; box-shadow: inset 0 0 0 2px var(--good); background: color-mix(in srgb,var(--good) 14%, var(--paper)); color: var(--ink); }
+.pu[data-phase="lightning"] .pugrid { outline: 3px solid #ecab27; outline-offset: 3px; border-radius: 15px; box-shadow: 0 0 26px #ffb71966; }
+.pu[data-phase="lightning"] .puclock { color: #ffde69; background: #332253; }
+.pu[data-phase="lightning"] .punews { color: #fff5c4; background: linear-gradient(115deg,#ffdc69 4%,#563082 4% 6%,#332253 6% 94%,#563082 94% 96%,#ffdc69 96%); border-radius: 10px; padding-inline: 7%; }
+.pu[data-phase="lightning"] .putile:not(.done)::after { width: 14px; height: 19px; background: #e99c17; clip-path: polygon(46% 0,100% 0,60% 40%,94% 40%,10% 100%,38% 55%,6% 55%); }
 
-@media (max-width: 600px) {
-  .tsboss { position: static; transform: none; margin: 6px auto 0; width: fit-content; }
-  .tsboss small { display: none; }
-  .suroute { padding: 5px 8px; font-size: 13px; }
-  .suroute small { font-size: 11px; }
-  .puhud:has(.puchain) { grid-template-columns: auto auto 1fr auto; }
+@media (min-width: 761px) {
+  .probody:has(.gm) { padding-block: 10px; }
+  .su, .fh { gap: 6px; }
+  .su .sumtn { height: clamp(230px, 31svh, 260px); }
+  .su .sunews { min-height: 1.7em; }
+  .fh .fhstatus { min-height: 3.6em; }
+  .fh .gq { padding: 8px; gap: 6px; }
+  .su .suclimber { width: 39px; }
+  .fh .fhboards { width: 521px; }
+}
+
+/* Use one header row in a round. Preserve vertical scrolling for long student text. */
+@media (max-width: 760px) {
+  .prosheet:has(.gm) .prohead { flex-wrap: nowrap; gap: 4px; padding: 8px 8px 4px; }
+  .prosheet:has(.gm) :is(.probadge,.progrow) { display: none; }
+  .prosheet:has(.gm) .protabs { flex: 1; min-width: 0; }
+  .prosheet:has(.gm) .protabs button { min-height: 44px; padding: 2px 5px; flex: 1; font-size: 12px; }
+  .prosheet:has(.gm) .proclose { width: 44px; height: 44px; flex-shrink: 0; }
+  .probody:has(.gm) { padding-block: 5px 12px; }
+  .gm, .fh, .mr { gap: 6px; }
+  .gm .gmhead { gap: 7px; }
+  .gm .gmhead h2 { font-size: 17px; margin: 0; }
+  .gm .gmtopic { margin-left: 0; }
+  .sutools { grid-template-columns: 1fr auto; grid-template-rows: auto 24px; gap: 5px; }
+  .suroutes { grid-column: 1 / -1; }
+  .surope { justify-self: start; }
+  .susky { grid-column: 2; }
+  .surope, .susky { padding-block: 3px; font-size: 12px; }
+  .su .sunews, .pu .punews { font-size: 13px; line-height: 1.3; min-height: 2.7em; }
+  .su .sumtn { height: clamp(184px, 26svh, 236px); }
+  .su[data-phase="summit"] .sunews { text-wrap: balance; }
+  .su .suclimber { width: min(9.6%, 35px); }
+  .puhud:has(.puchain) { gap: 5px; }
+  .puchain { font-size: 11px; padding-inline: 3px; }
+  .pu .puscore b { font-size: 18px; }
+  .mrnews { min-height: 2.5em; align-content: center; }
+  .mrhelp { gap: 6px; }
+  .mrhelp > span { flex-basis: 100%; text-align: center; }
+  .mrfield { height: clamp(245px, 40svh, 380px); }
+  .fh .fhstatus { font-size: 13px; line-height: 1.2; padding: 4px 6px; min-height: 4.3em; }
+  .fh[data-mode="quick"] .fhstatus { font-size: 12px; min-height: 5.5em; }
+
+  .fh .fhgrid.aim { padding: 4px; gap: 2px; }
+  :is(.su,.fh,.ts) .gqch { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  :is(.su,.fh,.ts) .gqc { font-size: 13px; padding: 6px; }
+  :is(.su,.fh,.ts) .gq { padding: 8px; gap: 6px; }
+}
+@container (min-width: 330px) and (max-width: 549px) {
+  .fh .fhboards { width: 330px; }
+}
+@container (max-width: 329px) {
+  .fh .fhboards { width: 310px; }
+  .fh .fhgrid.aim { padding: 0; gap: 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .su.ev[data-event="up"] .suclimber.me, .su.ev[data-event="camp"] .suclimber.me { animation: mech-hop .35s ease-out; }
-  .su.ev:is([data-event="down"], [data-event="storm"], [data-event="rock"]) .suclimber.me { animation: mech-slip .4s ease-in; }
-  .su.ev[data-event="peak"] .suflag { animation: mech-rise .6s ease-out both; }
-  .sustep.built { animation: mech-rise .3s ease-out both; animation-delay: calc(var(--k, 0) * 90ms); }
-  .sustep.crumbled { animation: mech-fall .5s ease-in both; }
-  .sustorm[data-near="true"] { animation: mech-pulse 1.2s ease-in-out infinite; }
-  .fhc.trail { animation: mech-flash .45s ease-out both; animation-delay: calc(var(--k, 0) * 70ms); }
-  .putile.got { animation: mech-pop .3s ease-out; }
-  .puchain.up { animation: mech-pop .3s ease-out; }
-  .mrhearts i.back { animation: mech-pop .4s ease-out; }
+  .sustorm { transition: height .24s linear, opacity .5s; }
+  .sustorm::before { animation: stormRoll 6s linear infinite; }
+  .sustorm[data-near="true"]::before { animation-duration: 2.6s; }
+  .su[data-storm="near"] .sumtn::after { animation-duration: 2s; }
+  .su.ev[data-event="storm"] .sumtn { animation: stormHit .65s; }
+  .suclimber.ghost { transition: left .45s, bottom .45s; }
+  .suclimber[data-move="down"] { animation: suSlip .38s; }
+  .su.ev[data-event="caught"] .me { animation: suCatch .52s; }
+  .suflag { animation: plantFlag .55s .18s backwards; }
+  .su.ev[data-event="camp"] .suroutes, .surope[data-on="true"], .tsboss:not([hidden]),
+  .puchain.up, .putile.got span, .mrfreeze:enabled b, .pu[data-phase="lightning"] .puclock { animation: gmPop .4s; }
+  .tsbossbar i { transition: width .24s ease-out; }
+  .fhgrid .fhc.trail::after { animation: wake .38s calc(var(--k) * 65ms) backwards; }
+  .mrhearts i.back { animation: regain .65s; }
+  .mrfield.frozen { animation: iceLock .48s; }
 }
-@keyframes mech-hop { 40% { translate: 0 -10px; } }
-@keyframes mech-slip { 30% { translate: 0 6px; rotate: 8deg; } }
-@keyframes mech-rise { from { opacity: 0; translate: 0 10px; } }
-@keyframes mech-fall { to { opacity: 0; translate: 0 18px; } }
-@keyframes mech-pulse { 50% { opacity: .7; } }
-@keyframes mech-flash { from { background: var(--mark); } }
-@keyframes mech-pop { 50% { scale: 1.08; } }
+@keyframes stormHit { from { box-shadow: inset 0 -70px 90px #713965; } }
+@keyframes stormRoll { to { transform: translateX(-120px); } }
+@keyframes suSlip { from { transform: translate(-18px,-20px) rotate(-12deg); } 75% { transform: translateY(4px); } }
+@keyframes suCatch { 40% { transform: translateY(10px) rotate(-12deg); } 75% { transform: translateY(-3px); } }
+@keyframes plantFlag { from { transform: scaleY(0); } 75% { transform: scaleY(1.12); } }
+@keyframes wake { from { opacity: 0; transform: translateX(-45%); } 45% { background: #ffdc7a; box-shadow: 0 0 10px #fff; } }
+@keyframes regain { 30% { transform: translateY(-6px) scale(1.6); } }
+@keyframes iceLock { from { box-shadow: inset 0 0 0 14px #8bdeff; } }
