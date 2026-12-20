@@ -413,7 +413,7 @@ export async function initSync(h: Hooks): Promise<boolean> {
 }
 
 /** The version of the Terms and Privacy Policy someone agrees to at sign-in (public/terms.html, public/privacy.html). */
-export const TERMS_VERSION = "2026-12-10";
+export const TERMS_VERSION = "2026-12-21";
 export async function signIn(email: string, agreed = false) {
   if (!sb) throw new Error("Accounts aren't set up on this server yet.");
   if (!agreed) throw new Error("Tick the box to say you're 13 or older and agree to the Terms and Privacy Policy.");

@@ -66,8 +66,10 @@ over the raw body; `checkout.session.completed`, `customer.subscription.updated`
 
 **Tests.** `tests/billing.cjs` (the webhook's signature check and each event, checkout and portal sessions, and the app on both
 sides of the date, signed out and signed in, with screenshots at desktop and phone, light and dark) and `tests/sql/billing.sql`
-(referral rules, the cap, stacking, RLS, Stripe ordering, grant expiry). A test clock shows either side of the date:
-`?clock=2027-01-20` in the address (or the `lb-clock` key; `?clock=off` clears it; ignored with `VITE_DEV_SWITCH=0`).
+(referral rules, the cap, stacking, RLS, Stripe ordering, grant expiry). A test clock looks ahead:
+`?clock=2027-01-20` in the address (or the `lb-clock` key; `?clock=off` clears it). It never goes earlier than the real
+date, so it can't keep launch Pro, and production deploys (`VERCEL_ENV=production`) and `VITE_DEV_SWITCH=0` builds ignore it.
+Once the launch has really ended, the tests skip the before-the-date checks.
 
 ## Open questions for Vinayak
 - **Paying and referred at once.** A referral month runs alongside a paid plan rather than pausing it (the terms say so).

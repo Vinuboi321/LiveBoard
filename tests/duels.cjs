@@ -44,7 +44,6 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
       try {
         if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student");
         localStorage.setItem("lb-toured", "1");
-        localStorage.setItem("lb-clock", "2027-01-10"); // Gus taps "Activate Pro", which only turns Pro on before LAUNCH_ENDS (src/pro/plan.ts)
         localStorage.setItem("lb-recall-auto", (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date())); // the morning's auto recall isn't what this tests
         if (!localStorage.getItem(key)) localStorage.setItem(key, session);
         if (pro && !localStorage.getItem("lb-pro")) localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: false }));
@@ -131,7 +130,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await g.waitForSelector('#friends .frduel');
   await g.click('#friends .frduel');
   ok(await g.isVisible("#frLock"), "the board's challenge button leads to the paywall too");
-  await g.click("#frLock [data-gopro]");
+  // Gus gets Pro: "Activate Pro" while the launch is on (until 2027-01-16, src/pro/plan.ts); after it, as if he'd bought it
+  if (Date.now() < new Date(2027, 0, 16).getTime()) await g.click("#frLock [data-gopro]");
+  else await g.evaluate(() => { localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: false })); dispatchEvent(new StorageEvent("storage", { key: "lb-pro" })); });
   await g.waitForSelector('#friends .frch.turn:has-text("Fran")');
   ok(/scored/.test(await g.textContent('#friends .frch.turn')), "the trial opens it: Fran's challenge is Gus's turn, with her score to beat");
   await g.click('#friends .frch.turn [data-play]');

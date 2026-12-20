@@ -8,8 +8,9 @@
      functions). billing.ts reads them when someone is signed in and caches them here, per account.
 
    now() is the app's clock for all of this. A test clock (?clock=2027-01-20 in the address, or the "lb-clock" key)
-   lets tests and the sample preview show either side of the date; ?clock=off clears it. Builds with
-   VITE_DEV_SWITCH=0 ignore it. */
+   lets tests and the sample preview look ahead; ?clock=off clears it. It only ever moves time forward (never earlier
+   than the real clock, so it can't keep launch Pro going), and production deploys (VERCEL_ENV=production) and builds
+   with VITE_DEV_SWITCH=0 ignore it entirely (__TEST_CLOCK__, set in vite.config.ts). */
 
 /** The day the launch period ends and prices come back (local midnight at the start of this day). */
 export const LAUNCH_ENDS_ON = "2027-01-16";
@@ -27,7 +28,8 @@ export const PLANS: Record<PlanId, { label: string; price: string; per: string; 
 
 /* ---------- the clock ---------- */
 const CLOCK = "lb-clock";
-const clockAllowed = import.meta.env?.VITE_DEV_SWITCH !== "0";
+declare const __TEST_CLOCK__: boolean;
+const clockAllowed = typeof __TEST_CLOCK__ !== "undefined" && __TEST_CLOCK__ && import.meta.env?.VITE_DEV_SWITCH !== "0";
 function parseClock(v: string): number | null {
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return localDay(v);
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(v)) { const t = new Date(v).getTime(); return Number.isFinite(t) ? t : null; } // read as local time
@@ -39,10 +41,11 @@ if (clockAllowed && typeof location !== "undefined") {
     if (q === "off") localStorage.removeItem(CLOCK); else if (q && parseClock(q)) localStorage.setItem(CLOCK, q);
   } catch { /* no storage: the real clock */ }
 }
-/** The time Pro is judged by: the real clock, or the test clock when one is set. */
+/** The time Pro is judged by: the real clock, or a later test clock when one is set. Never earlier than the real one. */
 export function now(): number {
-  if (clockAllowed) { try { const v = localStorage.getItem(CLOCK); const t = v ? parseClock(v) : null; if (t) return t; } catch { /* real clock */ } }
-  return Date.now();
+  const real = Date.now();
+  if (clockAllowed) { try { const v = localStorage.getItem(CLOCK); const t = v ? parseClock(v) : null; if (t) return Math.max(t, real); } catch { /* real clock */ } }
+  return real;
 }
 /** True until LAUNCH_ENDS: Pro is free to switch on, and no prices are shown. */
 export const launchOpen = () => now() < LAUNCH_ENDS;

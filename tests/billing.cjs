@@ -160,6 +160,10 @@ async function serverChecks() {
 const BASE = process.env.BASE_URL || "http://localhost:4173", SYNC = process.env.SYNC_URL || "http://localhost:4174";
 const SHOTS = path.join(__dirname, "shots");
 const BEFORE = "2027-01-15T23:59", AFTER = "2027-01-16";
+// dates for the signed-in checks: a few days after the launch ends, or after today, whichever is later
+const T0 = Math.max(Date.now(), new Date(2027, 0, 16).getTime()) + 4 * 864e5;
+const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const iso = t => new Date(t).toISOString();
 const day = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 async function appChecks(b) {
@@ -187,8 +191,11 @@ async function appChecks(b) {
   const text = (p, sel) => p.$eval(sel, e => e.innerText);
   const money = s => /\$\s?\d|\d+\.\d\d\s*\/|per (month|year)|\/ ?(month|year)/i.test(s);
 
-  // ---- before LAUNCH_ENDS, signed out (plain build): no prices anywhere, one button that works
-  {
+  // ---- before LAUNCH_ENDS, signed out (plain build): no prices anywhere, one button that works. The test clock only
+  // moves time forward, so once the launch has really ended this side can't be shown any more, and isn't checked.
+  const launchOn = Date.now() < new Date(2027, 0, 16).getTime();
+  if (!launchOn) console.log("(the launch has ended: skipping the before-the-date checks)");
+  if (launchOn) {
     const { ctx, p } = await ctxFor({ clock: BEFORE });
     await p.goto(BASE + "/"); await p.waitForSelector("#dial");
     await openPro(p);
@@ -232,7 +239,7 @@ async function appChecks(b) {
   }
 
   // ---- screenshots: before and after, desktop and phone, light and dark (signed out)
-  for (const clock of [BEFORE, AFTER]) for (const phone of [false, true]) for (const dark of [false, true]) {
+  for (const clock of launchOn ? [BEFORE, AFTER] : [AFTER]) for (const phone of [false, true]) for (const dark of [false, true]) {
     const { ctx, p } = await ctxFor({ clock, phone, dark });
     await p.goto(BASE + "/"); await p.waitForSelector("#dial");
     await openPro(p); await p.waitForTimeout(300);
@@ -247,6 +254,39 @@ async function appChecks(b) {
       ok(cb.x >= 0 && cb.x + cb.width <= vw + 1, `${name}: the referral card fits the screen`);
     }
     await ctx.close();
+  }
+
+  // ---- the test clock can't be set back: launch Pro that has ended stays ended with a clock set years earlier
+  {
+    const { ctx, p } = await ctxFor({ clock: "2020-01-01" });
+    await p.addInitScript(() => { try { localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "launch", since: Date.now() - 864e5, trial: false, until: Date.now() - 1000 })); } catch {} });
+    await p.goto(BASE + "/"); await p.waitForSelector("#dial");
+    ok(!(await p.evaluate(() => document.querySelector("#proBtn").hidden)), "a test clock set earlier than the real one doesn't bring back launch Pro that has ended");
+    await ctx.close();
+  }
+  // ---- a production build (VERCEL_ENV=production) ignores ?clock and lb-clock
+  {
+    const out = path.join(require("os").tmpdir(), `lb-prodclock-${process.pid}`);
+    require("child_process").execFileSync("npx", ["vite", "build", "--outDir", out, "--emptyOutDir", "--logLevel", "error"], { cwd: path.join(__dirname, ".."), env: { ...process.env, VERCEL_ENV: "production" }, stdio: "pipe" });
+    const port = 4581 + (process.pid % 300), srv = require("child_process").spawn("npx", ["vite", "preview", "--outDir", out, "--port", String(port), "--strictPort"], { cwd: path.join(__dirname, ".."), stdio: "ignore" });
+    try {
+      const url = `http://localhost:${port}`;
+      for (let i = 0; i < 60; i++) { try { if ((await fetch(url)).ok) break; } catch {} await new Promise(r => setTimeout(r, 500)); }
+      const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
+      await ctx.addInitScript(d => { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", d); }, day());
+      const p = await ctx.newPage();
+      await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+      await p.route("**/api/**", r => r.fulfill({ json: { ai: false, checkout: false } }));
+      // a date the real clock hasn't reached, and one long past: both must be ignored
+      await p.goto(url + "/?clock=2031-06-01"); await p.waitForSelector("#dial");
+      ok(await p.evaluate(() => localStorage.getItem("lb-clock")) === null, "production: ?clock isn't kept");
+      await openPro(p);
+      ok(!!(await p.$("#pro .pwlaunch")) === launchOn, `production: ?clock=2031-06-01 is ignored (the paywall follows the real date: ${launchOn ? "launch" : "prices"})`);
+      await p.evaluate(() => localStorage.setItem("lb-clock", "2031-06-01")); await p.reload(); await p.waitForSelector("#dial");
+      await openPro(p);
+      ok(!!(await p.$("#pro .pwlaunch")) === launchOn, "production: a clock put in storage by hand is ignored too");
+      await ctx.close();
+    } finally { srv.kill(); fs.rmSync(out, { recursive: true, force: true }); }
   }
 
   // ---- signed in (sync-test build, Supabase faked)
@@ -307,8 +347,8 @@ async function appChecks(b) {
   }
   {
     // a referral month is running; then the test clock passes its end (grant expiry)
-    srv.my_pro = { ...srv.my_pro, months: 3, grants: [{ source: "referral", reason: "referred", starts_at: "2027-01-10T00:00:00Z", ends_at: "2027-02-10T00:00:00Z", status: "active", plan: null, cancels: false }] };
-    const { ctx, p } = await signedIn({ clock: "2027-01-20" });
+    srv.my_pro = { ...srv.my_pro, months: 3, grants: [{ source: "referral", reason: "referred", starts_at: iso(T0 - 10 * 864e5), ends_at: iso(T0 + 21 * 864e5), status: "active", plan: null, cancels: false }] };
+    const { ctx, p } = await signedIn({ clock: ymd(T0) });
     await p.goto(SYNC + "/"); await p.waitForSelector("#dial");
     ok(await p.waitForFunction(() => document.querySelector("#proBtn").hidden).then(() => true, () => false), "a referral month from the server turns Pro on");
     await p.click("#rvBtn"); await p.click('.rvtile[data-rv="games"]');
@@ -316,19 +356,19 @@ async function appChecks(b) {
     ok(/Refer a friend/.test(await text(p, "#proYours")), "the games tab links to Your Pro and referring");
     await p.click("#proYours");
     await p.waitForSelector('#pro .pyours .rfcard[data-state="ready"]');
-    ok(await p.$eval("#pro .pyours", e => e.dataset.source) === "referral" && /Free Pro from referrals until February/.test(await text(p, "#pro .pystat")), "Your Pro says free Pro from referrals and until when");
-    ok(await p.isVisible("#pro .rfdone") && /until/i.test(await text(p, '#pro .rfstats [data-k="until"]')) && /February/.test(await text(p, '#pro .rfstats [data-k="until"] dd')), "at the cap, the card says all free months are earned, and shows when free Pro ends");
+    ok(await p.$eval("#pro .pyours", e => e.dataset.source) === "referral" && /Free Pro from referrals until \w+ \d+, \d{4}/.test(await text(p, "#pro .pystat")), "Your Pro says free Pro from referrals and until when");
+    ok(await p.isVisible("#pro .rfdone") && /until/i.test(await text(p, '#pro .rfstats [data-k="until"]')) && /\d{4}/.test(await text(p, '#pro .rfstats [data-k="until"] dd')), "at the cap, the card says all free months are earned, and shows when free Pro ends");
     await p.screenshot({ path: path.join(SHOTS, "billing-yours-referral-desktop-light.png") });
-    await p.evaluate(() => localStorage.setItem("lb-clock", "2027-02-11"));
+    await p.evaluate(c => localStorage.setItem("lb-clock", c), ymd(T0 + 23 * 864e5));
     await p.reload(); await p.waitForSelector("#dial");
     ok(await p.waitForFunction(() => !document.querySelector("#proBtn").hidden).then(() => true, () => false), "once the month has run out, Pro is off again");
     await ctx.close();
   }
   {
     // paid Pro whose renewal failed: Your Pro asks for a new card and opens the billing portal
-    srv.my_pro = { ...srv.my_pro, grants: [{ source: "stripe", reason: null, starts_at: "2027-01-16T10:00:00Z", ends_at: "2027-02-17T10:00:00Z", status: "past_due", plan: "monthly", cancels: false }] };
+    srv.my_pro = { ...srv.my_pro, grants: [{ source: "stripe", reason: null, starts_at: iso(T0 - 5 * 864e5), ends_at: iso(T0 + 20 * 864e5), status: "past_due", plan: "monthly", cancels: false }] };
     srv.posts = [];
-    const { ctx, p } = await signedIn({ clock: "2027-02-01", dark: true });
+    const { ctx, p } = await signedIn({ clock: ymd(T0), dark: true });
     await p.goto(SYNC + "/"); await p.waitForSelector("#dial");
     await p.waitForFunction(() => document.querySelector("#proBtn").hidden);
     await p.click("#rvBtn"); await p.click('.rvtile[data-rv="games"]');
