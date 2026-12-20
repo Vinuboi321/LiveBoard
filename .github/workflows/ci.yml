@@ -7,7 +7,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # npm test takes 27-29 minutes on a shared runner now (main's run after #70 was cancelled at a 30-minute limit),
+    # so 45 leaves room without letting a stuck run go on for long.
+    timeout-minutes: 45
     services:
       postgres:
         image: public.ecr.aws/docker/library/postgres:16 # the official image, from AWS's mirror: Docker Hub rate-limits shared CI runners
