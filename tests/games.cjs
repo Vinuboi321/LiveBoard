@@ -4,8 +4,12 @@
      shows its result; the daily challenge (the same game, version and questions all day, a run of days that grows on
      days in a row and ends on a missed day); unlocks by level (the next one and how far, Siege's hand and Flash Card,
      Blitz); best answer streaks and the "new best" moment; the other versions (Quick siege, Quick hunt, Calm practice);
-     Summit (steps up on right answers, a step lost on a wrong one but never below a checkpoint, height scored at the end
-     of 75 seconds; Thin air at level 6); Pair Up (match a question to its answer, a wrong pair costs 3 seconds, three
+     Summit (the ridge and the ice wall chosen at each camp with ← →, a rope on three in a row, never below a camp, the
+     storm that catches a climber who stalls, the summit and its bonus, the ghost of your best climb, height scored at
+     the end of 75 seconds; Thin air at level 6); the newer layers of every game, both as plain rules (rules.ts, run
+     here directly: same answers, same moments, same game, so versus and the daily challenge are fair) and on screen
+     (Siege's Deadline boss, Fleet's torpedo, Rush's freeze and heart back, Pair Up's chain and lightning round);
+     reduced motion; Pair Up (match a question to its answer, a wrong pair costs 3 seconds, three
      in a row gives 3 back, arrow keys and Enter, a cleared board deals a new one; Big board at level 7);
      and the game screens have no WCAG A/AA problems in roles, names and structure (axe), at phone and
    desktop sizes, light and dark. Colour contrast on these screens is checked in tests/a11y.cjs, with the look.
@@ -80,8 +84,95 @@ const streak = async (p, n, between = async () => {}) => {
 const stats = p => p.evaluate(() => JSON.parse(localStorage.getItem("lb-game-stats") || "{}"));
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+
+/* ---------- the rules of the newer layers, straight from src/pro/games/rules.ts (no page, no clock: deterministic) ---------- */
+const rulesOf = () => {
+  const src = require("esbuild").buildSync({ entryPoints: [require("path").join(__dirname, "../src/pro/games/rules.ts")], bundle: true, format: "cjs", platform: "node", write: false }).outputFiles[0].text;
+  const m = { exports: {} }; new Function("module", "exports", src)(m, m.exports); return m.exports;
+};
+function pureRules() {
+  const R = rulesOf();
+  const play = (c, answers) => { let run = 0; const ev = []; for (const good of answers) { run = good ? run + 1 : 0; ev.push(...R.climbAnswer(c, good, run)); } return ev; };
+  // routes
+  let c = R.newClimb();
+  ok(c.route === "ridge" && c.open && R.pickRoute(c, "ice") && c.route === "ice", "Summit rules: you start on the ridge and can switch to the ice wall at the start");
+  play(c, [true]);
+  ok(c.h === 2 && !c.open && !R.pickRoute(c, "ridge") && c.route === "ice", "a right answer on the ice wall climbs 2, and the route then holds");
+  play(c, [true, false]);
+  ok(c.h === 2 && !c.open, "a wrong one on the ice wall drops 2 (4 → 2)");
+  c = R.newClimb(); R.pickRoute(c, "ice"); play(c, [true, true, false]);
+  ok(c.h === 2, `ice wall: 2, 4, then a wrong answer drops to 2 (${c.h})`);
+  c = R.newClimb(); play(c, [true, true, false]);
+  ok(c.h === 1 && c.rope === false, "ridge: a step up for each right answer, a step down for a wrong one");
+  // camps
+  c = R.newClimb(); play(c, Array(10).fill(true));
+  ok(c.h === 10 && R.campOf(c) === 10 && c.open, "ten steps up is a camp, and the route opens again");
+  c.rope = false; play(c, [false]);
+  ok(c.h === 10, "a wrong answer can't take you below a camp");
+  c = R.newClimb(); R.pickRoute(c, "ice"); play(c, Array(5).fill(true));
+  ok(c.h === 10 && c.open, "climbing past a camp on the ice wall also opens the route");
+  // rope and clear skies
+  c = R.newClimb(); const ev = play(c, [true, true, true]);
+  ok(c.rope && ev.some(e => e.k === "rope"), "three in a row clips on a rope");
+  const caught = play(c, [false]);
+  ok(c.h === 3 && !c.rope && caught[0].k === "caught", "the rope catches the next fall and is used up");
+  c = R.newClimb(); const ev6 = play(c, Array(6).fill(true));
+  ok(c.rope && ev6.some(e => e.k === "clear") && c.calm === R.STORM.calm, "six in a row with a rope on clears the sky");
+  const s0 = c.storm; R.climbWeather(c, 20, 5);
+  ok(c.storm === s0 && c.calm === R.STORM.calm - 5, "while the sky is clear the storm holds still");
+  // the storm: stall and it catches you; at a camp it can't; a steady climber outruns it
+  c = R.newClimb(); play(c, [true, true]);
+  let t = 0, when = -1;
+  for (; t < 75 && when < 0; t += 0.25) for (const e of R.climbWeather(c, t, 0.25)) if (e.k === "down" && e.why === "storm") when = t;
+  ok(when > R.STORM.delay && c.h === 1 && R.stormGap(c) === R.STORM.back, `stalling 2 up, the storm catches you (at ${when} s), pushes you a step down and drops back ${R.STORM.back}`);
+  c = R.newClimb(); play(c, Array(10).fill(true));
+  for (t = 0; t < 75; t += 0.25) R.climbWeather(c, t, 0.25);
+  ok(c.h === 10, "at a camp the storm never reaches you");
+  c = R.newClimb(); let caughtSteady = 0;
+  for (t = 0; t < 75; t += 0.25) { if (Math.abs(t % 3.5) < 1e-9) play(c, [true]); caughtSteady += R.climbWeather(c, t, 0.25).length; }
+  ok(caughtSteady === 0 && c.h >= 20, `a right answer every 3.5 seconds stays ahead of it (${c.h} up)`);
+  c = R.newClimb(); c.rope = true; play(c, [true]); // 1 up, rope on
+  let roped = null;
+  for (t = 0; t < 75 && !roped; t += 0.25) roped = R.climbWeather(c, t, 0.25)[0] || null;
+  ok(roped?.k === "caught" && roped.why === "storm" && c.h === 1 && !c.rope, "a rope catches the storm too");
+  // the peak
+  c = R.newClimb(); R.pickRoute(c, "ice");
+  const up = []; for (let k = 0; k < 20 && !c.summited; k++) { up.push(...R.climbAnswer(c, true, 1)); if (c.open) R.pickRoute(c, "ice"); }
+  ok(c.summited && c.h === 30 && up.some(e => e.k === "peak") && R.climbAnswer(c, false, 0).length === 0, "the ice wall all the way: the summit at 30, and then the climb is done");
+  ok(R.climbScore(c, 100, 40.6, true) === 3000 + R.SUMMIT.peakBonus + 40 * R.SUMMIT.perSec && R.climbScore(c, 100, 40, false) === 3000, "the summit bonus counts the seconds left (solo); against a classmate it's 100 a step");
+  // thin air
+  c = R.newClimb(true); play(c, [true, true, true]); c.rope = false; play(c, [false]);
+  ok(c.every === 20 && c.peak === 40 && c.h === 1, "Thin air: camps every 20, the summit at 40, and a wrong answer on the ridge drops two");
+  // rocks
+  c = R.newClimb(false, false); play(c, [true, true]);
+  ok(R.climbRock(c).k === "down" && c.h === 1 && c.storm === null && R.climbWeather(c, 30, 30).length === 0, "against a classmate: no storm, and a rock knocks a step off");
+  // the ghost
+  ok(R.ghostAt([0, 1, 1, 3], 2.7) === 1 && R.ghostAt([0, 1, 1, 3], 99) === 3 && R.ghostAt([], 5) === 0, "the ghost reads your best climb second by second");
+  // versus fairness: the same answers at the same moments give the same climb, every time
+  const run = () => { const x = R.newClimb(false, false), log = []; const ans = [true, true, false, true, true, true, true, false, true]; let k = 0, streak = 0;
+    for (let tt = 0; tt < 75; tt += 0.25) { if (Math.abs(tt % 2) < 1e-9 && k < ans.length) { streak = ans[k] ? streak + 1 : 0; if (tt === 8) R.pickRoute(x, "ice"); log.push(JSON.stringify(R.climbAnswer(x, ans[k++], streak))); } if (tt === 12) R.climbRock(x); log.push(JSON.stringify(R.climbWeather(x, tt, 0.25))); }
+    return JSON.stringify(x) + log.join(""); };
+  ok(run() === run(), "two climbers with the same answers at the same moments climb exactly alike (nothing random)");
+  const solo = () => { const x = R.newClimb(); let streak = 0; for (let tt = 0; tt < 75; tt += 0.25) { if (Math.abs(tt % 4) < 1e-9) { streak = tt % 12 ? streak + 1 : 0; R.climbAnswer(x, tt % 12 !== 0, streak); } R.climbWeather(x, tt, 0.25); } return JSON.stringify(x); };
+  ok(solo() === solo(), "the storm is the same for everyone at the same moment (a daily challenge plays the same all day)");
+
+  // Tower Siege's Deadline
+  ok(Math.abs(746 / R.bossSpeed(746, 30) - 24) < 1e-9 && R.BOSS.hp / R.BOSS.hit < 6 && R.BOSS.hp / R.BOSS.hit > 5, "the Deadline reaches your tower with a fifth of the last stretch to spare, and six right answers knock it down");
+  // Fleet Hunt's torpedo
+  const N = 7, ship = Array(49).fill(-1), shot = Array(49).fill(0);
+  ship[7 + 4] = 0; ship[7 + 5] = 0; shot[7 + 2] = 1;
+  ok(JSON.stringify(R.torpedoPath(ship, shot, 7 + 1, N)) === JSON.stringify([8, 10, 11]), "a torpedo runs along its row, past squares already shot, and stops at the first ship");
+  ok(JSON.stringify(R.torpedoPath(ship, shot, 14 + 3, N)) === JSON.stringify([17, 18, 19, 20]), "with no ship in its way it runs to the edge, and never into the next row");
+  // Marker Rush's freezes and hearts
+  ok(R.rushReward(5, true, 3).freeze && !R.rushReward(4, true, 3).freeze && R.rushReward(10, true, 2).heart && !R.rushReward(10, true, 3).heart && !R.rushReward(10, false, 0).heart, "Marker Rush: a freeze at five in a row, a heart back at ten (only with one to win back, and only with hearts)");
+  // Pair Up's chain and lightning round
+  ok([1, 2, 3, 4, 5, 9].map(n => R.pairPoints(100, n, false, true)).join() === "100,150,200,250,300,300" && R.pairPoints(100, 3, true, true) === 400, "Pair Up: a chain of matches is worth ×1.5, ×2… up to ×3, and double in the lightning round");
+  ok(R.pairPoints(100, 5, false, false) === 100 && R.pairPoints(100, 5, true, false) === 200, "against a classmate every pair counts the same, and the lightning round is the same for both");
+}
+
 (async () => {
   const b = await chromium.launch();
+  pureRules();
 
   /* ---------- the games tab, and each game starts in one tap ---------- */
   {
@@ -320,29 +411,123 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")
 
 
   /* ---------- Summit ---------- */
+  // The clock is paused here and moved on by hand, so the storm only moves when the test says so: each answer is
+  // checked straight after the key press, then the clock runs on to the next question.
+  // (with the clock paused, waiting on a selector stalls: Playwright polls on animation frames, which are paused too,
+  // so this reads the page directly and moves the clock on in small steps until the next question is up)
+  const sAnswer = async (p, want = true) => {
+    for (let k = 0; k < 40 && !(await p.$(".gqc:not(:disabled)")); k++) await p.clock.runFor(100);
+    const q = await p.textContent(".gqq"), cs = await p.$$eval(".gqc span", s => s.map(x => x.textContent));
+    const a = known.get(q);
+    let i = a !== undefined ? (want ? cs.indexOf(a) : cs.findIndex(c => c !== a)) : 0;
+    if (i < 0) i = 0;
+    await p.keyboard.press(String(i + 1));
+    await learn(p);
+    const good = cs[i] === known.get(q);
+    await p.clock.runFor(good ? 700 : 1600);
+    return good;
+  };
+  /** Stops the page's clock where it is (it then moves only by runFor). */
+  const hold = async p => p.clock.pauseAt(await p.evaluate(() => Date.now() + 20));
+  const sh = async p => +(await p.textContent("#suHeight"));
+  const startSummit = async (p, mode) => { await games(p); await p.click(mode ? `[data-mode=${mode}][data-g=summit]` : "[data-play=summit]"); await p.waitForSelector(".su .gqc:not(:disabled)"); await hold(p); };
   {
     const p = await open(b, { at: new Date(2026, 11, 19, 10) });
     await games(p);
     ok(await p.$(".pgcard[data-g=summit] .pgart .sucard") && await p.$eval("[data-mode=thin]", b => b.disabled && /level 6/.test(b.textContent)), "Summit has a card on the games tab; Thin air opens at level 6");
-    await p.click("[data-play=summit]"); await p.waitForSelector(".su #suMtn");
-    ok(/1:1[45]/.test(await p.textContent("#suClock")) && await p.textContent("#suHeight") === "0", "one tap starts a 75 second climb from the bottom");
-    // climb until the mountain says 3 up: a guess at a question not seen yet can be wrong and crumble a step, so count
-    // what the game shows rather than right answers (answer() waits for each new question itself)
-    const up = async () => +(await p.textContent("#suHeight"));
-    for (let k = 0; k < 40 && await up() < 3; k++) await answer(p, true);
-    const h3 = +(await p.textContent("#suHeight"));
-    ok(h3 >= 3 && (await p.$$("#suMtn .sustep:not(.next)")).length === h3 && await p.$("#suMtn .sustep.next"), `each right answer builds a step (${h3} up, and the next one waiting)`);
-    await answer(p, false);
-    ok(+(await p.textContent("#suHeight")) === h3 - 1 && /crumbled/.test(await p.textContent("#suNews")), "a wrong answer crumbles a step");
-    await p.waitForTimeout(1600);
-    for (let k = 0; k < 60 && await up() < 10; k++) await answer(p, true);
-    ok(await p.textContent("#suHeight") === "10" && /Checkpoint/.test(await p.textContent("#suNews")) && await p.$("#suMtn .sustep.cp"), "ten steps up is a checkpoint");
-    await answer(p, false);
-    ok(await p.textContent("#suHeight") === "10" && /checkpoint held/.test(await p.textContent("#suNews")), "a wrong answer can't take you below it");
+    await p.click("[data-play=summit]"); await p.waitForSelector(".su .gqc:not(:disabled)");
+    await hold(p);
+    ok(/1:1[45]/.test(await p.textContent("#suClock")) && await sh(p) === 0 && /Summit at 30|Camp at 10/.test(await p.textContent("#suCheck")), "one tap starts a 75 second climb from the bottom");
+    ok(await p.$eval(".suroute[data-r=ridge]", b => b.getAttribute("aria-pressed") === "true") && await p.$eval("#suRoutes", r => r.dataset.open === "true") && await p.$eval(".su", s => s.dataset.route === "ridge"), "the climb starts on the ridge, with the route open to change");
+    // → picks the ice wall: a right answer climbs two
+    await p.keyboard.press("ArrowRight");
+    ok(await p.$eval(".suroute[data-r=ice]", b => b.getAttribute("aria-pressed") === "true") && await p.$eval(".su", s => s.dataset.route === "ice"), "→ picks the ice wall");
+    for (let k = 0; k < 20 && await sh(p) === 0; k++) await sAnswer(p, true);
+    ok(await sh(p) === 2 && (await p.$$("#suMtn .sustep.built")).length === 2, "on the ice wall a right answer climbs two steps");
+    ok(await p.$eval("#suRoutes", r => r.dataset.open === "false") && await p.$eval(".suroute[data-r=ridge]", b => b.disabled), "once you've answered, the route holds until the next camp");
+    await p.keyboard.press("ArrowLeft");
+    ok(await p.$eval(".su", s => s.dataset.route === "ice"), "← can't change it part way up a pitch");
+    await sAnswer(p, false);
+    ok(await sh(p) === 0 && /2 steps crumbled/.test(await p.textContent("#suNews")) && await p.$eval("#suRoutes", r => r.dataset.open === "true"), "a wrong answer on the ice wall drops two, and back at camp you can pick again");
+    // the ridge: a step at a time; three in a row clips on a rope that catches the next fall
+    await p.keyboard.press("ArrowLeft");
+    ok(await p.$eval(".su", s => s.dataset.route === "ridge"), "← goes back to the ridge");
+    let roped = false;
+    for (let k = 0; k < 30 && !roped; k++) { await sAnswer(p, true); roped = await p.$eval(".su", s => s.dataset.rope === "on"); }
+    ok(roped && await p.isVisible("#suRope") && /rope/.test(await p.textContent("#suNews")), "three right in a row clips on a rope");
+    const hr = await sh(p);
+    await sAnswer(p, false);
+    ok(await sh(p) === hr && /rope caught you/.test(await p.textContent("#suNews")) && await p.$eval(".su", s => s.dataset.rope === "off"), "the rope catches the next wrong answer, and is used up");
+    await sAnswer(p, false);
+    ok(await sh(p) === hr - 1 && /a step crumbled/.test(await p.textContent("#suNews")), "without a rope, a wrong answer on the ridge crumbles a step");
+    for (let k = 0; k < 40 && await sh(p) < 10; k++) await sAnswer(p, true);
+    ok(await sh(p) === 10 && /Camp 10/.test(await p.textContent("#suNews")) && await p.$("#suMtn .sustep.cp") && await p.$eval("#suRoutes", r => r.dataset.open === "true"), "ten steps up is a camp, and the route opens again");
+    // at a camp the storm can't reach you
+    if (await p.$eval(".su", s => s.dataset.rope === "on")) await sAnswer(p, false); // use up a rope first
+    for (let k = 0; k < 6 && await sh(p) > 10; k++) await sAnswer(p, false);
+    await sAnswer(p, false);
+    ok(await sh(p) === 10 && /camp held/.test(await p.textContent("#suNews")), "a wrong answer can't take you below a camp");
+    await p.clock.runFor(15000);
+    ok(await sh(p) === 10 && await p.$eval(".su", s => s.dataset.storm === "shelter") && /Sheltered/.test(await p.textContent("#suSky")), "standing at a camp, you're sheltered from the storm");
+    await p.clock.resume(); // axe waits on timers of its own
     await axeRun(p, "Summit");
     await p.clock.fastForward("01:20");
     await p.waitForSelector(".gmend", { timeout: 15000 });
     ok(/1,000/.test(await p.textContent(".gmscore")) && /10 steps/.test(await p.textContent(".gmend")), "when the time's up, the height is the score (100 a step)");
+    const ghost = await p.evaluate(() => JSON.parse(localStorage.getItem("lb-summit-ghost") || "{}"));
+    ok(ghost.full?.score === 1000 && ghost.full.series.length >= 70 && ghost.full.series[ghost.full.series.length - 1] === 10, `the climb is kept as your best, second by second (${ghost.full?.series.length} seconds)`);
+    // play again: the ghost of that climb goes up beside you
+    await p.click("#gmAgain"); await p.waitForSelector(".su .gqc:not(:disabled)");
+    ok(await p.$("#suMtn .suclimber.ghost") && /Your best climb was \d+ up by now/.test(await p.getAttribute("#suMtn", "aria-label")), "playing again, the ghost of your best climb climbs beside you");
+    await p.close();
+  }
+  // the storm: stall above a camp and it catches you
+  {
+    const p = await open(b, { at: new Date(2026, 11, 19, 10) });
+    await startSummit(p);
+    for (let k = 0; k < 20 && await sh(p) < 2; k++) await sAnswer(p, true);
+    const h = await sh(p);
+    ok(h >= 1 && h < 10, `a climber above the camp (${h} up)`);
+    let near = false, hit = false;
+    for (let k = 0; k < 60 && !hit; k++) { await p.clock.runFor(1000); near ||= await p.$eval(".su", s => s.dataset.storm === "near"); hit = await sh(p) < h || /storm caught you|rope held/.test(await p.textContent("#suNews")); }
+    ok(near && hit && await sh(p) === h - 1 && /The storm caught you/.test(await p.textContent("#suNews")), "if you stop answering, the storm comes up from below (it says so as it nears) and pushes you a step down");
+    ok(/Storm \d steps? below/.test(await p.textContent("#suSky")) && await p.$("#suMtn .sustorm"), "the storm's height shows on the mountain and in words");
+    await p.close();
+  }
+  // the summit: the ice wall all the way up ends the climb early, with a bonus for the time left
+  {
+    const p = await open(b, { at: new Date(2026, 11, 19, 10) });
+    await startSummit(p);
+    for (let k = 0; k < 60 && !(await p.$(".su[data-phase=summit]")); k++) {
+      if (await p.$eval("#suRoutes", r => r.dataset.open === "true")) await p.keyboard.press("ArrowRight");
+      await sAnswer(p, true);
+    }
+    ok(await p.$(".su[data-phase=summit]") && await p.$("#suMtn .suflag") && /Summit!/.test(await p.textContent("#suNews")) && await sh(p) === 30, "thirty steps up is the summit: a flag, and the climb is done");
+    await p.clock.runFor(2000);
+    await p.waitForSelector(".gmend", { timeout: 15000 });
+    const sc = +(await p.textContent(".gmscore")).replace(/[^\d]/g, "").slice(0, 5);
+    ok(sc > 3500 && /reached the summit/.test(await p.textContent(".gmend")), `the score is the height plus a summit bonus for the seconds left (${sc})`);
+    await p.close();
+  }
+  // Thin air (level 6): camps every 20, a deeper fall, 150 a step
+  {
+    const p = await open(b, { at: new Date(2026, 11, 19, 10), init: { "lb-game-stats": JSON.stringify({ xp: 2100, games: {}, topics: {}, vs: { w: 0, l: 0, t: 0 } }) } });
+    await startSummit(p, "thin");
+    ok(await p.$(".su[data-mode=thin]") && /Camp at 20/.test(await p.textContent("#suCheck")), "Thin air has its first camp at 20");
+    for (let k = 0; k < 20 && await sh(p) < 3; k++) await sAnswer(p, true);
+    const h = await sh(p);
+    if (await p.$eval(".su", s => s.dataset.rope === "on")) await sAnswer(p, false);
+    const h2 = await sh(p);
+    await sAnswer(p, false);
+    ok(h >= 3 && await sh(p) === Math.max(0, h2 - 2), "in Thin air a wrong answer on the ridge drops two");
+    await p.close();
+  }
+  // reduced motion: the same climb, with nothing moving
+  {
+    const p = await open(b, { at: new Date(2026, 11, 19, 10), reduced: true });
+    await startSummit(p);
+    for (let k = 0; k < 20 && await sh(p) < 1; k++) await sAnswer(p, true);
+    ok(await sh(p) >= 1 && await p.$eval(".su", s => !s.classList.contains("ev")) && await p.$$eval("#suMtn .sustep, #suMtn .suclimber", es => es.every(e => getComputedStyle(e).animationName === "none")), "with reduced motion, Summit's steps and climber don't animate, but the climb still shows");
     await p.close();
   }
 
@@ -405,6 +590,108 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")
     await p.click("#gmOther"); await p.waitForSelector(".pgcards");
     await p.click("[data-mode=big]"); await p.waitForSelector(".pu[data-mode=big] .putile");
     ok((await p.$$(".putile")).length === 16, "Big board deals 8 pairs");
+    await p.close();
+  }
+
+  /* ---------- Tower Siege: the Deadline marches in the last stretch; right answers hit it ---------- */
+  {
+    const p = await open(b, { at: new Date(2026, 11, 19, 10) });
+    await games(p);
+    await p.click("[data-mode=quick][data-g=siege]"); await p.waitForSelector(".ts[data-mode=quick] .gqc:not(:disabled)");
+    ok(await p.$eval(".ts", t => t.dataset.boss === "none") && await p.$eval("#tsBoss", x => x.hidden), "no Deadline before the last stretch");
+    // keep the tower standing with a few cards while the clock runs to the last stretch
+    for (let s = 0; s < 16 && !(await p.$(".ts[data-boss=on]")); s++) { await p.clock.runFor(4000); for (const k of ["q", "w"]) await p.keyboard.press(k); }
+    ok(await p.$(".ts[data-boss=on]") && await p.isVisible("#tsBoss") && /Deadline/.test(await p.textContent("#tsBanner")), "the last stretch starts: the Deadline marches, with its health showing");
+    const f0 = +(await p.$eval(".tsbossbar i", i => i.style.getPropertyValue("--f")));
+    let hits = 0;
+    for (let k = 0; k < 20 && !(await p.$(".ts[data-boss=down]")) && !(await p.$(".gmend")); k++) { if (await sAnswer(p, true)) hits++; }
+    ok(f0 > 0.9 && hits >= 1 && await p.$(".ts[data-boss=down]") && /knocked down the Deadline/.test(await p.textContent("#tsBanner")), `right answers hit it until it falls (${hits} right)`);
+    await p.close();
+  }
+
+  /* ---------- Fleet Hunt: five in a row fires a torpedo along a row ---------- */
+  {
+    const p = await open(b);
+    await games(p);
+    await p.click("[data-play=fleet]"); await p.waitForSelector("#fhT .fhc");
+    let torpedo = false;
+    for (let k = 0; k < 40 && !torpedo; k++) {
+      await p.waitForFunction(() => document.querySelector(".gqc:not(:disabled)") || document.querySelector(".gmend"), null, { timeout: 15000 });
+      if (await p.$(".gmend")) break;
+      await answer(p, true);
+      while (await p.$("#fhT.armed")) {
+        if (await p.$("#fhT.torpedo")) { torpedo = true; break; }
+        await p.click("#fhT .fhc:not(:disabled)");
+      }
+    }
+    ok(torpedo && /torpedo/.test(await p.textContent("#fhStatus")), "five right in a row arms a torpedo, and says what it does");
+    if (torpedo) {
+      // fire it from the first open square of the top row with an open square
+      const at = await p.$eval("#fhT", g => { const cs = [...g.querySelectorAll(".fhc")]; return +cs.find(c => !c.disabled).dataset.i; });
+      await p.click(`#fhT .fhc[data-i="${at}"]`);
+      const trail = await p.$$eval("#fhT .fhc.trail", cs => cs.map(c => +c.dataset.i));
+      ok(trail.length >= 1 && trail[0] === at && trail.every(i => Math.floor(i / 7) === Math.floor(at / 7)) && /torpedo/i.test(await p.textContent("#fhStatus")), `the torpedo runs along the row from that square (${trail.join(", ")})`);
+    }
+    await p.close();
+  }
+
+  /* ---------- Marker Rush: a freeze at five in a row, a heart back at ten ---------- */
+  {
+    const p = await open(b);
+    await games(p);
+    await p.click("[data-play=rush]"); await p.waitForSelector(".mr[data-mode=hearts]");
+    ok(await p.$eval("#mrFreeze", b => b.disabled && b.dataset.n === "0"), "Marker Rush starts with no freezes");
+    const drop = async good => {
+      await p.waitForFunction(() => { const b = document.querySelector("#mrB0"); return b && !/right|wrong|gone/.test(b.className); }, null, { timeout: 15000 });
+      const q = await p.textContent("#mrQ"), cs = await p.$$eval(".mrblock", bs => bs.map(x => x.textContent));
+      const a = known.get(q);
+      const lane = a !== undefined ? (good ? Math.max(0, cs.indexOf(a)) : cs.findIndex(c => c !== a)) : 0;
+      await p.keyboard.press(String(lane + 1)); await p.keyboard.press(" ");
+      await p.waitForSelector(".mrblock.right");
+      const right = await p.$eval(".mrblock.right", x => x.textContent); known.set(q, right);
+      return cs[lane] === right;
+    };
+    let run = 0;
+    for (let k = 0; k < 30 && run < 5; k++) run = (await drop(true)) ? run + 1 : 0;
+    ok(run === 5 && await p.$eval("#mrFreeze", b => b.dataset.n === "1") && /freeze/.test(await p.textContent("#mrNews")), "five in a row earns a freeze");
+    await p.waitForFunction(() => !document.querySelector("#mrFreeze").disabled, null, { timeout: 5000 }).catch(() => {});
+    ok(await p.$eval("#mrFreeze", b => !b.disabled), "it can be used once the next answers start falling");
+    await p.keyboard.press("z");
+    const p0 = await p.$eval("#mrField", f => f.style.getPropertyValue("--p"));
+    await p.waitForTimeout(1000);
+    ok(await p.$("#mrField.frozen") && await p.$eval("#mrField", f => f.style.getPropertyValue("--p")) === p0 && await p.$eval("#mrFreeze", b => b.disabled && b.dataset.n === "0"), "Z uses it: the answers hang still");
+    await p.waitForFunction(() => !document.querySelector("#mrField.frozen"), null, { timeout: 8000 });
+    ok(true, "and after a few seconds they fall again");
+    // lose a heart, then ten in a row wins it back
+    await p.keyboard.press(" "); await p.waitForSelector(".mrblock.right");
+    for (let k = 0; k < 5 && (await p.$$("#mrHearts i.on")).length === 3; k++) await drop(false);
+    const lost = (await p.$$("#mrHearts i.on")).length;
+    run = 0;
+    for (let k = 0; k < 40 && run < 10 && !(await p.$(".gmend")); k++) run = (await drop(true)) ? run + 1 : 0;
+    ok(lost === 2 && run === 10 && (await p.$$("#mrHearts i.on")).length === 3 && await p.$("#mrHearts i.back") && /heart back/.test(await p.textContent("#mrNews")), "ten in a row wins a heart back");
+    await p.close();
+  }
+
+  /* ---------- Pair Up: the match chain and the lightning round ---------- */
+  {
+    const tileText = q => q.replace(/^Which word completes this\?\s*/i, "").replace(/^[“"](.*)[”"]$/s, "$1");
+    const p = await open(b, { at: new Date(2026, 11, 19, 10) });
+    await games(p);
+    await p.click("[data-play=pairup]"); await p.waitForSelector(".pu .putile");
+    const answerOf = new Map([...known].map(([q, a]) => [tileText(q), a]));
+    const tiles = () => p.$$eval(".putile", ts => ts.map(t => ({ i: +t.dataset.i, k: t.dataset.kind, x: t.textContent, done: t.classList.contains("done") })));
+    const pair = async good => { const ts = await tiles(); const q = ts.find(t => t.k === "q" && !t.done && answerOf.has(t.x)); const a = ts.find(t => t.k === "a" && !t.done && (good ? t.x === answerOf.get(q.x) : t.x !== answerOf.get(q.x))); await p.click(`.putile[data-i="${q.i}"]`); await p.click(`.putile[data-i="${a.i}"]`); };
+    const score = async () => +(await p.textContent("#puScore")).replace(/,/g, "");
+    ok(/Chain ×1/.test(await p.textContent("#puChain")), "Pair Up shows the match chain");
+    await pair(true); await pair(true);
+    ok(await score() === 250 && /×1\.5/.test(await p.textContent("#puChain")) && await p.$(".putile.got"), "a second match in a row is worth ×1.5 (100 + 150)");
+    await pair(false);
+    ok(/chain breaks/.test(await p.textContent("#puNews")) && await p.$eval("#puChain", c => c.dataset.x === "1"), "a wrong pair breaks the chain");
+    await p.clock.fastForward("00:44");
+    await p.waitForSelector(".pu[data-phase=lightning]", { timeout: 5000 });
+    ok(/Lightning round/.test(await p.textContent("#puNews")), "the last 15 seconds are the lightning round");
+    const s0 = await score(); await pair(true);
+    ok(await score() - s0 === 200, `in the lightning round a match counts double (${await score() - s0})`);
     await p.close();
   }
 

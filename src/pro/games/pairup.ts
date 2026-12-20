@@ -1,20 +1,25 @@
 import { dealer, type GameQ } from "../deck";
 import { esc, reducedMotion } from "../../util";
 import { clock, hashOf, seeded, shuffleWith, tellAnswer, type End, type GameOpts, type Play, type Versus } from "./core";
+import { chainOf, PAIR_CHAIN, pairPoints } from "./rules";
 
 /* Pair Up: a board of tiles from your markers, half questions and half answers, all face up. Pick a question and its
    answer to match them. 60 seconds on the clock: a wrong match costs 3 seconds, and every three right in a row gives 3
    back. Clear the board and a new one is dealt. Big board (an unlock): 8 pairs at a time instead of 6.
+   Chain (solo): matches in a row are worth more (×1.5, ×2, up to ×3); a wrong pair breaks the chain.
+   Lightning round: in the last 15 seconds every match counts double (against a classmate too).
    Keyboard: arrow keys move between tiles, Enter or Space picks one.
    Against a classmate: the same boards in the same order and layout, a race to clear them; three right in a row
    reshuffles the tiles they haven't matched yet.
 
    Markup (the look is in games.css):
-     .pu[data-mode=full|big] > .puhud > .puclock#puClock (.ot: the last 10 s) ; .puscore > b#puScore ; .pustreak#puStreak
+     .pu[data-mode=full|big][data-phase=play|lightning|over]
+         > .puhud > .puclock#puClock (.ot: the last 10 s) ; .puscore > b#puScore ; .pustreak#puStreak
+                  ; .puchain#puChain[data-x=1|1.5|2|2.5|3] (solo; .up: just grew, replayed)
          > .punews#puNews[data-k=good|bad|info] (.on: just shown)
          > .pugrid#puGrid[role=group][style=--cols]
              > button.putile[data-i][data-kind=q|a][aria-pressed] (.sel: picked) (.done: matched, :disabled)
-                 (.wrong: just mismatched, briefly) (.new: just dealt) > span */
+                 (.wrong: just mismatched, briefly) (.new: just dealt) (.got: just matched, until the next pick) > span */
 
 export const PAIRUP = { secs: 60, wrong: 3, bonus: 3, pairs: 6, bigPairs: 8, match: 100, clear: 200 };
 
@@ -30,10 +35,12 @@ export function pairup(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, 
   const timers: number[] = [];
   const t0 = performance.now();
   root.innerHTML = `<div class="pu" data-mode="${big ? "big" : "full"}">
-    <div class="puhud"><span class="puclock" id="puClock">${clock(PAIRUP.secs)}</span><span class="puscore"><b id="puScore">0</b> pts</span><span class="pustreak" id="puStreak"></span></div>
+    <div class="puhud"><span class="puclock" id="puClock">${clock(PAIRUP.secs)}</span><span class="puscore"><b id="puScore">0</b> pts</span><span class="pustreak" id="puStreak"></span>${vs ? "" : `<span class="puchain" id="puChain" data-x="1">Chain ×1</span>`}</div>
     <div class="punews" id="puNews" aria-live="polite">Pick a question, then its answer.</div>
     <div class="pugrid" id="puGrid" role="group" aria-label="Tiles to match" style="--cols:${cols}"></div></div>`;
-  const grid = root.querySelector<HTMLElement>("#puGrid")!;
+  const grid = root.querySelector<HTMLElement>("#puGrid")!, pu = root.querySelector<HTMLElement>(".pu")!;
+  pu.dataset.phase = "play";
+  let lightning = false;
   const say = (t: string, k: "good" | "bad" | "info") => { const n = root.querySelector<HTMLElement>("#puNews")!; n.textContent = t; n.dataset.k = k; n.classList.remove("on"); if (!reducedMotion()) void n.offsetWidth; n.classList.add("on"); };
   /** A new board: the next questions with different answers (short ones first, so a whole question fits on a tile),
       laid out the same for anyone with the same questions. */
@@ -59,6 +66,8 @@ export function pairup(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, 
     grid.querySelectorAll<HTMLButtonElement>(".putile").forEach(b => { b.onclick = () => pick(+b.dataset.i!); b.onfocus = () => { cur = +b.dataset.i!; }; });
     root.querySelector("#puScore")!.textContent = score.toLocaleString();
     root.querySelector("#puStreak")!.textContent = run >= 2 ? `🔥 ${run} in a row` : "";
+    const ch = root.querySelector<HTMLElement>("#puChain");
+    if (ch) { const x = chainOf(run); ch.textContent = `Chain ×${x}`; ch.dataset.x = String(x); }
     if (had) focusCur();
   };
   const focusCur = () => {
@@ -75,14 +84,20 @@ export function pairup(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, 
     asked++; sel = -1;
     tellAnswer(g, good);
     if (good) {
-      q.done = ans.done = true; right++; run++; best = Math.max(best, run); score += PAIRUP.match;
-      if (run % 3 === 0) { extra += PAIRUP.bonus; vs?.strike(); say(vs ? `Three in a row: +${PAIRUP.bonus} seconds, and ${vs.them}'s tiles get shuffled.` : `Three in a row: +${PAIRUP.bonus} seconds.`, "good"); }
-      else say("A match!", "good");
+      q.done = ans.done = true; right++; run++; best = Math.max(best, run);
+      const pts = pairPoints(PAIRUP.match, run, lightning, !vs);
+      score += pts;
+      if (run % 3 === 0) { extra += PAIRUP.bonus; vs?.strike(); say(vs ? `Three in a row: +${PAIRUP.bonus} seconds, and ${vs.them}'s tiles get shuffled.` : `Three in a row: +${PAIRUP.bonus} seconds, and your chain is ×${chainOf(run)}.`, "good"); }
+      else say(pts > PAIRUP.match ? `A match! +${pts}` : "A match!", "good");
       if (tiles.every(t => t.done)) { score += PAIRUP.clear; say(`Board cleared: +${PAIRUP.clear}. Here's the next one.`, "good"); vs?.tick({ score, right, asked }); timers.push(window.setTimeout(() => { if (!over) deal(); }, 500)); paint(); return; }
       paint();
+      for (const x of [q, ans]) grid.querySelector(`.putile[data-i="${x.i}"]`)?.classList.add("got");
+      const ch = root.querySelector<HTMLElement>("#puChain");
+      if (ch && run > 1 && !reducedMotion()) { ch.classList.remove("up"); void ch.offsetWidth; ch.classList.add("up"); }
     } else {
+      const broke = !vs && run > 1;
       run = 0; extra -= PAIRUP.wrong;
-      say(`Not a pair: −${PAIRUP.wrong} seconds. That answer goes with something else.`, "bad");
+      say(`Not a pair: −${PAIRUP.wrong} seconds${broke ? ", and the chain breaks" : ""}. That answer goes with something else.`, "bad");
       paint();
       for (const x of [q, ans]) grid.querySelector(`.putile[data-i="${x.i}"]`)?.classList.add("wrong");
       clearTimeout(flash); flash = window.setTimeout(() => grid.querySelectorAll(".putile.wrong").forEach(b => b.classList.remove("wrong")), 700); timers.push(flash);
@@ -91,7 +106,7 @@ export function pairup(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, 
   };
   const finish = () => {
     if (over) return;
-    over = true; sel = -1; paint();
+    over = true; sel = -1; pu.dataset.phase = "over"; paint();
     grid.querySelectorAll<HTMLButtonElement>(".putile").forEach(b => (b.disabled = true));
     timers.push(window.setTimeout(() => end({ score, won: null, right, asked, streak: best, line: right ? `${right} pair${right === 1 ? "" : "s"} matched${boards > 1 ? `, ${boards - 1} board${boards === 2 ? "" : "s"} cleared` : ""}.` : "Pick a question, then its answer. Have another go." }), 900));
   };
@@ -99,6 +114,8 @@ export function pairup(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, 
     if (over) return;
     const left = PAIRUP.secs + extra - (performance.now() - t0) / 1000;
     const c = root.querySelector<HTMLElement>("#puClock")!; c.textContent = clock(left); c.classList.toggle("ot", left <= 10);
+    if (!lightning && left <= PAIR_CHAIN.lightning && left > 0) { lightning = true; pu.dataset.phase = "lightning"; say(`Lightning round: every match counts double for the last ${PAIR_CHAIN.lightning} seconds.`, "info"); }
+    else if (lightning && left > PAIR_CHAIN.lightning) { lightning = false; pu.dataset.phase = "play"; } // three in a row bought time back
     if (left <= 0) finish();
   }, 200));
   const onKey = (e: KeyboardEvent) => {

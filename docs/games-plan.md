@@ -183,3 +183,61 @@ finished, and which game was tried before a trial or upgrade started.
 **Open questions for Vinayak.** Should the lecture summary get a matching "try one with the sample lecture"? (It
 costs an AI call, so probably not, or only signed in.) Should a free student who's challenged by a classmate get to
 play that one challenge (the share loop), or still meet the paywall as today?
+
+## Round 2: depth for every game (Claude Code logic; Astra restyles)
+
+Vinayak: "Summit seems very simple and boring: add more complexity, animations and visual development." Claude owns the
+mechanics (`src/pro/games.ts`, `src/pro/games/*.ts`, `src/pro/stats.ts`, `src/pro/gain.ts`, `tests/games.cjs`) and
+plain first CSS for the new markup in `src/pro/games-mech.css`; Astra restyles in a second pass. Every markup hook is
+listed at the top of `games.ts`, `games/summit.ts` and `games/pairup.ts`.
+
+**The rules live apart from the screen.** `src/pro/games/rules.ts` holds the newer layers as plain functions over plain
+state (no page, clock or randomness of their own). The same answers at the same moments always give the same game, so
+the daily challenge replays the same and two classmates play by the same rules. `tests/games.cjs` bundles that file
+with esbuild and checks the rules directly, then checks each one on screen with the page clock held still and moved on
+by hand (no fixed waits around timed rules).
+
+**Summit** (75 seconds, one tap, 1-4 answer, ← → pick a route):
+- *Routes*: at every camp (and at the start) you pick the next pitch. The ridge is a step up for a right answer and a
+  step down for a wrong one; the ice wall is two up and two down. Once you answer, the route holds until the next
+  camp. The gamble is yours: go steep when you know your notes.
+- *Camps* every 10 steps (renamed from checkpoints) still bank your height.
+- *Rope*: three right in a row clips on a rope that catches your next fall (a wrong answer, the storm, or a
+  classmate's rock). With a rope already on, three more clear the sky: the storm holds still for 8 seconds.
+- *Storm front* (solo): it rises from below after 6 seconds, a step every 6 s (every 4.5 s from 45 s), never more than
+  4 steps behind. If it reaches you it pushes you a step down and drops back 2. A camp shelters you. A right answer
+  every 3.5 s outruns it; a student who stalls gets pushed back. Shown on the mountain and in words.
+- *Summit*: the peak is 30 steps up (40 in Thin air). Reaching it ends the climb with a flag and a bonus: 500 plus 20 a
+  second left.
+- *Ghost*: your best climb in each version, kept second by second on this device (`lb-summit-ghost`), climbs beside
+  you, and the end line says when you beat it.
+- *Versus*: routes and ropes are the same for both; no storm, ghost or peak bonus, and 100 a step, so the score each
+  side shows (and the other climber's place) stays exact. A rock is still the three-in-a-row strike.
+- *Thin air* (level 6): camps every 20, the peak at 40, every fall one step deeper, 150 a step.
+
+**Tower Siege**: *the Deadline*, a boss the rival sends when the last stretch starts. It walks so that, left alone, it
+reaches your tower with a fifth of the stretch to spare. Every right answer hits it for 260 (about six to knock it
+down); knocking it down gives 4 ink and 300 points. Shown as a health bar over the lane (`.tsboss`) and
+`.ts[data-boss]`; the canvas draws it as a rival unit with `card.id === "boss"`.
+
+**Fleet Hunt**: *a torpedo* on every fifth right answer in a row. Pick a square: it runs right along that row, past
+squares already shot, and stops at the first ship (or the edge). The squares it crossed show as `.fhc.trail` with
+`--k` for their order.
+
+**Marker Rush**: *freezes and a heart back*. Five in a row earns a freeze (up to 2; Z or the button) that holds the
+falling answers still for 4 seconds, so you can read; it never shows the answer. Ten in a row wins a heart back (hearts
+mode, only if you've lost one).
+
+**Pair Up**: *the match chain* (solo): matches in a row score ×1.5, ×2, ×2.5, up to ×3; a wrong pair breaks it. *The
+lightning round*: in the last 15 seconds every match counts double, in versus too. Against a classmate there's no chain,
+so every pair is worth the same to both.
+
+Unchanged: the daily challenge, unlocks, XP, best scores and streaks, and the recall schedule (games never touch it).
+No new unlocks this round: every new layer is part of the game for everyone, since each one is about answering right.
+
+For Astra: the new motion hooks are `.su.ev[data-event]`, `.suclimber.me[data-move]`, `.sustep.built[--k]`,
+`.sustep.crumbled`, `.sustorm[data-near]`, `.su[data-storm|data-rope|data-route|data-phase]`, `.suflag`,
+`.suclimber.ghost`, `.ts[data-boss]` + `.tsboss`, `.fhgrid.torpedo` + `.fhc.trail[--k]`, `.mrfield.frozen`,
+`.mrhearts i.back`, `#mrFreeze[data-n]`, `.pu[data-phase=play|lightning|over]`, `.puchain[data-x]` (`.up`), `.putile.got`.
+`games-mech.css` keeps all motion inside `prefers-reduced-motion: no-preference`; move it into `games.css` and delete
+the file when you restyle.
