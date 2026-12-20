@@ -358,7 +358,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const night = await scenes();
   await p.click('.themepop [data-theme-pick="light"]');
   const day = await scenes();
-  ok(day.length === 10 && night.length === 10 && new Set([...day, ...night]).size === 20 && [...day, ...night].every(s => s.includes("image/svg+xml")), "all ten scene and seasonal cards have distinct day and night artwork");
+  ok(day.length === 17 && night.length === 17 && new Set([...day, ...night]).size === 34 && [...day, ...night].every(s => s.includes("image/svg+xml")), "all seventeen scene and seasonal cards have distinct day and night artwork");
   await p.click('.themepop [data-theme-pick="dark"]');
   // Your colour: one colour in, the theme follows the golden ratio
   await p.$eval(".themepop [data-own-in]", i => { i.value = "#e8590c"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -400,7 +400,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.waitForSelector("#sPalette .thcard");
   await p.click('#sPalette [data-palette-pick="violet"]');
   await p.waitForTimeout(400);
-  ok((await p.$$("#sPalette .thcard")).length === 22 && await p.evaluate(() => !document.documentElement.dataset.palette), "Settings → Appearance has the same theme cards, seasonal ones too; LiveBoard goes back to the usual look");
+  ok((await p.$$("#sPalette .thcard")).length === 29 && await p.evaluate(() => !document.documentElement.dataset.palette), "Settings → Appearance has the same theme cards, seasonal ones too; LiveBoard goes back to the usual look");
   await p.click('#sTheme [data-theme-pick="system"]');
   await p.click("#sClose");
 

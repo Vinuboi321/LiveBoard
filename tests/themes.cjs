@@ -31,7 +31,8 @@ ok(new Set(PALETTES.map(p => p.id)).size === PALETTES.length, "every theme has i
 const free = list.filter(p => !p.pro), scenes = list.filter(p => p.scene), seasonal = list.filter(p => p.months);
 ok(free.length === 12, `twelve everyday themes come free (${free.map(p => p.name).join(", ")})`);
 ok(["mint", "sky", "honey", "plum", "slate"].every(id => free.some(p => p.id === id)), "the five new everyday themes are free");
-ok(scenes.length === 3 && scenes.every(p => p.pro && !p.months), `three Pro themes with a drawn scene, all year round (${scenes.map(p => p.name).join(", ")})`);
+ok(scenes.length === 10 && scenes.every(p => p.pro && !p.months), `ten Pro themes with a drawn scene, all year round (${scenes.map(p => p.name).join(", ")})`);
+ok(list.filter(p => p.pro).length + 1 === 18, "with Your colour, eighteen themes come with Pro");
 ok(seasonal.length === 7 && seasonal.every(p => p.pro && !p.scene), "the seven seasonal themes are still Pro and seasonal");
 ok(scenes.every(p => [...Array(12)].every((_, m) => !inSeason(p, new Date(2026, m, 15)))), "scene themes never jump the queue as \"in season\"");
 ok(list.every(p => p.name.trim() && p.sub.trim() && !/[A-Z]{3,}|!$/.test(p.sub)), "each theme has a plain name and a short line about it");
