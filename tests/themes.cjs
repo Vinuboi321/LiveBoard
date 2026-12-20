@@ -1,0 +1,61 @@
+/* App themes (src/theme.ts): every palette, light and dark, has readable text, links and buttons; the picker swatches
+   match the stylesheet; seasonal and all-year scene themes have their art. Part of `npm test`. No browser needed. */
+const Module = require("node:module");
+const { buildSync } = require("esbuild");
+const load = (file, stubs = "") => {
+  const m = new Module(file, module); m.paths = module.paths;
+  m._compile(stubs + buildSync({ entryPoints: [file], bundle: true, platform: "node", format: "cjs", write: false }).outputFiles[0].text, file + ".cjs");
+  return m.exports;
+};
+// theme.ts touches localStorage and the page only when a theme is applied; a bare stub is enough to read the list
+const { PALETTES, inSeason, hasArt } = load("src/theme.ts", "globalThis.localStorage={getItem:()=>null,setItem(){},removeItem(){}};globalThis.matchMedia=()=>({matches:false,addEventListener(){}});globalThis.addEventListener=()=>{};\n");
+const { contrast } = load("src/golden.ts");
+const { seasonArt } = load("src/seasonArt.ts");
+const errs = [];
+const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) errs.push(msg); };
+
+const css = require("fs").readFileSync("src/styles.css", "utf8");
+const vars = body => Object.fromEntries([...body.matchAll(/--([a-z0-9]+):\s*(#[0-9A-Fa-f]{3,6})\b/g)].map(x => [x[1], x[2].length === 4 ? "#" + [...x[2].slice(1)].map(c => c + c).join("") : x[2]]));
+const rule = sel => { const i = css.indexOf(sel + " {"); return i < 0 ? null : vars(css.slice(i, css.indexOf("}", i))); };
+const esc = s => s.replace(/[[\]()"=:.*+?^$|{}\\]/g, "\\$&");
+const mediaRule = sel => { const m = new RegExp(`@media \\(prefers-color-scheme: dark\\) \\{\\s*${esc(sel)}\\s*\\{([^}]*)\\}`).exec(css); return m ? vars(m[1]) : null; };
+// LiveBoard (violet) is the stylesheet's own :root; the dark side fills in what it changes
+const base = rule(":root"), baseDark = { ...base, ...rule(':root[data-theme="dark"]') };
+const sides = p => p.id === "violet"
+  ? { light: base, dark: baseDark, media: { ...base, ...mediaRule(':root:not([data-theme="light"])') } }
+  : { light: rule(`:root[data-palette="${p.id}"]`), dark: rule(`:root[data-palette="${p.id}"][data-theme="dark"]`), media: mediaRule(`:root[data-palette="${p.id}"]:not([data-theme="light"])`) };
+const PAIRS = [["ink", "paper"], ["ink", "desk"], ["muted", "paper"], ["muted", "desk"], ["cobalt", "paper"], ["oncobalt", "cobalt"]];
+
+const list = PALETTES.filter(p => p.id !== "own"); // Your colour is worked out at run time; tests/golden.cjs checks it for any colour
+ok(new Set(PALETTES.map(p => p.id)).size === PALETTES.length, "every theme has its own id");
+const free = list.filter(p => !p.pro), scenes = list.filter(p => p.scene), seasonal = list.filter(p => p.months);
+ok(free.length === 12, `twelve everyday themes come free (${free.map(p => p.name).join(", ")})`);
+ok(["mint", "sky", "honey", "plum", "slate"].every(id => free.some(p => p.id === id)), "the five new everyday themes are free");
+ok(scenes.length === 3 && scenes.every(p => p.pro && !p.months), `three Pro themes with a drawn scene, all year round (${scenes.map(p => p.name).join(", ")})`);
+ok(seasonal.length === 7 && seasonal.every(p => p.pro && !p.scene), "the seven seasonal themes are still Pro and seasonal");
+ok(scenes.every(p => [...Array(12)].every((_, m) => !inSeason(p, new Date(2026, m, 15)))), "scene themes never jump the queue as \"in season\"");
+ok(list.every(p => p.name.trim() && p.sub.trim() && !/[A-Z]{3,}|!$/.test(p.sub)), "each theme has a plain name and a short line about it");
+
+let pairs = 0;
+for (const p of list) {
+  const s = sides(p);
+  if (!s.light || !s.dark || !s.media) { ok(false, `${p.name} has light, dark and match-device rules in styles.css`); continue; }
+  ok(JSON.stringify(s.dark) === JSON.stringify(s.media), `${p.name}: dark looks the same picked by hand or by the device`);
+  for (const side of ["light", "dark"]) {
+    const v = s[side], bad = [];
+    for (const [fg, bg] of PAIRS) { pairs++; const c = v[fg] && v[bg] ? contrast(v[fg], v[bg]) : 0; if (!(c >= 4.5)) bad.push(`${fg} on ${bg} ${c.toFixed(2)}:1`); }
+    ok(bad.length === 0, `${p.name} ${side}: text, muted text, links and buttons all reach 4.5:1${bad.length ? " (" + bad.join(", ") + ")" : ""}`);
+    // the card in the picker is drawn from theme.ts; it should look like what you get
+    const [desk, paper] = p[side];
+    if (p.id !== "violet") ok(desk.toUpperCase() === v.desk.toUpperCase() && paper.toUpperCase() === v.paper.toUpperCase(), `${p.name} ${side}: the picker card shows the real desk and sheet colours`);
+  }
+}
+ok(pairs === list.length * 2 * PAIRS.length, `checked ${pairs} colour pairs across ${list.length} themes`);
+
+for (const p of list.filter(hasArt)) {
+  const day = seasonArt(p.id, false), night = seasonArt(p.id, true);
+  ok(day.includes("image/svg+xml") && night.includes("image/svg+xml") && day !== night, `${p.name} has its own day and night scene`);
+}
+
+console.log(errs.length ? `\n${errs.length} FAILED` : "\nthemes: all good");
+process.exit(errs.length ? 1 : 0);

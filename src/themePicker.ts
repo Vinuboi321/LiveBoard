@@ -1,5 +1,5 @@
 import { seasonArt } from "./seasonArt";
-import { canUse, goldenOf, inSeason, ownColour, setOwnColour, isDark, onTheme, PALETTES, paletteChoice, setPalette, setTheme, themeChoice, type Palette, type ThemeChoice } from "./theme";
+import { canUse, goldenOf, hasArt, inSeason, ownColour, setOwnColour, isDark, onTheme, PALETTES, paletteChoice, setPalette, setTheme, themeChoice, type Palette, type ThemeChoice } from "./theme";
 
 /* Choosing a theme: a card for each app theme, drawn in its own colours (a little desk, sheet and accent), and Light /
    Dark / Match device. A tap applies it straight away, with a short fade, so you can try a few in a row. The same
@@ -10,12 +10,14 @@ export function themeCardsHTML() {
   const cur = paletteChoice(), side = isDark() ? "dark" : "light";
   const card = (p: Palette) => {
     const [desk, paper, acc] = p[side], locked = !canUse(p), now = inSeason(p);
-    const art = p.months ? seasonArt(p.id, side === "dark") : "";
+    const art = hasArt(p) ? seasonArt(p.id, side === "dark") : "";
     return `<button type="button" class="thcard${locked ? " locked" : ""}" data-palette-pick="${p.id}" aria-pressed="${cur === p.id}"${locked ? ` aria-label="${p.name}, comes with Pro"` : ""} style="--td:${desk};--tp:${paper};--ta:${acc}${art ? `;--tart:${art.replace(/"/g, "&quot;")}` : ""}">${locked ? `<span class="thpro" aria-hidden="true">✦ Pro</span>` : ""}<span class="thprev${art ? " art" : ""}" aria-hidden="true">${art ? "" : "<i></i><b></b><u></u>"}</span><span class="thname">${p.name}${now ? `<span class="thnow">Now</span>` : ""}</span><small>${p.sub}</small></button>`;
   };
   // seasonal ones in season come first, then the rest in calendar order
   const seasonal = PALETTES.filter(p => p.months).sort((a, b) => Number(inSeason(b)) - Number(inSeason(a)));
-  return PALETTES.filter(p => !p.pro).map(card).join("")
+  return `<h6 class="thsec" style="grid-column:1/-1">Everyday</h6>` + PALETTES.filter(p => !p.pro).map(card).join("")
+    + `<h6 class="thsec" style="grid-column:1/-1">Scenes <span class="thpro">✦ Pro</span></h6>`
+    + `<div class="season-grid">${PALETTES.filter(p => p.scene).map(card).join("")}</div>`
     + `<h6 class="thsec" style="grid-column:1/-1">Your colour <span class="thpro">✦ Pro</span></h6>` + ownCardHTML(cur === "own")
     + `<h6 class="thsec" style="grid-column:1/-1">Seasonal <span class="thpro">✦ Pro</span></h6>`
     + `<div class="season-grid">${seasonal.map(card).join("")}</div>`;
@@ -85,7 +87,8 @@ export function toggleThemePicker(anchor: HTMLElement) {
   document.body.append(pop);
   const r = anchor.getBoundingClientRect();
   pop.style.top = `${r.bottom + 8}px`;
-  pop.style.right = `${Math.max(8, innerWidth - r.right - 40)}px`;
+  // under the button, but never past either edge of a narrow phone screen
+  pop.style.right = `${Math.max(8, Math.min(innerWidth - r.right - 40, innerWidth - pop.offsetWidth - 8))}px`;
   wireThemeCards(pop, render);
   anchor.setAttribute("aria-expanded", "true");
   const away = (e: Event) => {

@@ -7,7 +7,9 @@ const KEY = "lb-theme", PKEY = "lb-palette", CKEY = "lb-own-colour";
 
 /* App themes: a palette for the whole app (its desk, paper, ink and accent colours), each with a light and a dark side.
    It's separate from light or dark, so any palette can be either. Saved per device, like light or dark. */
-export type Palette = { id: string; name: string; sub: string; light: [string, string, string]; dark: [string, string, string]; pro?: boolean; months?: [number, number] };
+/* `months`: a seasonal Pro theme, shown first while in season. `scene`: a Pro theme with a drawn scene all year round.
+   Both draw their art (src/seasonArt.ts) behind the desk. */
+export type Palette = { id: string; name: string; sub: string; light: [string, string, string]; dark: [string, string, string]; pro?: boolean; months?: [number, number]; scene?: boolean };
 export const PALETTES: Palette[] = [
   { id: "violet", name: "LiveBoard", sub: "Violet, bright and clean", light: ["#F7F7FB", "#FFFFFF", "#8338EC"], dark: ["#14112A", "#221E3F", "#A77BFF"] },
   { id: "paper", name: "Paper", sub: "Warm cream and ink, like a notebook", light: ["#F4EFE6", "#FFFDF8", "#B4532A"], dark: ["#1C1813", "#2A241D", "#E08A5A"] },
@@ -16,6 +18,15 @@ export const PALETTES: Palette[] = [
   { id: "sunset", name: "Sunset", sub: "Peach, coral and rose", light: ["#FCF1EE", "#FFFFFF", "#C14A4F"], dark: ["#1F1219", "#2D1A24", "#FF6B70"] },
   { id: "graphite", name: "Graphite", sub: "Quiet greys, no colour in the way", light: ["#F3F3F3", "#FFFFFF", "#333333"], dark: ["#121212", "#1E1E1E", "#8A8A8A"] },
   { id: "neon", name: "Neon", sub: "Electric colours, best at night", light: ["#F5F3FF", "#FFFFFF", "#7C3AED"], dark: ["#07060F", "#12102A", "#A855F7"] },
+  { id: "mint", name: "Mint", sub: "Fresh mint and soft white", light: ["#EEF6F3", "#FFFFFF", "#0B7A64"], dark: ["#0D1B18", "#152824", "#4FD1B0"] },
+  { id: "sky", name: "Sky", sub: "Clear blue, like a bright morning", light: ["#EFF4FD", "#FFFFFF", "#2F62D6"], dark: ["#0C1424", "#152036", "#8CB6FF"] },
+  { id: "honey", name: "Honey", sub: "Golden honey and warm cream", light: ["#FBF5E8", "#FFFDF7", "#99610A"], dark: ["#19140A", "#262012", "#F2B94A"] },
+  { id: "plum", name: "Plum", sub: "Deep plum with a blush of pink", light: ["#F7F0F5", "#FFFFFF", "#8E2C74"], dark: ["#1A0F18", "#281925", "#E592C9"] },
+  { id: "slate", name: "Slate", sub: "Calm blue-greys, easy on the eyes", light: ["#F0F3F6", "#FFFFFF", "#3E5C7A"], dark: ["#11161C", "#1B232C", "#9DBBD8"] },
+  /* Pro themes with a drawn scene, all year round. */
+  { id: "library", name: "Library", sub: "Tall shelves and a reading lamp", light: ["#F3EDE3", "#FFFCF5", "#7A4B2A"], dark: ["#17110C", "#241B14", "#D9A066"], pro: true, scene: true },
+  { id: "stars", name: "Night sky", sub: "Stars and a moon over the hills", light: ["#EEF0FA", "#FFFFFF", "#3D47B8"], dark: ["#090C1F", "#131833", "#F2C94C"], pro: true, scene: true },
+  { id: "cafe", name: "Café", sub: "A window seat and a warm cup", light: ["#F5EFE8", "#FFFDF9", "#9C4F2E"], dark: ["#19130F", "#261D18", "#E39B6E"], pro: true, scene: true },
   /* List seasonal Pro themes in their active months first. */
   { id: "christmas", name: "Christmas", sub: "Tree lights and a snowy cabin", light: ["#F6F1EC", "#FFFDF9", "#C0392B"], dark: ["#10160F", "#1B231A", "#E75C51"], pro: true, months: [11, 12] },
   { id: "halloween", name: "Halloween", sub: "Pumpkins and a moonlit castle", light: ["#FBF2E8", "#FFFBF5", "#B05809"], dark: ["#120E16", "#1E1724", "#FF8C1A"], pro: true, months: [10, 10] },
@@ -57,6 +68,8 @@ export function inSeason(p: Palette, d = new Date()) {
   const m = d.getMonth() + 1, [a, b] = p.months;
   return a <= b ? m >= a && m <= b : m >= a || m <= b;
 }
+/** Themes that draw a scene behind the desk: the seasonal ones and the all-year scenes. */
+export const hasArt = (p: Palette) => !!(p.months || p.scene);
 export function paletteChoice(): string {
   try { const v = localStorage.getItem(PKEY) || "", p = PALETTES.find(x => x.id === v); return p && canUse(p) ? v : "violet"; } catch { return "violet"; }
 }
@@ -73,7 +86,7 @@ export function applyTheme() {
   if (c === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", c);
   const p = paletteChoice();
   if (p === "violet") root.removeAttribute("data-palette"); else root.setAttribute("data-palette", p);
-  if (paletteOf(p).months) {
+  if (hasArt(paletteOf(p))) {
     root.setAttribute("data-season", p);
     root.style.setProperty("--season-art", seasonArt(p, isDark()));
   } else {
