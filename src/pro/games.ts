@@ -1,8 +1,10 @@
 import "./games.css";
+import "./games-mech.css";
 import { dealer, type GameQ } from "./deck";
 import { drawSiege, fleetMark, FX_LIFE, gameColors, rushCatcher } from "./gameart";
 import { clock, panel, seeded, tellAnswer, type End, type Game, type GameId, type GameOpts, type Play, type Versus } from "./games/core";
 import { pairup } from "./games/pairup";
+import { BOSS, bossSpeed, RUSH_POWER, rushReward, TORPEDO, torpedoPath } from "./games/rules";
 import { summit } from "./games/summit";
 import { esc, reducedMotion } from "../util";
 
@@ -22,7 +24,10 @@ export { onAnswers, type End, type GameId, type GameOpts, type Play, type Result
        .gqch > button.gqc[data-i] (.right / .wrong once answered; :disabled) > kbd (1-4) + span (the choice)
    Tower Siege:
      .ts[data-mode=full|quick] > .tshud > .tsside.me > b#tsMe ; .tsclock#tsClock (.ot: the last stretch) ; .tsside.foe > b#tsFoe
-         > .tsfield > canvas#tsCv (gameart: drawSiege) ; .tsbanner#tsBanner[data-k=good|bad|info] (.on: just shown)
+     .ts[data-boss=none|on|down] (the Deadline: not yet, marching, knocked down)
+         > .tsfield > canvas#tsCv (gameart: drawSiege; the Deadline is a rival unit with card.id "boss", size 72)
+                    ; .tsbanner#tsBanner[data-k=good|bad|info] (.on: just shown)
+                    ; .tsboss#tsBoss (hidden unless it's marching) > .tsbossn ; .tsbossbar > i[style=--f: 0-1 health] ; small
          > .tsdeck > .tsink > .tsinkl ; .tsinkbar > i[style=--f: 0-1 full] ; b#tsInk
                    > .tscards > button.tscard[data-c=knight|archer|golem|swarm|flash|wall] (:disabled: not enough ink)
                        (.spell: played with a right answer) (.armed[aria-pressed=true]: waiting for that answer)
@@ -32,21 +37,26 @@ export { onAnswers, type End, type GameId, type GameOpts, type Play, type Result
      .fh[data-mode=full|quick] > .fhstatus#fhStatus[data-k=good|bad|info]
          > .fhquick (quick only) > .fhclock#fhClock (.ot: the last 10 s) ; .fhscore > b#fhScore
          > .fhboards > .fhside > h4 > small#fhTheirs ; .fhgrid.aim#fhT[role=group] (.armed: pick a square) (.sonar: next pick scans)
+                       (.torpedo: next pick fires a torpedo along its row)
                      > .fhside.mine > h4 > small#fhMine ; .fhgrid#fhM
-                       each cell: button.fhc (.miss / .hit / .sunk / .ship / .spot: a ship square sonar found) > gameart fleetMark()
+                       each cell: button.fhc (.miss / .hit / .sunk / .ship / .spot: a ship square sonar found)
+                         (.trail[style=--k: 0, 1, 2… in the order the torpedo crossed them], until your next shot) > gameart fleetMark()
          > .fhtools > button.fhsonar#fhSonar[aria-pressed] > kbd (hidden unless a sonar scan is on offer)
          > #fhQ (the question panel)
    Marker Rush:
      .mr[data-mode=hearts|practice|blitz]
-         > .mrhud > .mrhearts#mrHearts > i (.on: a heart left) | .mrclock#mrClock (blitz; .ot: last 10 s) | .mrcalm (practice)
+         > .mrhud > .mrhearts#mrHearts > i (.on: a heart left) (.back: just won back) | .mrclock#mrClock (blitz; .ot: last 10 s) | .mrcalm (practice)
                   ; .mrscore > b#mrScore ; .mrcombo#mrCombo (.hot: ×3 up) ; .mrtier#mrTier[data-tier=1-5]
          > .mrnews#mrNews[data-k=good|bad|gold] (.on: just shown) > .mrq#mrQ
          > .mrfield#mrField[style=--lane: 0-3, --p: 0-1 how far the answers have fallen] (.good / .bad: just landed)
-             (.gold: a golden answer, worth double)
+             (.gold: a golden answer, worth double) (.frozen: a freeze is holding the answers still)
              > .mrlane[data-l] > .mrblock#mrB0-3 (.right / .wrong / .gone once landed)
              > .mrcatch#mrCatch > gameart rushCatcher()
-         > .mrhelp > kbd ; button#mrDrop ; button#mrDone (practice only: finish)
+         > .mrhelp > kbd ; button.mrfreeze#mrFreeze[data-n: freezes held] (not in practice; :disabled with none) > b#mrFreezeN ; kbd
+                   ; button#mrDrop ; button#mrDone (practice only: finish)
    Summit and Pair Up: in their own modules (games/summit.ts, games/pairup.ts), with their markup at the top of each.
+   The rules of the newer layers (Summit's routes, rope, storm and peak; the Deadline; the torpedo; freezes; Pair Up's
+   chain and lightning round) are in games/rules.ts. Plain first CSS for the markup they added is in games-mech.css.
    Around every game (pro.ts): .gm > .gmhead ; .gmstage ; the end screen .gmend (.won / .lost) > .gmburst > i[style=--a,--d]
      .gmres .gmscore > small ; .gmbest > span (a new best score or answer streak) ; .gmstats. Against a classmate
      (src/friends/vsgame.ts): .vg wraps the game's own markup. */
@@ -55,18 +65,18 @@ export interface Mode { name: string; how: string; unlock?: string }
 /** The order games are shown in. */
 export const GAME_ORDER: GameId[] = ["siege", "fleet", "rush", "summit", "pairup"];
 export const GAMES: Record<GameId, { name: string; tag: string; how: string; icon: string; play: Game; modes?: Record<string, Mode> }> = {
-  siege: { name: "Tower Siege", icon: "🏰", tag: "Lane battle", how: "Right answers fill your ink. Spend ink on cards to send units down the lane and knock down the rival tower (Q W E R play the cards). Three right in a row fires a Focus Blast. Wrong answers send the rival a free unit.", play: siege,
+  siege: { name: "Tower Siege", icon: "🏰", tag: "Lane battle", how: "Right answers fill your ink. Spend ink on cards to send units down the lane and knock down the rival tower (Q W E R play the cards). Three right in a row fires a Focus Blast. Wrong answers send the rival a free unit. In the last stretch the rival sends the Deadline, a boss that marches on your tower: every right answer hits it, and knocking it down gives you ink and points.", play: siege,
     modes: { quick: { name: "Quick siege", how: "The same battle in 90 seconds, with smaller towers." } } },
-  fleet: { name: "Fleet Hunt", icon: "⚓", tag: "Grid hunt", how: "Answer right to fire a shot at the hidden fleet (arrow keys to aim, Enter to fire); three in a row gets you a double shot. Answer wrong and the rival fires at yours. Sink every ship first.", play: fleet,
+  fleet: { name: "Fleet Hunt", icon: "⚓", tag: "Grid hunt", how: "Answer right to fire a shot at the hidden fleet (arrow keys to aim, Enter to fire); three in a row gets you a double shot, and five in a row a torpedo that runs along a row until it meets a ship. Answer wrong and the rival fires at yours. Sink every ship first.", play: fleet,
     modes: { quick: { name: "Quick hunt", how: "60 seconds. Every hit scores; sink a fleet and a new one sails in." } } },
-  rush: { name: "Marker Rush", icon: "🖍️", tag: "Falling answers", how: "Four answers fall down four lanes. Move your highlighter under the right one before they land (← → or tap a lane, Space to drop early). Combos multiply your score, golden answers from your weakest topic count double, and every 10 right speeds it up. Three misses and it's over.", play: rush,
+  rush: { name: "Marker Rush", icon: "🖍️", tag: "Falling answers", how: "Four answers fall down four lanes. Move your highlighter under the right one before they land (← → or tap a lane, Space to drop early). Combos multiply your score, golden answers from your weakest topic count double, and every 10 right speeds it up. Five in a row earns a freeze (Z) that stops the answers falling for a moment; ten in a row wins a heart back. Three misses and it's over.", play: rush,
     modes: {
       practice: { name: "Calm practice", how: "No hearts and no hurry: answers fall slowly, and you finish when you like." },
       blitz: { name: "Blitz", how: "60 seconds, no hearts. Catch as many as you can.", unlock: "blitz" }
     } },
-  summit: { name: "Summit", icon: "🏔️", tag: "Climb", how: "Each right answer builds the next step up the mountain; a wrong one crumbles a step, but never below your last checkpoint (one every 10 steps). 75 seconds: how high you climb is your score.", play: summit,
-    modes: { thin: { name: "Thin air", how: "Checkpoints only every 20 steps and a wrong answer crumbles two, but every step is worth half as much again.", unlock: "thin" } } },
-  pairup: { name: "Pair Up", icon: "🧩", tag: "Match", how: "Match each question to its answer on a board of tiles (arrow keys to move, Enter to pick). 60 seconds: a wrong match costs 3 seconds, three right in a row gives 3 back, and a cleared board deals a new one.", play: pairup,
+  summit: { name: "Summit", icon: "🏔️", tag: "Climb", how: "Right answers climb, wrong ones crumble steps, but never below your last camp (one every 10 steps). At each camp pick the ridge (a step at a time) or the ice wall (two up for a right answer, two down for a wrong one) with ← →. Three in a row clips on a rope that catches your next fall. A storm rises behind you, so keep answering. Reach the summit at 30 steps for a bonus, and race the ghost of your best climb. 75 seconds.", play: summit,
+    modes: { thin: { name: "Thin air", how: "Camps only every 20 steps, the summit at 40, and every fall is a step deeper, but every step is worth half as much again.", unlock: "thin" } } },
+  pairup: { name: "Pair Up", icon: "🧩", tag: "Match", how: "Match each question to its answer on a board of tiles (arrow keys to move, Enter to pick). 60 seconds: a wrong match costs 3 seconds, three right in a row gives 3 back, and a cleared board deals a new one. Matches in a row build a chain worth up to ×3, and in the last 15 seconds every match counts double.", play: pairup,
     modes: { big: { name: "Big board", how: "Eight pairs on the board at once instead of six.", unlock: "bigboard" } } }
 };
 
@@ -97,6 +107,8 @@ const EXTRA: Card[] = [
 ];
 /** What a Flash Card does when a right answer casts it. */
 export const FLASH = { units: 220, tower: 150 };
+/** The Deadline: the rival's boss, sent when the last stretch starts (rules.ts BOSS). Right answers hit it directly. */
+const deadline = (speed: number): Card => ({ id: "boss", name: "Deadline", icon: "⏰", foe: "⏰", foeName: "Deadline", cost: 0, hp: BOSS.hp, dmg: BOSS.dmg, rate: BOSS.rate, range: 40, speed, size: 72, towerOnly: true });
 export const SIEGE_HAND = CARDS.map(c => c.id);
 /** Every card you could put in your hand, and whether it's unlocked. */
 export const siegePool = (unlocked: Set<string>) => [...CARDS, ...EXTRA].map(c => ({ id: c.id, name: c.name, icon: c.icon, cost: c.cost, spell: !!c.spell, open: !c.unlock || unlocked.has(c.unlock), unlock: c.unlock || null }));
@@ -115,7 +127,8 @@ function siege(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameO
   const hand = !vs && picked.length === 4 && new Set(picked).size === 4 ? picked : CARDS;
   root.innerHTML = `<div class="ts" data-mode="${quick ? "quick" : "full"}">
     <div class="tshud"><span class="tsside me">🏰 You <b id="tsMe">100%</b></span><span class="tsclock" id="tsClock">${clock(MATCH)}</span><span class="tsside foe"><b id="tsFoe">100%</b> ${vs ? esc(`${vs.them}'s side`) : "Rival"} 🏯</span></div>
-    <div class="tsfield"><canvas id="tsCv" aria-label="The battle lane"></canvas><div class="tsbanner" id="tsBanner" hidden></div></div>
+    <div class="tsfield"><canvas id="tsCv" aria-label="The battle lane"></canvas><div class="tsbanner" id="tsBanner" hidden></div>
+      <div class="tsboss" id="tsBoss" hidden><span class="tsbossn">⏰ Deadline</span><span class="tsbossbar"><i></i></span><small>Right answers hit it</small></div></div>
     <div class="tsdeck"><div class="tsink" aria-label="Ink"><span class="tsinkl">Ink</span><div class="tsinkbar">${[...Array(10)].map(() => "<i></i>").join("")}</div><b id="tsInk">4</b></div>
       <div class="tscards">${hand.map((c, k) => `<button class="tscard${c.spell ? " spell" : ""}" data-c="${c.id}" ${c.spell ? `aria-pressed="false"` : ""} title="${esc(c.name)}: costs ${c.cost} ink${c.spell ? ", then a right answer casts it" : ""} (${"QWER"[k]})"><span class="ico">${c.icon}</span><span class="nm">${esc(c.name)}</span><span class="cost">${c.cost}</span><kbd>${"QWER"[k]}</kbd></button>`).join("")}</div></div>
     <div id="tsQ"></div></div>`;
@@ -123,6 +136,10 @@ function siege(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameO
   const me: Tower = { side: 1, x: 70, hp: HP, max: HP, cd: 0, hit: 0 }, foe: Tower = { side: -1, x: W - 70, hp: HP, max: HP, cd: 0, hit: 0 };
   const pickFoe = () => CARDS[Math.floor(rnd() * CARDS.length)];
   let units: Unit[] = [], fx: Fx[] = [], ink = 4, foeInk = 3, t = 0, last = performance.now(), raf = 0, over = false, foeNext = pickFoe(), armed: Card | null = null;
+  // the Deadline: none yet, marching, knocked down, or it got through (reached your tower and was still standing at the end)
+  let boss: Unit | null = null, bossState: "none" | "on" | "down" = "none";
+  const ts = root.querySelector<HTMLElement>(".ts")!;
+  ts.dataset.boss = "none";
   const timers: number[] = [];
   const next = dealer(deck, !!vs || o.seed != null);
   const C = gameColors();
@@ -143,6 +160,12 @@ function siege(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameO
     if (good) {
       ink = Math.min(10, ink + 2.2);
       fx.push({ kind: "text", x: me.x, y: 60, t: 0, text: "+2 ink", color: C.good });
+      if (boss && boss.hp > 0) {
+        boss.hp -= BOSS.hit; boss.hit = 1;
+        fx.push({ kind: "text", x: boss.x, y: boss.y - 60, t: 0, text: `−${BOSS.hit}`, color: C.good });
+        fx.push({ kind: "shot", x: me.x, y: LANE - 60, x2: boss.x, y2: boss.y - 10, t: 0, color: C.mark });
+        if (streak % 3 !== 0 && !spell) banner("Your answer hits the Deadline!", "good");
+      }
       if (spell) {
         for (const u of units) if (u.side === -1) { u.hp -= FLASH.units; u.hit = 1; }
         foe.hp -= FLASH.tower; foe.hit = 1;
@@ -211,6 +234,20 @@ function siege(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameO
       const near = units.filter(v => v.side !== tw.side && v.hp > 0 && Math.abs(v.x - tw.x) < 190).sort((a, b) => Math.abs(a.x - tw.x) - Math.abs(b.x - tw.x))[0];
       if (near && tw.cd <= 0) { near.hp -= 30; near.hit = 1; tw.cd = 0.9; fx.push({ kind: "shot", x: tw.x, y: LANE - 60, x2: near.x, y2: near.y - 8, t: 0, color: tw.side === 1 ? C.me : C.foe }); }
     }
+    if (!boss && bossState === "none" && overtime) {
+      boss = { side: -1, card: deadline(bossSpeed(foe.x - 40 - (me.x + 74), OT)), x: foe.x - 40, y: LANE, hp: BOSS.hp, cd: 0, hit: 0, bob: 0 };
+      units.push(boss); bossState = "on"; ts.dataset.boss = "on";
+      root.querySelector<HTMLElement>("#tsBoss")!.hidden = false;
+      banner("The last stretch: the Deadline marches on your tower. Right answers hit it.", "bad");
+    }
+    if (boss && boss.hp <= 0) {
+      boss = null; bossState = "down"; ts.dataset.boss = "down";
+      ink = Math.min(10, ink + BOSS.ink);
+      banner(`You knocked down the Deadline! +${BOSS.ink} ink.`, "good");
+      fx.push({ kind: "blast", x: W / 2, y: LANE, t: 0, color: C.good });
+    }
+    if (boss) root.querySelector<HTMLElement>(".tsbossbar i")!.style.setProperty("--f", String(Math.max(0, boss.hp / BOSS.hp)));
+    else root.querySelector<HTMLElement>("#tsBoss")!.hidden = true;
     units = units.filter(u => { if (u.hp > 0) return true; fx.push({ kind: "pop", x: u.x, y: u.y, t: 0, color: u.side === 1 ? C.me : C.foe }); return false; });
     fx = fx.filter(f => (f.t += dt) < FX_LIFE[f.kind]);
     const left = Math.max(0, MATCH - t);
@@ -235,8 +272,8 @@ function siege(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameO
     over = true; q.hold(true); paintDeck(); draw();
     const won = foe.hp <= 0 ? true : me.hp <= 0 ? false : me.hp / me.max > foe.hp / foe.max ? true : me.hp / me.max < foe.hp / foe.max ? false : null;
     const [right, asked] = q.tally();
-    const score = right * 100 + (won ? 1000 : 0) + Math.max(0, Math.round(me.hp / 4));
-    timers.push(window.setTimeout(() => end({ score, won, right, asked, streak: q.best(), line: won ? (foe.hp <= 0 ? "You knocked down the rival tower." : "Time's up, and your tower stood taller.") : won === false ? (me.hp <= 0 ? "Your tower fell. More right answers means more ink." : "Time's up: the rival's tower stood taller.") : "Dead even. Rematch?" }), 900));
+    const score = right * 100 + (won ? 1000 : 0) + Math.max(0, Math.round(me.hp / 4)) + (bossState === "down" ? BOSS.bonus : 0);
+    timers.push(window.setTimeout(() => end({ score, won, right, asked, streak: q.best(), line: (bossState === "down" ? "You beat the Deadline. " : "") + (won ? (foe.hp <= 0 ? "You knocked down the rival tower." : "Time's up, and your tower stood taller.") : won === false ? (me.hp <= 0 ? "Your tower fell. More right answers means more ink." : "Time's up: the rival's tower stood taller.") : "Dead even. Rematch?") }), 900));
   }
   const onKey = (e: KeyboardEvent) => {
     if (q.key(e)) { e.preventDefault(); return; }
@@ -288,7 +325,7 @@ function fleet(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameO
   const rnd = o.seed != null ? seeded(o.seed) : Math.random;
   const mine = placeFleet(rnd);
   let theirs = placeFleet(rnd);
-  let shots = 0, phase: "ask" | "aim" | "rival" | "over" = "ask", turn = 0, sonar = false, sonarOffer = false, aim = 24, hits = 0, sinks = 0;
+  let shots = 0, phase: "ask" | "aim" | "rival" | "over" = "ask", turn = 0, sonar = false, sonarOffer = false, aim = 24, hits = 0, sinks = 0, torpedo = false, trail: number[] = [];
   const t0 = performance.now();
   const hunt: number[] = []; // the rival's follow-up targets after a hit
   const timers: number[] = [];
@@ -306,8 +343,9 @@ function fleet(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameO
   const cell = (b: Board, i: number, own: boolean) => {
     const st = b.shot[i], s = b.ship[i];
     const sunk = s >= 0 && b.sunk.has(s), spot = !own && !st && b.spot.has(i);
-    const cls = ["fhc", st === 1 ? "miss" : st === 2 ? (sunk ? "sunk" : "hit") : "", own && s >= 0 ? "ship" : "", spot ? "spot" : ""].filter(Boolean).join(" ");
-    return `<button class="${cls}" data-i="${i}" ${own || st || phase !== "aim" ? "disabled" : ""} aria-label="Row ${Math.floor(i / N) + 1}, column ${i % N + 1}${st === 1 ? ", miss" : st === 2 ? ", hit" : spot ? ", ship spotted" : ""}">${fleetMark(st === 2 ? (sunk ? "sunk" : "hit") : st === 1 ? "miss" : own && s >= 0 ? "ship" : "")}</button>`;
+    const tk = own ? -1 : trail.indexOf(i);
+    const cls = ["fhc", st === 1 ? "miss" : st === 2 ? (sunk ? "sunk" : "hit") : "", own && s >= 0 ? "ship" : "", spot ? "spot" : "", tk >= 0 ? "trail" : ""].filter(Boolean).join(" ");
+    return `<button class="${cls}" data-i="${i}" ${tk >= 0 ? `style="--k:${tk}" ` : ""}${own || st || phase !== "aim" ? "disabled" : ""} aria-label="Row ${Math.floor(i / N) + 1}, column ${i % N + 1}${st === 1 ? ", miss" : st === 2 ? ", hit" : spot ? ", ship spotted" : ""}">${fleetMark(st === 2 ? (sunk ? "sunk" : "hit") : st === 1 ? "miss" : own && s >= 0 ? "ship" : "")}</button>`;
   };
   const paint = (focus = false) => {
     const had = !!root.querySelector("#fhT")?.contains(document.activeElement);
@@ -315,6 +353,7 @@ function fleet(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameO
     root.querySelector("#fhM")!.innerHTML = mine.shot.map((_, i) => cell(mine, i, true)).join("");
     root.querySelector("#fhT")!.classList.toggle("armed", phase === "aim");
     root.querySelector("#fhT")!.classList.toggle("sonar", phase === "aim" && sonar);
+    root.querySelector("#fhT")!.classList.toggle("torpedo", phase === "aim" && torpedo && !sonar);
     root.querySelector("#fhTheirs")!.textContent = `${SHIPS.length - theirs.sunk.size} ships left`;
     root.querySelector("#fhMine")!.textContent = `${SHIPS.length - mine.sunk.size} ships left`;
     root.querySelectorAll<HTMLButtonElement>("#fhT .fhc").forEach(b => b.onclick = () => shoot(+b.dataset.i!));
@@ -336,9 +375,11 @@ function fleet(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameO
     if (good && streak % 3 === 0) vs?.strike();
     if (good) {
       shots = streak % 3 === 0 ? 2 : 1;
+      torpedo = streak % TORPEDO.every === 0;
       sonarOffer = shots === 2 && canSonar; sonar = false;
-      phase = "aim"; q.hold(true);
-      status(shots === 2 ? (sonarOffer ? "Three in a row: a double shot, or a sonar scan and one shot (S). Pick a square." : "Three in a row: double shot! Pick two squares.") : "Right! Pick a square in rival waters to fire.", "good");
+      phase = "aim"; q.hold(true); trail = [];
+      status(torpedo ? `${streak} in a row: a torpedo! Pick a square: it runs right along that row until it meets a ship.${shots === 2 ? " Then a second shot." : ""}`
+        : shots === 2 ? (sonarOffer ? "Three in a row: a double shot, or a sonar scan and one shot (S). Pick a square." : "Three in a row: double shot! Pick two squares.") : "Right! Pick a square in rival waters to fire.", "good");
       paint(true);
     } else {
       status("Wrong answer. The rival fires…", "bad");
@@ -359,11 +400,16 @@ function fleet(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameO
       status(found.length ? `Sonar: ${found.length} ship square${found.length === 1 ? "" : "s"} spotted. Now fire.` : "Sonar: nothing there. Now fire.", "good");
       paint(true); return;
     }
-    const r = fire(theirs, i);
+    // a torpedo fires at every square on its way and stops at the first ship
+    const path = torpedo ? torpedoPath(theirs.ship, theirs.shot, i, N) : [i];
+    const wasTorpedo = torpedo; torpedo = false; trail = wasTorpedo ? path : [];
+    let r: ReturnType<typeof fire> = "miss";
+    for (const k of path) r = fire(theirs, k);
+    aim = path[path.length - 1];
     shots--; sonarOffer = false;
     if (r !== "miss") hits++;
     if (r === "sunk") sinks++;
-    status(r === "sunk" ? "Sunk one of their ships! 🔥" : r === "hit" ? "Hit! 💥" : "Splash, a miss.", r === "miss" ? "info" : "good");
+    status(wasTorpedo ? (r === "sunk" ? "The torpedo sank a ship! 🔥" : r === "hit" ? `The torpedo ran ${path.length} square${path.length === 1 ? "" : "s"} and hit! 💥` : "The torpedo ran the row and found nothing.") : r === "sunk" ? "Sunk one of their ships! 🔥" : r === "hit" ? "Hit! 💥" : "Splash, a miss.", r === "miss" ? "info" : "good");
     if (allSunk(theirs)) {
       if (!quick) return finish(true);
       theirs = placeFleet(rnd); shots = 0;
@@ -453,6 +499,8 @@ function rush(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameOp
   const next = dealer(deck, !!vs || o.seed != null);
   // asked: answers given (the one falling counts once it lands)
   let run = 0, best = 0, hearts = 3, score = 0, combo = 1, right = 0, asked = 0, lane = 0, p = 0, tier = 0, cur: GameQ | null = null, gold = false, raf = 0, last = performance.now(), landing = false, over = false;
+  // freezes: charges earned by five in a row; frozen: seconds the answers still hang in the air
+  let freezes = 0, frozen = 0, healed = false;
   const t0 = performance.now();
   const T = () => (calm ? 12 : RUSH_TIERS[tier]) + slow;
   const timers: number[] = [];
@@ -461,11 +509,15 @@ function rush(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameOp
     <div class="mrnews" id="mrNews" aria-live="polite"></div>
     <p class="mrq" id="mrQ"></p>
     <div class="mrfield" id="mrField">${[0, 1, 2, 3].map(i => `<div class="mrlane" data-l="${i}"><div class="mrblock" id="mrB${i}"></div></div>`).join("")}<div class="mrcatch" id="mrCatch" aria-hidden="true">${rushCatcher()}</div></div>
-    <div class="mrhelp"><span><kbd>←</kbd><kbd>→</kbd> or tap a lane to move</span><button class="btn" id="mrDrop">Drop now <kbd>Space</kbd></button>${calm ? `<button class="btn" id="mrDone">Finish <kbd>F</kbd></button>` : ""}</div></div>`;
+    <div class="mrhelp"><span><kbd>←</kbd><kbd>→</kbd> or tap a lane to move</span>${calm ? "" : `<button class="btn mrfreeze" id="mrFreeze" data-n="0" disabled title="Five right in a row earns a freeze: the answers stop falling for ${RUSH_POWER.freezeSecs} seconds">❄️ Freeze <b id="mrFreezeN">0</b> <kbd>Z</kbd></button>`}<button class="btn" id="mrDrop">Drop now <kbd>Space</kbd></button>${calm ? `<button class="btn" id="mrDone">Finish <kbd>F</kbd></button>` : ""}</div></div>`;
   const field = root.querySelector<HTMLElement>("#mrField")!;
   const news = (t: string, k: "good" | "bad" | "gold") => { const n = root.querySelector<HTMLElement>("#mrNews")!; n.textContent = t; n.dataset.k = k; n.classList.remove("on"); void n.offsetWidth; n.classList.add("on"); };
   const hud = () => {
-    const h = root.querySelector("#mrHearts"); if (h) h.innerHTML = [0, 1, 2].map(i => `<i class="${i < hearts ? "on" : ""}">♥</i>`).join("");
+    const h = root.querySelector("#mrHearts"); if (h) h.innerHTML = [0, 1, 2].map(i => `<i class="${i < hearts ? "on" : ""}${healed && i === hearts - 1 ? " back" : ""}">♥</i>`).join("");
+    healed = false;
+    const fz = root.querySelector<HTMLButtonElement>("#mrFreeze");
+    if (fz) { fz.dataset.n = String(freezes); fz.disabled = !freezes || frozen > 0 || landing || over; root.querySelector("#mrFreezeN")!.textContent = String(freezes); }
+    field.classList.toggle("frozen", frozen > 0);
     root.querySelector("#mrScore")!.textContent = String(calm ? right : score);
     const c = root.querySelector<HTMLElement>("#mrCombo"); if (c) { c.textContent = `×${combo}`; c.classList.toggle("hot", combo >= 3); }
     const s = root.querySelector<HTMLElement>("#mrTier"); if (s) { s.textContent = `Speed ${tier + 1}`; s.dataset.tier = String(tier + 1); }
@@ -473,7 +525,7 @@ function rush(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameOp
   const setLane = (l: number) => { if (landing || over) return; lane = Math.max(0, Math.min(3, l)); field.style.setProperty("--lane", String(lane)); };
   const round = () => {
     if (over) return;
-    cur = next(); p = 0; landing = false;
+    cur = next(); p = 0; landing = false; frozen = 0; hud();
     gold = !calm && !vs && !!cur.course && !!o.weak?.has(cur.course);
     field.classList.toggle("gold", gold);
     if (gold) news("Golden answer: from a topic you find hard, worth double.", "gold");
@@ -502,6 +554,9 @@ function rush(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameOp
       const t = Math.min(RUSH_TIERS.length - 1, Math.floor(right / 10));
       if (!calm && t > tier) { tier = t; news(`${right} right: speed ${tier + 1}!`, "good"); }
       if (run % 3 === 0) { vs?.strike(); if (vs) news(`Three in a row: ${vs.them}'s answers fall faster!`, "good"); }
+      const won = calm ? { freeze: false, heart: false } : rushReward(run, mode === "hearts", hearts);
+      if (won.heart) { hearts++; healed = true; news(`${run} in a row: a heart back!`, "good"); }
+      else if (won.freeze && freezes < RUSH_POWER.freezeMax) { freezes++; news(`${run} in a row: a freeze. Press Z to stop the answers falling for ${RUSH_POWER.freezeSecs} seconds.`, "good"); }
     } else { if (mode === "hearts") hearts--; combo = 1; run = 0; }
     hud();
     vs?.tick({ score, right, asked });
@@ -515,17 +570,21 @@ function rush(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameOp
       const c = root.querySelector<HTMLElement>("#mrClock")!; c.textContent = clock(left); c.classList.toggle("ot", left <= 10);
       if (left <= 0) finish(`${right} right answer${right === 1 ? "" : "s"} caught in a minute.`);
     }
-    if (!landing && !over && cur) { p = Math.min(1, p + dt / T()); field.style.setProperty("--p", String(p)); if (p >= 1) land(); }
+    if (frozen > 0 && !landing && !over) { frozen = Math.max(0, frozen - dt); if (!frozen) hud(); }
+    else if (!landing && !over && cur) { p = Math.min(1, p + dt / T()); field.style.setProperty("--p", String(p)); if (p >= 1) land(); }
     if (!over) raf = requestAnimationFrame(loop);
   };
   field.querySelectorAll<HTMLElement>(".mrlane").forEach(l => l.onclick = () => setLane(+l.dataset.l!));
   root.querySelector<HTMLButtonElement>("#mrDrop")!.onclick = () => { if (!landing && !over) { p = 1; field.style.setProperty("--p", "1"); land(); } };
+  const freeze = () => { if (!freezes || frozen > 0 || landing || over || !cur) return; freezes--; frozen = RUSH_POWER.freezeSecs; news(`Frozen for ${RUSH_POWER.freezeSecs} seconds: take your time.`, "good"); hud(); };
+  root.querySelector<HTMLButtonElement>("#mrFreeze")?.addEventListener("click", freeze);
   root.querySelector<HTMLButtonElement>("#mrDone")?.addEventListener("click", () => finish(right ? `${right} of ${asked} right, at your own pace.` : "A calm round. Come back any time."));
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowLeft" || e.key === "a") { e.preventDefault(); setLane(lane - 1); }
     else if (e.key === "ArrowRight" || e.key === "d") { e.preventDefault(); setLane(lane + 1); }
     else if (/^[1-4]$/.test(e.key)) { e.preventDefault(); setLane(+e.key - 1); }
     else if (e.key === " ") { e.preventDefault(); root.querySelector<HTMLButtonElement>("#mrDrop")!.click(); }
+    else if (!calm && e.key.toLowerCase() === "z") { e.preventDefault(); freeze(); }
     else if (calm && e.key.toLowerCase() === "f") { e.preventDefault(); root.querySelector<HTMLButtonElement>("#mrDone")!.click(); }
   };
   addEventListener("keydown", onKey);

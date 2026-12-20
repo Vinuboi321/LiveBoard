@@ -1,0 +1,79 @@
+/* Plain first look for the games' newer markup (games.ts and games/*.ts document every hook). Astra restyles this in
+   games.css; keep it simple and theme-coloured. All motion is behind prefers-reduced-motion: no-preference. */
+
+/* ---------- Summit: routes, rope, sky, storm, peak, ghost ---------- */
+.sutools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.suroutes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex: 1 1 260px; }
+.suroute { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); text-align: left; font: 650 14px var(--display); cursor: pointer; }
+.suroute small { grid-column: 1; font: 500 12px var(--display); color: var(--muted); }
+.suroute kbd { grid-row: 1 / span 2; grid-column: 2; }
+.suroute[aria-pressed="true"] { border: 2px solid var(--ink); background: color-mix(in srgb, var(--mark) 30%, var(--paper)); }
+.suroute[data-r="ice"][aria-pressed="true"] { background: color-mix(in srgb, var(--g5) 28%, var(--paper)); }
+.suroute:disabled { cursor: default; opacity: .55; }
+.suroutes[data-open="false"] .suroute[aria-pressed="true"]:disabled { opacity: 1; }
+.surope { padding: 4px 10px; border-radius: 999px; border: 2px solid var(--ink); background: color-mix(in srgb, var(--good) 20%, var(--paper)); font: 650 13px var(--display); }
+.susky { font: 600 13px var(--display); color: var(--ink); }
+.susky:empty { display: none; }
+.susky[data-k="near"] { color: color-mix(in srgb, var(--bad) 45%, var(--ink)); font-weight: 750; }
+.sustorm { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: max(0px, calc((var(--s) + 1) * var(--rise, 7.7%) - 4px)); pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 32%, transparent), color-mix(in srgb, var(--ink) 52%, transparent));
+  border-top: 3px solid color-mix(in srgb, var(--ink) 60%, transparent); transition: height .4s ease; }
+.sustorm[data-near="true"] { border-top-color: var(--bad); }
+.su[data-storm="calm"] .sustorm { opacity: .35; }
+.sustep.peak { background: var(--paper); border: 2px solid var(--ink); }
+.suflag { position: absolute; z-index: 2; left: calc(10% + (var(--at) - 1) * 6.7% + 9%); bottom: calc(var(--at) * var(--rise, 7.7%)); width: 3px; height: 34px; background: var(--ink); }
+.suflag::after { content: ""; position: absolute; left: 3px; top: 0; width: 20px; height: 13px; background: var(--mark); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.suclimber.ghost { z-index: 1; color: var(--muted); opacity: .4; margin-left: -12px; }
+.su[data-phase="summit"] .sumtn { box-shadow: inset 0 0 0 3px var(--mark); }
+
+/* ---------- Tower Siege: the Deadline ---------- */
+.tsfield { position: relative; }
+.tsboss { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: auto minmax(80px, 160px); align-items: center; gap: 2px 8px; padding: 4px 10px; border-radius: 10px; background: color-mix(in srgb, var(--paper) 88%, transparent); border: 1px solid var(--line); font: 700 13px var(--display); }
+.tsboss[hidden] { display: none; }
+.tsboss small { grid-column: 1 / -1; font: 500 11px var(--display); color: var(--muted); text-align: center; }
+.tsbossbar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--bad) 18%, var(--paper)); overflow: hidden; }
+.tsbossbar i { display: block; height: 100%; width: calc(var(--f, 1) * 100%); background: var(--bad); }
+
+/* ---------- Fleet Hunt: the torpedo ---------- */
+.fhgrid.torpedo { outline: 3px dashed var(--mark); outline-offset: 3px; }
+.fhgrid .fhc.trail { outline: 3px solid var(--mark); outline-offset: -3px; }
+
+/* ---------- Marker Rush: freezes and a heart back ---------- */
+.mrfreeze b { font-family: var(--mono); }
+.mrfield.frozen { box-shadow: inset 0 0 0 3px var(--g5); background: color-mix(in srgb, var(--g5) 16%, var(--paper)); }
+.mrhearts i.back { text-decoration: underline 2px var(--good); text-underline-offset: 3px; }
+
+/* ---------- Pair Up: chain and lightning round ---------- */
+.puhud:has(.puchain) { grid-template-columns: 1fr auto 1fr auto; }
+.puchain { justify-self: end; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); font: 700 13px var(--mono); }
+.puchain:not([data-x="1"]) { border: 2px solid var(--ink); background: color-mix(in srgb, var(--mark) 30%, var(--paper)); }
+.pu[data-phase="lightning"] .pugrid { outline: 3px solid var(--mark); outline-offset: 4px; border-radius: 14px; }
+.putile.got { border-color: var(--good); }
+
+@media (max-width: 600px) {
+  .tsboss { position: static; transform: none; margin: 6px auto 0; width: fit-content; }
+  .tsboss small { display: none; }
+  .suroute { padding: 5px 8px; font-size: 13px; }
+  .suroute small { font-size: 11px; }
+  .puhud:has(.puchain) { grid-template-columns: auto auto 1fr auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .su.ev[data-event="up"] .suclimber.me, .su.ev[data-event="camp"] .suclimber.me { animation: mech-hop .35s ease-out; }
+  .su.ev:is([data-event="down"], [data-event="storm"], [data-event="rock"]) .suclimber.me { animation: mech-slip .4s ease-in; }
+  .su.ev[data-event="peak"] .suflag { animation: mech-rise .6s ease-out both; }
+  .sustep.built { animation: mech-rise .3s ease-out both; animation-delay: calc(var(--k, 0) * 90ms); }
+  .sustep.crumbled { animation: mech-fall .5s ease-in both; }
+  .sustorm[data-near="true"] { animation: mech-pulse 1.2s ease-in-out infinite; }
+  .fhc.trail { animation: mech-flash .45s ease-out both; animation-delay: calc(var(--k, 0) * 70ms); }
+  .putile.got { animation: mech-pop .3s ease-out; }
+  .puchain.up { animation: mech-pop .3s ease-out; }
+  .mrhearts i.back { animation: mech-pop .4s ease-out; }
+}
+@keyframes mech-hop { 40% { translate: 0 -10px; } }
+@keyframes mech-slip { 30% { translate: 0 6px; rotate: 8deg; } }
+@keyframes mech-rise { from { opacity: 0; translate: 0 10px; } }
+@keyframes mech-fall { to { opacity: 0; translate: 0 18px; } }
+@keyframes mech-pulse { 50% { opacity: .7; } }
+@keyframes mech-flash { from { background: var(--mark); } }
+@keyframes mech-pop { 50% { scale: 1.08; } }
