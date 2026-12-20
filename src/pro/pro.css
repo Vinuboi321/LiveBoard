@@ -234,3 +234,36 @@
 .pucard i { display: grid; place-items: center; height: 32px; border-radius: 8px; box-shadow: 0 3px var(--g5); background: var(--paper); font: 800 16px var(--display); font-style: normal; }
 .pucard i:nth-child(odd) { box-shadow: 0 3px var(--g4); }
 .pucard i.m { transform: rotate(11deg); background: var(--ink); color: var(--paper); box-shadow: 0 3px var(--mark); }
+
+/* billing: plain markup styles, Astra restyles */
+.pwlaunch { justify-items: stretch; text-align: center; }
+.pwfree { justify-self: center; font: 700 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ink); }
+.pwfree::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--good); }
+.pwthanks { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink); }
+.pwsignin { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pwsignin p { margin: 0; flex: 1 1 180px; font-size: 13.5px; color: var(--ink); }
+.btn.pwgo:disabled { background: var(--desk); color: var(--muted); border: 1px solid var(--line); box-shadow: none; transform: none; filter: none; }
+.rfcard { display: grid; gap: 12px; padding: 18px; border-radius: 20px; border: 1px solid var(--line); background: var(--desk); }
+.rfhead { display: grid; gap: 4px; }
+.rftag { font: 700 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.rfhead h3 { margin: 0; }
+.rfhead p, .rfrule, .rfdone { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.rfdone { color: var(--ink); font-weight: 650; }
+.rflink { display: flex; gap: 8px; flex-wrap: wrap; }
+.rflink input { flex: 1 1 220px; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: 500 14px var(--mono); }
+.rflink .btn { min-height: 44px; }
+.rfstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.rfstats div { padding: 10px 12px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); }
+.rfstats dt { font-size: 12px; color: var(--muted); }
+.rfstats dd { margin: 2px 0 0; font: 750 18px var(--display); color: var(--ink); }
+.rfstats small { font: 500 12px var(--body, inherit); color: var(--muted); }
+.pyours { display: grid; gap: 14px; max-width: 640px; margin: 0 auto; }
+.pyours h2 { margin: 0; }
+.pystat { margin: 0; line-height: 1.5; color: var(--ink); }
+.pystat[data-status="past_due"] { padding-left: 10px; border-left: 3px solid var(--bad); font-weight: 650; }
+.pyacts { display: flex; gap: 8px; flex-wrap: wrap; }
+.pyours #pyBack { justify-self: start; }
+@media (max-width: 680px) {
+  .rfstats { grid-template-columns: 1fr; }
+  .rfstats div { display: flex; justify-content: space-between; align-items: baseline; }
+}

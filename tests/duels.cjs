@@ -130,7 +130,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await g.waitForSelector('#friends .frduel');
   await g.click('#friends .frduel');
   ok(await g.isVisible("#frLock"), "the board's challenge button leads to the paywall too");
-  await g.click("#frLock [data-gopro]");
+  // Gus gets Pro: "Activate Pro" while the launch is on (until 2027-01-16, src/pro/plan.ts); after it, as if he'd bought it
+  if (Date.now() < new Date(2027, 0, 16).getTime()) await g.click("#frLock [data-gopro]");
+  else await g.evaluate(() => { localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: false })); dispatchEvent(new StorageEvent("storage", { key: "lb-pro" })); });
   await g.waitForSelector('#friends .frch.turn:has-text("Fran")');
   ok(/scored/.test(await g.textContent('#friends .frch.turn')), "the trial opens it: Fran's challenge is Gus's turn, with her score to beat");
   await g.click('#friends .frch.turn [data-play]');
