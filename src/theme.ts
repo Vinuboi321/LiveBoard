@@ -27,6 +27,13 @@ export const PALETTES: Palette[] = [
   { id: "library", name: "Library", sub: "Tall shelves and a reading lamp", light: ["#F3EDE3", "#FFFCF5", "#7A4B2A"], dark: ["#17110C", "#241B14", "#D9A066"], pro: true, scene: true },
   { id: "stars", name: "Night sky", sub: "Stars and a moon over the hills", light: ["#EEF0FA", "#FFFFFF", "#3D47B8"], dark: ["#090C1F", "#131833", "#F2C94C"], pro: true, scene: true },
   { id: "cafe", name: "Café", sub: "A window seat and a warm cup", light: ["#F5EFE8", "#FFFDF9", "#9C4F2E"], dark: ["#19130F", "#261D18", "#E39B6E"], pro: true, scene: true },
+  { id: "aurora", name: "Aurora", sub: "Green lights over a snowy ridge", light: ["#EEF5F3", "#FFFFFF", "#11786A"], dark: ["#08131A", "#112029", "#5FE3B5"], pro: true, scene: true },
+  { id: "deepsea", name: "Deep sea", sub: "Coral, kelp and light from above", light: ["#ECF3F7", "#FFFFFF", "#0B6E8F"], dark: ["#061420", "#0D2131", "#4CC9E8"], pro: true, scene: true },
+  { id: "dunes", name: "Dunes", sub: "Warm sand under a wide sky", light: ["#FAF3E8", "#FFFDF8", "#A04E1C"], dark: ["#1B140C", "#291F14", "#F0A868"], pro: true, scene: true },
+  { id: "city", name: "City lights", sub: "Lit windows across the skyline", light: ["#F1F1F7", "#FFFFFF", "#4B3FC7"], dark: ["#0B0B17", "#161628", "#FFC857"], pro: true, scene: true },
+  { id: "rainforest", name: "Rainforest", sub: "Ferns, vines and a misty canopy", light: ["#EDF4EC", "#FCFEFB", "#1E7A44"], dark: ["#0A1710", "#13241A", "#6CD48F"], pro: true, scene: true },
+  { id: "lake", name: "Mountain lake", sub: "Still water under tall peaks", light: ["#EEF3F6", "#FFFFFF", "#2D6A8A"], dark: ["#0D161D", "#16232D", "#8CC8E8"], pro: true, scene: true },
+  { id: "orbit", name: "Orbit", sub: "A space station over a blue planet", light: ["#F0F1F8", "#FFFFFF", "#3156C8"], dark: ["#070915", "#111528", "#7FA8FF"], pro: true, scene: true },
   /* List seasonal Pro themes in their active months first. */
   { id: "christmas", name: "Christmas", sub: "Tree lights and a snowy cabin", light: ["#F6F1EC", "#FFFDF9", "#C0392B"], dark: ["#10160F", "#1B231A", "#E75C51"], pro: true, months: [11, 12] },
   { id: "halloween", name: "Halloween", sub: "Pumpkins and a moonlit castle", light: ["#FBF2E8", "#FFFBF5", "#B05809"], dark: ["#120E16", "#1E1724", "#FF8C1A"], pro: true, months: [10, 10] },

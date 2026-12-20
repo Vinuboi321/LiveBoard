@@ -46,7 +46,7 @@ for (const [, sel, body] of css.matchAll(/(:root\[data-palette="[a-z]+"\][^{]*)\
     if (!(c >= 4.5)) bad.push(`${sel.trim().slice(0, 50)} ${fg} on ${bg} ${c.toFixed(2)}`);
   }
 }
-ok(rules >= 63 && bad.length === 0, `every app theme in the stylesheet (${rules} rules, light and dark) has readable text, links and buttons${bad.length ? ": " + bad.join("; ") : ""}`);
+ok(rules >= 84 && bad.length === 0, `every app theme in the stylesheet (${rules} rules, light and dark) has readable text, links and buttons${bad.length ? ": " + bad.join("; ") : ""}`);
 
 console.log(errs.length ? `\n${errs.length} FAILED` : "\ngolden: all good");
 process.exit(errs.length ? 1 : 0);
