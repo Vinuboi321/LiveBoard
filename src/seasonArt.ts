@@ -168,73 +168,108 @@ function cafe(night:boolean) {
 }
 
 function aurora(night:boolean) {
-  const band=(y:number,c:string,o:string)=>path(`M-10 ${y}Q80 ${y-40} 170 ${y-6}T340 ${y-14}T490 ${y-30}V${y+26}Q400 ${y+4} 330 ${y+18}T160 ${y+22}T-10 ${y+40}Z`,c+o);
-  return band(40,"#5fe3b5",night?"88":"55")+band(62,"#a08cf0",night?"66":"40")+band(28,"#4db3d6",night?"55":"33")+
-    path("M0 132L60 92 96 118 150 80 214 130 300 110 360 72 420 104 480 86V200H0Z",night?"#1d3346":"#8fb3c6")+
-    path("M48 100L60 92 72 101 64 98ZM348 80L360 72 374 82 362 79Z","#f4fbff")+
-    path("M0 150Q120 132 240 152T480 146V200H0Z",night?"#dfeef5":"#f6fbfd")+
-    repeat(14,i=>fir(i<7?i*20+6:480-(i-7)*20-6,168+(i*7)%10,.5+i%3*.12,night?"#123a34":"#2f6e5e"))+
-    path("M0 180Q140 170 260 186T480 178V200H0Z",night?"#c9dde8":"#eaf3f8");
+  const snow=night?"#a3d5ef":"#f4ffff", shade=night?"#21345c":"#5986ab";
+  const ribbon=(d:string,c:string)=>line(d,c+"25",39)+line(d,c+"55",21)+line(d,c,5);
+  return ribbon("M-10 79Q54 -1 147 48T302 51T495 24",night?"#56efb4":"#a2ffe1")+
+    ribbon("M-10 94Q92 8 205 78T376 66T499 56",night?"#ac8aff":"#d8bbff")+
+    repeat(46,i=>line(`M${i*11} ${51-25*Math.sin(i/4)}l-8 -46`,"#dbfffb26",5))+
+    path("M0 120L65 70 103 104 175 62 237 121 289 101 338 126 401 84 480 133V200H0Z",shade)+
+    path("M0 120L65 70 103 104 66 87 48 108 52 91ZM103 104L175 62 220 106 176 80 162 96 157 86ZM338 126L401 84 480 133 403 101 384 116 389 104Z",snow)+
+    path("M0 130Q87 102 218 149T480 116V200H0Z",night?"#4875a1":"#a2cfe6")+
+    path("M0 139Q99 177 240 151T480 144V200H0Z",snow)+
+    repeat(6,i=>fir([9,44,112,361,427,466][i],176-i%3*8,[1.45,1,.63,.74,1.16,1.65][i],night?"#122342":"#255373"))+
+    path("M0 166Q66 163 147 185T340 179T480 169V200H0Z",night?"#699ccb":"#ceeef9");
 }
+
 function deepSea(night:boolean) {
-  const kelp=(x:number,h:number,c:string)=>line(`M${x} 200Q${x-14} ${200-h/3} ${x+4} ${200-h*2/3}T${x-2} ${200-h}`,c,5);
-  const coral=(x:number,c:string)=>group(x,190,1,line("M0 0V-26M0 -14L-10 -26M0 -18L9 -30M-10 -26L-14 -34M9 -30L14 -36",c,4));
-  const fish=(x:number,y:number,s:number,c:string)=>group(x,y,s,path("M0 0Q10 -7 20 0Q10 7 0 0ZM20 0L27 -5V5Z",c));
-  return repeat(5,i=>path(`M${60+i*90} 0L${40+i*90} 200H${70+i*90}L${90+i*90} 0Z`,night?"#ffffff08":"#ffffff20"))+
-    repeat(12,i=>dot((i*53+20)%480,(i*37)%170+10,1.5+i%3,"#ffffff55"))+
-    fish(380,70,1,night?"#ff9a7e":"#ff8a6b")+fish(412,86,.7,"#ffd166")+fish(70,60,.8,night?"#4fc9b6":"#3bb3a2")+
-    path("M0 180Q120 164 240 182T480 176V200H0Z",night?"#2a3a4a":"#e8d7b4")+
-    kelp(24,120,night?"#1f6b4a":"#2f8f5e")+kelp(46,90,night?"#2a7d55":"#3fa66b")+kelp(450,130,night?"#1f6b4a":"#2f8f5e")+
-    coral(96,"#ff7a8a")+coral(130,"#ffb05e")+coral(360,"#ff7a8a")+coral(404,"#b98cf0");
+  const reef=night?"#081733":"#064666", coral=night?"#ff7998":"#ff6958";
+  const fish=path("M-15 0L-27 -10V10ZM-16 0Q0 -20 20 0Q0 20 -16 0",night?"#85f9fa":"#ffcd55")+
+    line("M-4 -6Q1 0 -4 6","#fffbe0",4)+dot(10,-1,2,reef);
+  const branch=line("M0 0Q6 -30 0 -62M2 -17Q-22 -23 -19 -42M3 -32Q21 -38 19 -55M-17 -29L-30 -36M17 -42L30 -48",coral,7);
+  const kelp=path("M0 0C-32 -42 15 -65 -8 -119C33 -75 -10 -52 0 0",night?"#16a594":"#198f78");
+  return repeat(5,i=>group(45+i*97,0,1,path("M0 0H30L-30 160H-115Z","#ccffff19")))+
+    repeat(18,i=>dot((i*83)%480,18+i*39%140,1+i%4,"#b8ffff66"))+
+    repeat(6,i=>group([56,103,77,333,379,413][i],[49,70,91,64,93,60][i],.54+i%3*.19,fish,-9))+
+    hills(night?"#0a3854":"#116b88")+
+    repeat(7,i=>group([6,22,39,126,360,447,470][i],181,.6+i%4*.18,kelp,i%2?9:-12))+
+    group(81,180,.84,branch)+group(402,176,1,branch)+group(438,166,.56,branch)+
+    path("M0 149Q53 175 126 171T247 193Q300 174 391 167T480 145V200H0Z",reef)+
+    repeat(12,i=>dot(i*43,184+i%3*6,3+i%4,night?"#51d7d5":"#3aa5ab"));
 }
+
 function dunes(night:boolean) {
-  return sun(night?96:400,night?50:60,night?16:24,night?"#fff3cf":"#fff1b0")+
-    path("M0 130Q100 96 210 128T420 116Q460 108 480 112V200H0Z",night?"#6a4a3a":"#e8b77a")+
-    path("M0 152Q90 120 190 150T380 140Q440 126 480 136V200H0Z",night?"#8a5e42":"#f0c68a")+
-    line("M190 150Q260 118 380 140",night?"#b07a52":"#fbe0b0",2)+
-    path("M0 178Q130 160 250 180T480 172V200H0Z",night?"#a36e4a":"#f6d39c")+
-    group(56,170,1,line("M0 0V-40M0 -26Q-12 -26 -12 -36M0 -18Q10 -18 10 -30",night?"#3e5a3a":"#5a8a4e",6))+
-    group(430,160,.8,line("M0 0V-40M0 -26Q-12 -26 -12 -36M0 -18Q10 -18 10 -30",night?"#3e5a3a":"#5a8a4e",6));
+  const palm=night?"#211a38":"#5e3031";
+  const tree=path("M-6 0Q13 -40 0 -77Q19 -45 5 0Z",palm)+
+    repeat(7,i=>group(0,-74,1,path("M0 0Q9 -34 44 -14Q27 -16 22 -9L20 -15Q9 -10 0 0",palm),i*29-172));
+  return sun(392,77,night?19:31,night?"#fff5c9":"#ffed9f")+
+    (night?group(89,45,1.4,star):group(128,63,1,bird)+group(155,56,.74,bird))+
+    path("M0 106Q124 143 247 91Q369 131 480 100V200H0Z",night?"#915067":"#ffc573")+
+    path("M0 94Q77 81 221 151Q324 115 410 104L480 127V200H0Z",night?"#c37677":"#ec914b")+
+    path("M0 94Q83 99 97 149L0 179ZM410 104Q338 129 343 172L233 151Z",night?"#6a365d":"#c45937")+
+    path("M0 161Q119 119 205 158T480 126V200H0Z",night?"#633154":"#d66839")+
+    group(50,163,1,tree,-11)+group(88,166,.65,tree,9)+
+    path("M0 151Q86 155 159 185Q329 146 480 165V200H0Z",night?"#372344":"#a03f31")+
+    repeat(5,i=>line(`M${300+i*21} ${180+i*3}q54 -14 99 -8`,"#ffd4a84d",2));
 }
+
 function city(night:boolean) {
-  const lit=night?"#ffd27a":"#cfe3f5", wall=night?"#1c1e3a":"#7d86b0", wall2=night?"#272a4e":"#9aa3c8";
-  const tower=(x:number,w:number,h:number,c:string,k:number)=>path(`M${x} 200V${200-h}H${x+w}V200Z`,c)+
-    repeat(Math.floor((h-14)/12)*Math.floor((w-6)/9),i=>{ const cols=Math.floor((w-6)/9), r=Math.floor(i/cols), cI=i%cols; return (i*7+k)%3?"":path(`M${x+5+cI*9} ${200-h+8+r*12}h5v6h-5Z`,lit); });
-  return sun(night?410:90,night?46:50,night?14:20,night?"#f6f2ff":"#fff2c4")+
-    tower(0,40,120,wall2,1)+tower(36,30,90,wall,2)+tower(64,44,140,wall2,3)+tower(104,34,100,wall,4)+tower(136,26,70,wall2,5)+
-    tower(320,30,80,wall2,6)+tower(346,42,130,wall,7)+tower(384,36,104,wall2,8)+tower(416,30,150,wall,9)+tower(442,38,96,wall2,10)+
-    path("M0 190H480V200H0Z",night?"#11122a":"#5b6390");
+  const tower=(x:number,h:number,c:string)=>group(x,155,1,path(`M0 0V-${h}H34V0Z`,c)+
+    path(`M25 0V-${h}H34V0Z`,"#180d433d")+
+    repeat(Math.floor((h-3)/10)*3,i=>path(`M${4+i%3*10} ${-9-Math.floor(i/3)*10}h5v5h-5Z`,
+      (i*17+x)%7<3?(night?"#ffce71":"#fff1b7"):"#a9d4ff66")));
+  return (night?sun(365,39,16,"#ffeed4"):sun(116,74,28,"#ffdf95"))+
+    repeat(16,i=>tower(i*31,29+i*41%65,night?"#483974":"#9a82bd"))+
+    line("M55 80V18M402 78V30",night?"#ccc2fa":"#473d78",3)+dot(55,18,3,"#ff594d")+
+    path("M43 61V43L55 28 68 43V61ZM393 68V48H411V68Z",night?"#a35cb6":"#634890")+
+    repeat(14,i=>tower(i*35,[71,100,62,34,68,45,35,55,39,48,65,91,58,76][i],night?"#1d1a45":"#4e497f"))+
+    path("M0 155H480V200H0Z",night?"#322760":"#786fa9")+
+    repeat(42,i=>line(`M${i*71%480} ${159+i*17%40}h${5+i%5*3}`,i%3?"#ffbb7aa6":"#ff85c1aa",2.5))+
+    line("M0 155H480",night?"#fd947f":"#ffc39a",3);
 }
+
 function rainforest(night:boolean) {
-  const leaf=(c:string)=>path("M0 0Q14 -20 0 -44Q-14 -20 0 0",c);
-  const fern=(x:number,y:number,s:number,c:string)=>group(x,y,s,repeat(7,i=>group(0,0,1,leaf(c),-75+i*25)));
-  const g1=night?"#0f3a24":"#2f7a46", g2=night?"#17502f":"#3f9a5a", g3=night?"#226b3e":"#5bb873";
-  return repeat(4,i=>path(`M${-20+i*160} 120Q${60+i*160} 80 ${140+i*160} 120Z`,"#ffffff"+(night?"10":"30")))+
-    path("M0 0H480V26Q400 50 330 30T180 40T0 24Z",g1)+
-    line("M70 0Q60 60 78 120",g1,3)+line("M420 0Q432 70 412 130",g1,3)+group(78,120,.6,leaf(g3))+group(412,130,.6,leaf(g3))+
-    path("M0 160Q120 140 240 162T480 156V200H0Z",g1)+
-    fern(30,190,1.3,g2)+fern(110,196,1,g3)+fern(450,190,1.4,g2)+fern(380,198,1,g3)+
-    group(140,150,.5,dot(0,0,6,"#e06a5e")+dot(8,4,5,"#ebc255"));
+  const leaf=night?"#146756":"#348947", deep=night?"#062338":"#12564c";
+  const fern=line("M0 0Q-10 -45 7 -87",leaf,3)+repeat(8,i=>group(i<4?-3:i*2-9,-i*10-8,1-i*.07,
+    path("M0 0Q-27 1 -32 -22Q-12 -20 0 0Q12 -22 33 -23Q24 -3 0 0",leaf)));
+  const vine=line("M0 0Q-16 39 3 87",deep,3)+repeat(5,i=>group(-6,18+i*15,.9,path("M0 0Q-19 -6 -22 18Q-6 16 0 0",deep),i%2?0:-92));
+  return sun(357,51,20,night?"#daffe7":"#fff6b2")+
+    repeat(14,i=>dot(i*39,128-i*29%39,39,night?"#21556a":"#83bb83"))+
+    path("M0 126Q107 96 217 120T480 105V180H0Z","#eaffed42")+
+    repeat(16,i=>dot(i*33,169-i*17%42,33,night?"#10394a":"#429471"))+
+    repeat(6,i=>group([12,54,110,372,425,466][i],-4,.66+i%3*.25,vine))+
+    hills(deep)+group(42,195,1.27,fern,23)+group(95,202,.89,fern,47)+group(439,196,1.26,fern,-32)+group(474,195,.81,fern,-5)+
+    repeat(12,i=>sun((i*101+13)%480,113+i*31%76,2.5,night?"#e5ff72":"#ffb744"));
 }
+
 function lake(night:boolean) {
-  const peaks=night?"#2c4256":"#7f9cb4", snowC=night?"#c8d8e6":"#ffffff";
-  return sun(night?400:96,night?48:54,night?14:20,night?"#f4f6ff":"#fff4c8")+
-    path("M0 120L70 50 120 96 180 40 260 118 330 60 390 100 440 54 480 90V130H0Z",peaks)+
-    path("M58 62L70 50 84 63 72 60ZM168 52L180 40 196 56 182 52ZM320 70L330 60 342 72 332 69ZM430 64L440 54 452 66 441 62Z",snowC)+
-    repeat(10,i=>fir(i<5?i*24+8:480-(i-5)*24-8,132,.45+i%3*.08,night?"#16303a":"#2e5a52"))+
-    path("M0 132H480V200H0Z",night?"#1c3448":"#8ec0d8")+
-    path("M0 132L70 196 120 152 180 200 260 134 330 192 390 156 440 198 480 160V132Z",(night?"#2c4256":"#7f9cb4")+"55")+
-    repeat(9,i=>line(`M${20+i*52} ${150+(i*13)%40}h${18+i%3*8}`,"#ffffff66",1.5))+
-    group(250,170,1,path("M-22 0H22L16 7H-16Z",night?"#6a4a3a":"#9c6a46")+line("M0 0V-18",night?"#c8b8a8":"#5e3a22",1.5));
+  const ridge=night?"#283961":"#597f9a", snow=night?"#a6ccee":"#fff9e7";
+  const peak=path("M-101 0L0 -101 111 0Z",ridge)+path("M0 -101L111 0H37Z","#14275055")+
+    path("M-47 -54L0 -101 46 -59 12 -70 3 -57 -12 -78 -14 -65Z",snow);
+  return sun(367,49,19,night?"#fffbd9":"#ffdd93")+
+    group(229,128,.87,peak)+group(89,131,1.04,peak)+group(408,131,.76,peak)+
+    path("M0 119H480V200H0Z",night?"#16506c":"#4da9b7")+
+    path("M0 119H180L89 178ZM345 119H480L410 164Z",ridge+"99")+
+    repeat(22,i=>line(`M${i*103%480} ${124+i*21%74}h${10+i%6*4}`,"#cbffff80",2))+
+    repeat(5,i=>fir([8,35,60,450,473][i],143,[1.33,.94,.65,.71,1.19][i],night?"#102544":"#205355"))+
+    path("M0 136L102 148 0 155ZM480 139L412 146 480 150Z",night?"#101d38":"#174c55")+
+    group(367,170,1,path("M-34 -7H34L21 4H-20Z","#a83e30")+line("M0 -8V-61","#493851",2)+
+      path("M-3 -59V-11H-33Z",snow)+path("M3 -53L27 -13H3Z","#ffad56")+line("M-28 8H25","#ffedd7",2));
 }
+
 function orbit(night:boolean) {
-  const planet=night?"#2d5fb8":"#5d8fe0";
-  const station=line("M-60 0H60",night?"#c8d0ff":"#3d4680",3)+path("M-80 -12H-60V12H-80ZM60 -12H80V12H60Z",night?"#5d85f0":"#3156c8")+
-    repeat(4,i=>line(`M${-78+i*5} -12V12M${62+i*5} -12V12`,"#ffffff55",1))+path("M-14 -10H14V10H-14Z",night?"#e6e9ff":"#f2f4ff")+dot(0,0,4,"#f0a050");
-  return repeat(30,i=>group((i*113+30)%480,(i*i*13+7)%150,.25+i%3*.15,star))+
-    dot(240,440,300,planet)+dot(240,440,300,"none")+path("M-60 200Q240 110 540 200Z",(night?"#6fd6ff":"#bfe6ff")+"44")+
-    path("M120 200Q180 170 260 178Q320 184 360 200Z",night?"#3b8a5a":"#5fb07a")+
-    group(400,60,.7,station,-14)+group(70,90,.5,dot(0,0,12,"#c9cde8")+dot(-4,-3,3,"#9aa0c8"));
+  const panel=path("M-25 -13H25V13H-25Z","#f3bc6d")+path("M-23 -11H23V11H-23Z","#3144a0")+
+    line("M-12 -11V11M0 -11V11M12 -11V11M-23 0H23","#90a8ff",1.5);
+  const station=line("M-46 0H46M0 -18V18","#e3e6fe",8)+group(-45,0,1,panel)+group(45,0,1,panel)+
+    path("M-17 -10H17V10H-17Z","#fcf5ec")+line("M-12 -10V10M12 -10V10","#fa784a",4)+
+    dot(0,0,7,"#91b2da")+dot(0,0,4,"#203775");
+  return repeat(24,i=>group((i*131+15)%480,(i*i*17+11)%130,.48+i%3*.28,star))+
+    group(73,68,1,dot(0,0,34,"#ffffff20")+dot(0,0,29,"#e7dffd")+dot(-11,-9,7,"#bcb5e0")+dot(12,11,10,"#cfc5e6")+
+      dot(13,-12,4,"#bcb5e0"))+
+    group(390,74,1.04,station,-21)+
+    path("M-10 186Q240 34 490 186V200H-10Z",night?"#163b91":"#277cde")+
+    line("M-10 186Q240 34 490 186","#64e7ff55",14)+line("M-10 186Q240 34 490 186","#b0f6ff",4)+
+    path("M56 162Q86 142 163 132L178 144 131 157 145 170 107 200H78L99 178ZM310 139L351 132 412 157 379 166 372 191 340 173Z",night?"#267c98":"#45c9ad")+
+    line("M4 195Q61 162 118 165M133 180Q200 134 292 146M334 154Q377 159 462 192","#e5f8ff99",5);
 }
 
 const scenes: Record<string, [string,string,string,string,(dark:boolean)=>string]> = {
@@ -248,13 +283,13 @@ const scenes: Record<string, [string,string,string,string,(dark:boolean)=>string
   library:["#80c9d4","#ffdda1","#182348","#756599",library],
   stars:["#637cdb","#ffc6ae","#090d2e","#7258aa",nightSky],
   cafe:["#61bfc8","#ffdfb0","#191b44","#ab6080",cafe],
-  aurora:["#9fc8e6","#e8f4f6","#04101e","#123a4a",aurora],
+  aurora:["#468ebd","#bceadf","#04101e","#123a4a",aurora],
   deepsea:["#5cc3e0","#1f7fa8","#0a3550","#04121e",deepSea],
-  dunes:["#8fcdf0","#ffe7bf","#1a1838","#6a3f4a",dunes],
-  city:["#a8c4ef","#f6d8e2","#0a0b22","#3a2a5c",city],
-  rainforest:["#b8e2c8","#e8f6e4","#06140c","#163a26",rainforest],
+  dunes:["#70c3dc","#ffe7bf","#1a1838","#6a3f4a",dunes],
+  city:["#8c99df","#ffa988","#0a0b22","#3a2a5c",city],
+  rainforest:["#b8e2c8","#e8f6e4","#112748","#327f6a",rainforest],
   lake:["#9fd0f2","#eaf4fa","#0a1424","#2a4a66",lake],
-  orbit:["#1a2350","#3a4a8a","#03040f","#121a3c",orbit]
+  orbit:["#29347d","#846cc4","#03040f","#121a3c",orbit]
 };
 const starless = new Set(["deepsea","rainforest"]); // no open sky to see stars through
 const cache = new Map<string,string>();

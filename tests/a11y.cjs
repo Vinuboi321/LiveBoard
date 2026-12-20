@@ -83,7 +83,7 @@ const checkApp = async (b, scheme, pal) => {
 };
 (async () => {
   const b = await chromium.launch();
-  const PALS = ["", "paper", "ocean", "forest", "sunset", "graphite", "neon", "mint", "sky", "honey", "plum", "slate", "library", "stars", "cafe", "christmas", "winter", "valentine", "spring", "summer", "fall", "halloween", "own"];
+  const PALS = ["", "paper", "ocean", "forest", "sunset", "graphite", "neon", "mint", "sky", "honey", "plum", "slate", "library", "stars", "cafe", "aurora", "deepsea", "dunes", "city", "rainforest", "lake", "orbit", "christmas", "winter", "valentine", "spring", "summer", "fall", "halloween", "own"];
   for (const [scheme, pal] of PALS.flatMap(x => [["light", x], ["dark", x]])) {
     await Promise.all([checkApp(b, scheme, pal), checkGames(b, scheme, pal)]);
   }
