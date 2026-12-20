@@ -413,9 +413,17 @@ function pureRules() {
   /* ---------- Summit ---------- */
   // The clock is paused here and moved on by hand, so the storm only moves when the test says so: each answer is
   // checked straight after the key press, then the clock runs on to the next question.
+  // (with the clock paused, waiting on a selector stalls: Playwright polls on animation frames, which are paused too,
+  // so this reads the page directly and moves the clock on in small steps until the next question is up)
   const sAnswer = async (p, want = true) => {
-    await p.waitForSelector(".su .gqc:not(:disabled)", { timeout: 10000 });
-    const good = await answer(p, want);
+    for (let k = 0; k < 40 && !(await p.$(".gqc:not(:disabled)")); k++) await p.clock.runFor(100);
+    const q = await p.textContent(".gqq"), cs = await p.$$eval(".gqc span", s => s.map(x => x.textContent));
+    const a = known.get(q);
+    let i = a !== undefined ? (want ? cs.indexOf(a) : cs.findIndex(c => c !== a)) : 0;
+    if (i < 0) i = 0;
+    await p.keyboard.press(String(i + 1));
+    await learn(p);
+    const good = cs[i] === known.get(q);
     await p.clock.runFor(good ? 700 : 1600);
     return good;
   };
@@ -592,11 +600,11 @@ function pureRules() {
     await p.click("[data-mode=quick][data-g=siege]"); await p.waitForSelector(".ts[data-mode=quick] .gqc:not(:disabled)");
     ok(await p.$eval(".ts", t => t.dataset.boss === "none") && await p.$eval("#tsBoss", x => x.hidden), "no Deadline before the last stretch");
     // keep the tower standing with a few cards while the clock runs to the last stretch
-    for (let s = 0; s < 62 && !(await p.$(".ts[data-boss=on]")); s++) { await p.clock.runFor(1000); for (const k of ["q", "w"]) await p.keyboard.press(k); }
+    for (let s = 0; s < 16 && !(await p.$(".ts[data-boss=on]")); s++) { await p.clock.runFor(4000); for (const k of ["q", "w"]) await p.keyboard.press(k); }
     ok(await p.$(".ts[data-boss=on]") && await p.isVisible("#tsBoss") && /Deadline/.test(await p.textContent("#tsBanner")), "the last stretch starts: the Deadline marches, with its health showing");
     const f0 = +(await p.$eval(".tsbossbar i", i => i.style.getPropertyValue("--f")));
     let hits = 0;
-    for (let k = 0; k < 20 && !(await p.$(".ts[data-boss=down]")) && !(await p.$(".gmend")); k++) { if (await answer(p, true)) hits++; await p.clock.runFor(700); }
+    for (let k = 0; k < 20 && !(await p.$(".ts[data-boss=down]")) && !(await p.$(".gmend")); k++) { if (await sAnswer(p, true)) hits++; }
     ok(f0 > 0.9 && hits >= 1 && await p.$(".ts[data-boss=down]") && /knocked down the Deadline/.test(await p.textContent("#tsBanner")), `right answers hit it until it falls (${hits} right)`);
     await p.close();
   }
