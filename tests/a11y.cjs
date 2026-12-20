@@ -1,4 +1,4 @@
-/* Accessibility (WCAG 2.1 A and AA, by axe-core) on home, Settings, a note, cram and review games, in every app theme, light and dark:
+/* Accessibility (WCAG 2.1 A and AA, by axe-core) on home, Settings, a note, Review, exam dates, cram and review games, in every app theme, light and dark:
    colour contrast, labels, alt text, roles. Part of `npm test`. */
 const { chromium } = require("playwright");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
@@ -134,9 +134,71 @@ const checkCram = async (ctx, scheme, pal) => {
   }
   await p.close();
 };
-const checkApp = async (b, scheme, pal) => {
+const studentContext = async (b, scheme, pal) => {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", colorScheme: scheme });
   await ctx.addInitScript(([day, pal]) => { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", day); if (pal) { localStorage.setItem("lb-palette", pal); localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true })); localStorage.setItem("lb-own-colour", "#E8590C"); } }, [day, pal]);
+  return ctx;
+};
+// Keep calendar changes in their own context so the home and note checks stay on fresh data.
+const checkReview = async (b, scheme, pal) => {
+  const ctx = await studentContext(b, scheme, pal);
+  const p = await ctx.newPage();
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.goto(BASE);
+  await p.waitForSelector("#dial");
+  await p.waitForFunction(() => typeof document.querySelector("#rvBtn")?.onclick === "function");
+  const check = async (state, selector) => {
+    const label = `review ${state} ${p.viewportSize().width} ${scheme} ${pal}`;
+    await run(p, label, selector);
+    if (await p.$eval(selector, el => {
+      const box = el.getBoundingClientRect();
+      return box.left < 0 || box.right > innerWidth || box.bottom > innerHeight + 1 || el.scrollWidth > el.clientWidth;
+    })) {
+      errs.push(label);
+      console.log("FAIL review outside viewport or overflowing", label);
+    }
+  };
+  if (!pal) {
+    for (const width of [390, 420, 421, 480, 768, 820, 1280]) {
+      await p.setViewportSize({ width, height: 844 });
+      const fits = await p.evaluate(() => document.querySelector("#settingsBtn").getBoundingClientRect().right <= innerWidth
+        && !!document.querySelector("#rvBtn").offsetWidth && !!document.querySelector("#proBtn").offsetWidth === (innerWidth > 420));
+      if (!fits) errs.push(`Review header ${width} ${scheme}`);
+    }
+  }
+  const date = offset => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  };
+  const sizes = [{ width: 1280, height: 800 }, { width: 390, height: 844 }];
+  for (const size of sizes) {
+    await p.setViewportSize(size);
+    await p.click("#rvBtn");
+    await check("empty", ".rvpop");
+    await p.click('[data-rv="paste"]');
+    await check("paste", ".exsheet");
+    await p.fill("#exIn", `Calculus quiz, ${date(4)}\nBiology final, ${date(12)}\nOld exam, ${date(-5)}\nField trip, week 3 sometime`);
+    await p.waitForSelector(".exrow.past");
+    await check("dates", ".exsheet");
+    if (size.width === 1280) await p.click(".exclose");
+    else await p.click("#exSave");
+    await p.waitForSelector(".exsheet", { state: "detached" });
+  }
+  for (const size of sizes) {
+    await p.setViewportSize(size);
+    await p.click("#rvBtn");
+    await p.waitForSelector(".rvlater");
+    await check("countdown", ".rvpop");
+    await p.click(".rvstart");
+    await p.waitForSelector(".rvbooks");
+    await check("courses", ".rvpop");
+    await p.keyboard.press("Escape");
+  }
+  await ctx.close();
+};
+const checkApp = async (b, scheme, pal) => {
+  const ctx = await studentContext(b, scheme, pal);
   const p = await ctx.newPage();
   await p.goto(BASE); await p.waitForSelector("#dial");
   // Keep the original page on its normal motion settings while the cram sheet runs in a separate tab.
@@ -157,7 +219,7 @@ const checkWorkspace = async (p, scheme, pal) => {
   const b = await chromium.launch();
   const PALS = ["", "paper", "ocean", "forest", "sunset", "graphite", "neon", "mint", "sky", "honey", "plum", "slate", "library", "stars", "cafe", "aurora", "deepsea", "dunes", "city", "rainforest", "lake", "orbit", "winter", "spring", "summer", "fall", "newyear", "lunar", "valentine", "earthday", "july4", "halloween", "thanksgiving", "own"];
   for (const [scheme, pal] of PALS.flatMap(x => [["light", x], ["dark", x]])) {
-    await Promise.all([checkApp(b, scheme, pal), checkGames(b, scheme, pal)]);
+    await Promise.all([checkApp(b, scheme, pal), checkGames(b, scheme, pal), checkReview(b, scheme, pal)]);
   }
   await b.close();
   console.log(errs.length ? `\n${errs.length} FAILED` : "\na11y: all good");
