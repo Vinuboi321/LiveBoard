@@ -325,13 +325,16 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")
     ok(await p.$(".pgcard[data-g=summit] .pgart .sucard") && await p.$eval("[data-mode=thin]", b => b.disabled && /level 6/.test(b.textContent)), "Summit has a card on the games tab; Thin air opens at level 6");
     await p.click("[data-play=summit]"); await p.waitForSelector(".su #suMtn");
     ok(/1:1[45]/.test(await p.textContent("#suClock")) && await p.textContent("#suHeight") === "0", "one tap starts a 75 second climb from the bottom");
-    for (let k = 0, h = 0; k < 40 && h < 3; k++) { if (await answer(p, true)) h++; else await p.waitForTimeout(100); await p.waitForTimeout(700); }
+    // climb until the mountain says 3 up: a guess at a question not seen yet can be wrong and crumble a step, so count
+    // what the game shows rather than right answers (answer() waits for each new question itself)
+    const up = async () => +(await p.textContent("#suHeight"));
+    for (let k = 0; k < 40 && await up() < 3; k++) await answer(p, true);
     const h3 = +(await p.textContent("#suHeight"));
     ok(h3 >= 3 && (await p.$$("#suMtn .sustep:not(.next)")).length === h3 && await p.$("#suMtn .sustep.next"), `each right answer builds a step (${h3} up, and the next one waiting)`);
     await answer(p, false);
     ok(+(await p.textContent("#suHeight")) === h3 - 1 && /crumbled/.test(await p.textContent("#suNews")), "a wrong answer crumbles a step");
     await p.waitForTimeout(1600);
-    for (let k = 0; k < 60 && +(await p.textContent("#suHeight")) < 10; k++) { await answer(p, true); await p.waitForTimeout(700); }
+    for (let k = 0; k < 60 && await up() < 10; k++) await answer(p, true);
     ok(await p.textContent("#suHeight") === "10" && /Checkpoint/.test(await p.textContent("#suNews")) && await p.$("#suMtn .sustep.cp"), "ten steps up is a checkpoint");
     await answer(p, false);
     ok(await p.textContent("#suHeight") === "10" && /checkpoint held/.test(await p.textContent("#suNews")), "a wrong answer can't take you below it");
