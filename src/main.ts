@@ -31,6 +31,7 @@ import { renderParents } from "./parents/parents";
 import { noticeParentAsks } from "./parents/studentSide";
 import { check as checkLive, startLiveNotices } from "./home/liveNotice";
 import { startCrewNotices } from "./friends/friends";
+import { initReview } from "./review/review";
 
 const stage = () => $("#stage")!;
 let currentNote: string | null = null;
@@ -303,8 +304,8 @@ async function boot() {
   ss.onclick = () => openSettings(undefined, refresh);
   ss.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSettings(undefined, refresh); } };
   $("#searchBtn")!.onclick = () => openSearch(openNote);
-  // LiveBoard Pro (review games, lecture summaries): its own screen, loaded the first time it's opened
-  $("#proBtn")!.onclick = () => { void import("./pro/pro").then(m => m.openPro({ openNote, onClose: refresh })); };
+  // Review (header): exam cram, and the Pro screen (review games, lecture summaries) on the tab picked; ✦ Pro without Pro
+  initReview({ openNote, refresh, startRecall: () => { const now = !location.hash; goHome(); setTimeout(() => dispatchEvent(new CustomEvent("lb-recall-now")), now ? 0 : 450); } });
   addEventListener("lb-open-pro", () => { void import("./pro/pro").then(m => m.openPro({ openNote, onClose: refresh })); }); // a locked seasonal theme
   document.addEventListener("keydown", e => {
     const typing = (e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable='true']");

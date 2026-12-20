@@ -24,10 +24,10 @@ const checkGames = async (b, scheme, pal) => {
     localStorage.setItem("lb-own-colour", "#E8590C");
   }, [day, pal]);
   await games.goto(BASE);
-  // The header is visible before startup finishes wiring the Pro button.
-  await games.waitForFunction(() => typeof document.querySelector("#proBtn")?.onclick === "function");
+  // The header is visible before startup finishes wiring the Review button; with Pro on, the games are in its menu.
+  await games.waitForFunction(() => typeof document.querySelector("#rvBtn")?.onclick === "function");
   await games.waitForSelector("#dial");
-  await games.click("#proBtn");
+  await games.click("#rvBtn"); await games.click('.rvtile[data-rv="games"]');
   for (const [width, height] of [[1280, 800], [390, 844]]) {
     await games.setViewportSize({ width, height });
     for (const [id, selector] of [["picker", ".pgcards"], ["siege", ".tscard"], ["fleet", ".fhc"], ["rush", ".mrblock"], ["summit", ".suclimber"], ["pairup", ".putile"]]) {

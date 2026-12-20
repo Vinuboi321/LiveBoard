@@ -768,7 +768,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     await c9.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true })); } catch {} });
     const r = await c9.newPage();
     await r.goto(BASE); await r.waitForSelector("#dial"); await r.waitForTimeout(3300);
-    await r.click("#proBtn"); await r.waitForSelector("#proBody > *");
+    await r.click("#rvBtn"); await r.click('.rvtile[data-rv="games"]'); await r.waitForSelector("#proBody > *");
     const inset = await r.evaluate(() => { const s = document.querySelector(".prosheet").getBoundingClientRect(), c = document.querySelector("#proBody").firstElementChild.getBoundingClientRect(); return Math.round(Math.min(c.left - s.left, s.right - c.right)); });
     ok(inset >= 14, `the Pro games screen sits inside the sheet with room at the sides (${inset}px)`);
     await r.click("#pro .proclose").catch(() => r.keyboard.press("Escape")); await r.waitForTimeout(500);
@@ -788,7 +788,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     const r = await cg.newPage();
     const perr = []; r.on("pageerror", e => perr.push(e.message));
     await r.goto(BASE); await r.waitForSelector("#dial"); await r.waitForTimeout(1500);
-    await r.click("#proBtn"); await r.waitForSelector(".pgcards");
+    await r.click("#rvBtn"); await r.click('.rvtile[data-rv="games"]'); await r.waitForSelector(".pgcards");
     const wide = await r.evaluate(() => { const b = document.querySelector("#proBody"); return [...document.querySelectorAll(".pgdaily, .pgcard, .pgmodes, .pghand")].filter(e => e.getBoundingClientRect().right > b.getBoundingClientRect().right + 1).map(e => e.className); });
     ok(wide.length === 0 && await r.evaluate(() => document.querySelector("#proBody").scrollWidth <= document.querySelector("#proBody").clientWidth + 1), `at ${w}×${h} the games tab fits across (${wide.join(", ") || "nothing runs off"})`);
     const plays = await r.$$eval(".pgcard [data-play]", bs => bs.filter(b => { const c = b.closest(".pgcard").getBoundingClientRect(), x = b.getBoundingClientRect(); return x.width > 0 && x.left >= c.left && x.right <= c.right + 1; }).length);

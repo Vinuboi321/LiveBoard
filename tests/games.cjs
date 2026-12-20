@@ -35,7 +35,8 @@ const open = async (b, { w = 1280, h = 800, scheme = "light", reduced = false, i
   await p.goto(BASE); await p.waitForSelector("#dial");
   return p;
 };
-const games = async p => { await p.click("#proBtn"); await p.waitForSelector(".pgcards"); };
+// with Pro on, the games are in the header's Review menu (the ✦ Pro button is only there without Pro)
+const games = async p => { await p.click("#rvBtn"); await p.click('.rvtile[data-rv="games"]'); await p.waitForSelector(".pgcards"); };
 const back = async p => { await p.keyboard.press("Escape"); await p.waitForSelector(".pgcards"); };
 const axeRun = async (p, label) => {
   if (!(await p.evaluate(() => !!window.axe))) await p.addScriptTag({ content: axe });
