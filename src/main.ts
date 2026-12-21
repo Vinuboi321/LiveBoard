@@ -1,5 +1,6 @@
 import "./fonts/fonts.css";
 import "./styles.css";
+import "./editor/markers.css";
 import { applyTheme, initTheme, isDark, onTheme, setProCheck, toggleTheme } from "./theme";
 import { isPro, onPro } from "./pro/plan";
 import { closeThemePicker, toggleThemePicker } from "./themePicker";
