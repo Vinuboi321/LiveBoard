@@ -172,6 +172,9 @@
   box-shadow: 0 0 0 2px var(--paper), var(--map-shadow);
 }
 .mapnote.on .mapmark[data-next]::before { left: 100%; top: 0; z-index: 1; }
+/* on the whole map a cluster shows one badge for all its trail stars ("1·2"), so two never sit on top of each other */
+.mapnote:not(.on) .mapmark[data-next]::before { content: attr(data-next-all); width: auto; min-width: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 99px; }
+.mapnote:not(.on) .mapmark[data-next-all=""]::before { display: none; }
 
 .mapmark.hot, .mapmark:focus-visible { transform: translate(-50%, -50%) scale(1.18); opacity: 1; z-index: 2; }
 .mapmark:focus-visible { outline: calc(2px / var(--k)) solid var(--map-ink); outline-offset: calc(2px / var(--k)); }
@@ -261,6 +264,7 @@
   .mapcanvas { bottom: 30px; }
   .mapregion-label { padding: 2px 7px; font-size: 11px; max-width: 140px; }
   .mapmark[data-next]::before { width: 15px; height: 15px; font-size: 10px; }
+  .mapnote:not(.on) .mapmark[data-next]::before { width: auto; min-width: 15px; }
   .maplegend { padding-inline: 6px; left: 6px; right: auto; top: auto; bottom: 8px; gap: 9px; font-size: 10px; }
   .maphint { display: none; }
   .mapview[data-level="note"] .maplegend, .mapview[data-level="course"] .maplegend { display: none; }

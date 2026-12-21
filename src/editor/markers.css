@@ -85,7 +85,7 @@
   }
   #editor .pin:not(.free):focus-visible {
     outline: 2px solid var(--ink);
-    outline-offset: 4px;
+    outline-offset: 1px; /* close in, so the ring keeps clear of the next word */
     transform: translateY(-2px);
   }
   @media (any-pointer: coarse) {

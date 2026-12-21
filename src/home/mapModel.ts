@@ -51,6 +51,19 @@ export function nextUp(all: MapMarker[], n = 5): string[] {
   return notes.flatMap(nid => top.filter(m => m.note === nid)).map(m => m.id);
 }
 
+/** The trail's number badges as seen from the whole map, where a cluster is small: one badge per note, on the first
+    of its trail markers, reading "1·2" when it stands for several. The others get null (no badge until you look inside
+    the note, where each star carries its own number). */
+export function trailBadges(trail: string[], noteOf: (id: string) => string): Map<string, string | null> {
+  const out = new Map<string, string | null>(), first = new Map<string, string>();
+  trail.forEach((id, i) => {
+    const n = noteOf(id), lead = first.get(n);
+    if (lead === undefined) { first.set(n, id); out.set(id, String(i + 1)); }
+    else { out.set(lead, out.get(lead) + "·" + (i + 1)); out.set(id, null); }
+  });
+  return out;
+}
+
 /** Course → note → markers. Inside a note, open markers come first (most pressing first), so they sit in its core and
     settled ones ring it. Courses and notes come largest first; ties go by name, then id, so the map never reshuffles. */
 export function group(all: MapMarker[], notes: Map<string, MapNote>, courseName: (c: string) => string = c => c) {

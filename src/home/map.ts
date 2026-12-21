@@ -2,7 +2,7 @@ import { courseColor, courseName, liveMarkers, note } from "../store";
 import { forecast, isDue, recallable } from "../study";
 import { $, DAY, esc, reducedMotion } from "../util";
 import "./map.css";
-import { type Atlas, type MapMarker, type MapNote, type NoteNode, type View, clampView, fit, fitSpot, hit, isOpen, layout, nextUp, step, toWorld, zoomAt } from "./mapModel";
+import { type Atlas, type MapMarker, type MapNote, type NoteNode, type View, clampView, fit, fitSpot, hit, isOpen, layout, nextUp, step, toWorld, trailBadges, zoomAt } from "./mapModel";
 
 /* The learning map: every marker you've placed, as a star in a night sky. Each note is a cluster sized by how many
    markers it holds, and each course is a soft region holding its notes. Inside a cluster the open markers (unsure,
@@ -30,7 +30,8 @@ import { type Atlas, type MapMarker, type MapNote, type NoteNode, type View, cla
        .mapnote-label            its title (shown once the cluster is big enough on screen)
      .mapmark                    one marker. [data-m] [data-type] (note|question|explain|math|visual|link|reminder,
                                  so --tc from styles.css applies) [data-mastery] (0|1|2) [data-state] (open|settled)
-                                 [data-due] [data-closed] [data-next] (1–5 on the look-at-next trail), .hot (pointed
+                                 [data-due] [data-closed] [data-next] (1–5 on the look-at-next trail; [data-next-all] is the
+                                 whole-map badge: "1·2" on a note's first, empty on the rest), .hot (pointed
                                  at from the side list); var --mr (radius, map units)
      .maplines                   the SVG layer: .maptrail (look-at-next path), .maplink (links between markers, .on when
                                  touching the open note), .maptether (a page to the marker it was expanded from)
@@ -126,11 +127,12 @@ export function openMap(opts: { from: HTMLElement | null; openMarker: (id: strin
   })();
   const regions = atlas.courses.map(c => `<div class="mapregion" data-course="${esc(c.id)}" style="--c:${courseColor(c.id)};left:${(c.x - c.r).toFixed(1)}px;top:${(c.y - c.r).toFixed(1)}px;width:${(2 * c.r).toFixed(1)}px;height:${(2 * c.r).toFixed(1)}px"><span class="mapregion-label">${esc(courseName(c.id))}</span></div>`).join("");
   const nextNo = new Map(trail.map((id, i) => [id, i + 1]));
+  const badge = trailBadges(trail, id => byId.get(id)!.note); // one badge per cluster on the whole map, so they never stack
   const clusters = atlas.notes.map(n => {
     const ox = n.x - n.r, oy = n.y - n.r, title = notes.get(n.id)!.title;
     const ms = n.markers.map(id => {
       const m = byId.get(id)!, s = atlas.marks.get(id)!;
-      return `<button class="mapmark" type="button" tabindex="-1" data-m="${esc(id)}" data-type="${esc(m.type)}" data-mastery="${m.mastery}" data-state="${s.open ? "open" : "settled"}"${m.due && !m.closed ? ' data-due="true"' : ""}${m.closed ? ' data-closed="true"' : ""}${nextNo.has(id) ? ` data-next="${nextNo.get(id)}"` : ""} style="--mr:${s.r};left:${(s.x - ox).toFixed(1)}px;top:${(s.y - oy).toFixed(1)}px" aria-label="${esc(markerLabel(m, title))}"></button>`;
+      return `<button class="mapmark" type="button" tabindex="-1" data-m="${esc(id)}" data-type="${esc(m.type)}" data-mastery="${m.mastery}" data-state="${s.open ? "open" : "settled"}"${m.due && !m.closed ? ' data-due="true"' : ""}${m.closed ? ' data-closed="true"' : ""}${nextNo.has(id) ? ` data-next="${nextNo.get(id)}" data-next-all="${badge.get(id) ?? ""}"` : ""} style="--mr:${s.r};left:${(s.x - ox).toFixed(1)}px;top:${(s.y - oy).toFixed(1)}px" aria-label="${esc(markerLabel(m, title))}"></button>`;
     }).join("");
     const label = `${title}, ${courseName(n.course)}. ${plural(n.markers.length, "marker")}: ${n.open} open${n.due ? `, ${n.due} due` : ""}.`;
     return `<div class="mapnote" data-note="${esc(n.id)}" data-course="${esc(n.course)}" style="--c:${courseColor(n.course)};--nr:${n.r.toFixed(1)};--done:${Math.round(100 * n.settled / Math.max(1, n.markers.length))};left:${ox.toFixed(1)}px;top:${oy.toFixed(1)}px;width:${(2 * n.r).toFixed(1)}px;height:${(2 * n.r).toFixed(1)}px">
