@@ -822,6 +822,16 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     await c7.close();
   }
 
+  /* A note's plain text decodes HTML entities: sample notes (and summaries, study guides and imports) built their plain
+     text by stripping tags only, so a game tile read "If |E| &gt; 1". (tests/preview.cjs checks the sample notes.) */
+  {
+    const m = { exports: {} };
+    new Function("module", "exports", require("esbuild").buildSync({ entryPoints: [require("path").join(__dirname, "../src/util.ts")], bundle: true, format: "cjs", platform: "node", write: false }).outputFiles[0].text)(m, m.exports);
+    const { htmlText } = m.exports;
+    ok(htmlText("<p>If |E| &gt; 1 it's elastic; if |E| &lt; 1 it's not.</p><p>A &amp; B&nbsp;&quot;x&quot; &#39;y&#39; &#x3B1; &#8594;</p>") === `If |E| > 1 it's elastic; if |E| < 1 it's not. A & B "x" 'y' α →`, "plain text from HTML decodes entities (named, decimal and hex)");
+    ok(htmlText("&amp;lt; &bogus; &#0;") === "&lt; &bogus; &#0;", "an escaped entity decodes once, and an unknown or invalid one is left as written");
+  }
+
   await b.close();
   console.log(errs.length ? "\nFAILURES:\n" + errs.join("\n") : "\nALL REGRESSIONS PASS");
   process.exit(errs.length ? 1 : 0);

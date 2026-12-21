@@ -85,7 +85,7 @@ function paywall() {
         <li><i>🏰</i><div><b>Tower Siege</b><span>A lane battle where right answers are your ammo.</span></div></li>
         <li><i>⚓</i><div><b>Fleet Hunt</b><span>Sink the hidden fleet, one right answer per shot.</span></div></li>
         <li><i>🖍️</i><div><b>Marker Rush</b><span>Catch the right answer as it falls. Combos stack.</span></div></li>
-        <li><i>🏔️</i><div><b>Summit</b><span>Climb a step for every right answer. Checkpoints keep you safe.</span></div></li>
+        <li><i>🏔️</i><div><b>Summit</b><span>Climb a step for every right answer. Camps keep you safe.</span></div></li>
         <li><i>🧩</i><div><b>Pair Up</b><span>Match each question to its answer against the clock.</span></div></li>
         <li><i>⚔️</i><div><b>Quiz Duel</b><span>Take on a classmate with the same questions: live 1v1, or beat their score.</span></div></li>
         <li><i>🎙️</i><div><b>Lecture summary</b><span>Paste a lecture or pick a note: get a summary with markers already on what matters.</span></div></li>
@@ -240,9 +240,11 @@ function play(id: GameId, deck: ReturnType<typeof gameDeck>["deck"], mode?: stri
   dropAnswers();
   const unhook = onAnswers((q, good) => noteAnswer(q.own ? q.course : null, good));
   let game: Play | null = null;
+  const stage = body.querySelector<HTMLElement>("#gmStage")!;
+  stage.dataset.playing = ""; // while a round runs, notices wait and toasts move up out of the answers (styles.css)
   stopGame = () => { unhook(); game?.stop(); };
-  game = g.play(body.querySelector<HTMLElement>("#gmStage")!, deck, r => {
-    unhook(); game?.stop(); stopGame = null;
+  game = g.play(stage, deck, r => {
+    unhook(); game?.stop(); stopGame = null; delete stage.dataset.playing;
     if (r.practice && !r.asked) { dropAnswers(); render(); return; } // finished before answering anything
     const key: GameKey = daily ? `${id}:daily` : mode ? `${id}:${mode}` : id;
     const legacy = !daily && !mode ? bestScores()[id] || 0 : 0;

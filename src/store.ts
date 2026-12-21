@@ -1,6 +1,6 @@
 import Dexie, { type Table } from "dexie";
 import type { Course, DayProgress, Marker, Meta, Note, NotePdf, PdfFile } from "./types";
-import { COURSE_COLORS, DAY, uid } from "./util";
+import { COURSE_COLORS, DAY, htmlText, uid } from "./util";
 import { getRole } from "./role";
 
 /*
@@ -351,7 +351,7 @@ export async function newCourse(name: string, look?: { color?: string; folder?: 
 
 export async function newNote(courseId: string, title: string, kind: Note["kind"], html: string | null = null, pdf: NotePdf | null = null, extra: Pick<Note, "paper" | "from"> = {}) {
   const t = Date.now();
-  const plain = [pdf ? pdfPlain(pdf) : "", html ? html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : ""].filter(Boolean).join("\n\n");
+  const plain = [pdf ? pdfPlain(pdf) : "", html ? htmlText(html) : ""].filter(Boolean).join("\n\n");
   const n: Note = { id: uid(), courseId, title: title.slice(0, 140) || "Untitled note", kind, doc: null, html, plain, createdAt: t, updatedAt: t, openedAt: t, ...(pdf ? { pdf } : {}), ...extra };
   await putNote(n);
   return n;

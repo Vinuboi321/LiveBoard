@@ -13,7 +13,7 @@ import { classroomUrl, openSettings } from "./settings";
 import { openSearch } from "./search";
 import { course, ensureStarterCourse, liveCourses, liveNotes, markersOf, newNote, note, onChange, openStore, putFile, putMarker, putMeta, putNote, state, deleteNote } from "./store";
 import { bootOwner, claimSignedOutNotes, initSync, migrateLegacyShared, push, signedOutNotes } from "./sync";
-import { $, debounce, esc, reducedMotion, toast } from "./util";
+import { $, debounce, esc, htmlText, reducedMotion, toast } from "./util";
 import { pickPaper } from "./paperPicker";
 import { newMarker } from "./store";
 import { renderTeacher } from "./teacher/workspace";
@@ -213,7 +213,7 @@ async function seedWelcome() {
 <p></p>
 <p>Every marker remembers how well you know it. Each morning, the <strong>Recall</strong> tab on the left edge of the home screen quizzes you on what you marked, and your answers move markers from unsure to mastered.</p>
 <p>Need bold, headings or lists by hand? Tap <strong>Aa</strong> at the top of a note to show the classic tools.</p>`;
-  await putNote({ ...n, html, plain: html.replace(/<[^>]+>/g, " ") });
+  await putNote({ ...n, html, plain: htmlText(html) });
   await putMeta({ seeded: true, welcomeId: n.id });
 }
 

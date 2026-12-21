@@ -23,6 +23,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
     const got = await p0.evaluate(() => ({ cs: document.characterSet, pro: document.querySelector("#proBtn")?.textContent.trim(), cards: document.querySelectorAll(".fcard").length, welcome: !!document.querySelector(".welcome"), crew: !!document.querySelector("#frBtn") }));
     ok(got.cs === "UTF-8" && /^✦/.test(got.pro || "") && bad.length === 0, `opened from disk, it reads as UTF-8 and the app runs (${got.cs}, "${got.pro}", ${bad[0] || "no errors"})`);
     ok(got.cards > 0 && !got.welcome && got.crew, `and it opens on the sample notes, with Crew (${got.cards} notes on the dial)`);
+    // their plain text (what Recall, search and the games read) has > and <, not &gt; and &lt;
+    const plains = await p0.evaluate(() => new Promise(res => { const o = indexedDB.open("liveboard"); o.onsuccess = () => { const q = o.result.transaction("notes").objectStore("notes").getAll(); q.onsuccess = () => { res(q.result.filter(n => n.id.startsWith("demo-n-")).map(n => n.plain)); o.result.close(); }; }; }));
+    ok(plains.length > 5 && plains.some(x => x.includes("If |E| > 1")) && plains.some(x => x.includes("p < α")) && !plains.some(x => /&(gt|lt|amp|nbsp|quot|#\d+);/.test(x)), `the sample notes' plain text decodes entities (${plains.length} notes)`);
     await b0.close();
   }
   const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${fs.readFileSync(file, "utf8")}</body></html>`;

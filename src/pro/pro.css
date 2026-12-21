@@ -175,6 +175,7 @@
   .proscreen { padding: 0; }
   .prosheet { border-radius: 0; height: 100%; }
   .pwgrid, .ps { grid-template-columns: 1fr; }
+  .pwplans { order: -1; } /* one column: the offer comes before the list of games, so it's on the first screen */
 }
 @media (prefers-reduced-motion: reduce) {
   .proscreen, .prosheet, .pwart span, .pgart *, .gmburst i { animation: none !important; }

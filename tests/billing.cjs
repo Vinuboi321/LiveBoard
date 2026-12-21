@@ -204,6 +204,7 @@ async function appChecks(b) {
     const btns = await p.$$eval("#pro .pwplans button", bs => bs.map(x => x.textContent.trim()));
     ok(btns.length === 1 && btns[0] === "Activate Pro", `before: one button, "Activate Pro" (${btns})`);
     ok(!(await p.$("#pro .pwpick")) && !(await p.$("#pro .rfcard")), "before: no plan picker and no referral card");
+    ok(/Camps keep you safe/.test(t) && !/checkpoint/i.test(t), "the paywall says Summit's camps keep you safe, as the game calls them");
     ok(/no card/i.test(await text(p, "#pro .pwfine")) && /January 15/.test(await text(p, "#pro .pwfine")), "before: it says it's free with no card, through January 15");
     await p.click("#pro .proclose");
     // classmate games lock screen: the same offer, no prices
@@ -245,6 +246,9 @@ async function appChecks(b) {
     await openPro(p); await p.waitForTimeout(300);
     const name = `billing-${clock === BEFORE ? "before" : "after"}-${phone ? "phone" : "desktop"}-${dark ? "dark" : "light"}`;
     const plans = await p.$("#pro .pwplans");
+    // the offer is on the first screen, without scrolling: on a phone it comes before the list of games
+    const vh = phone ? 844 : 860, first = await (await p.$("#pro #pwGo") || plans).boundingBox();
+    ok(first.y >= 0 && first.y + first.height <= vh, `${name}: ${clock === BEFORE ? "Activate Pro" : "the plans"} on the first screen (${Math.round(first.y)}..${Math.round(first.y + first.height)} of ${vh})`);
     await plans.scrollIntoViewIfNeeded();
     await p.screenshot({ path: path.join(SHOTS, name + ".png") });
     const box = await plans.boundingBox(), vw = phone ? 390 : 1280;

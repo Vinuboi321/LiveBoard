@@ -37,7 +37,7 @@ export function botAnswer(skill: number) {
 }
 
 /** How a practice classmate does in one go at a game: about one question every three or four seconds, right as often
-    as they're good; Marker Rush ends at the third miss; Summit loses a step on a miss (not below a checkpoint) and Pair
+    as they're good; Marker Rush ends at the third miss; Summit loses a step on a miss (not below a camp) and Pair
     Up scores a cleared board; Siege and Fleet end with a bonus when they'd win the battle. */
 export function botRun(game: Exclude<ChallengeGame, "quiz">, skill: number, secs = game === "siege" ? 150 : game === "summit" ? 75 : game === "pairup" ? 60 : 110): Run {
   let score = 0, right = 0, run = 0, misses = 0, t = 0;

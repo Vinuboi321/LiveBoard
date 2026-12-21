@@ -68,7 +68,7 @@ export function playVsGame(root: HTMLElement, o: Opts) {
     } else {
       botRun = 0;
       if (o.game === "rush" && ++botMiss >= 3) { them.done = true; status(`out of hearts · ${fmt(them.score)}`); paint(); maybeEnd(); return; }
-      if (o.game === "summit") them.score = Math.max(Math.floor(them.score / 1000) * 1000, them.score - 100); // a step crumbles, not below a checkpoint
+      if (o.game === "summit") them.score = Math.max(Math.floor(them.score / 1000) * 1000, them.score - 100); // a step crumbles, not below a camp
     }
     status(ok ? "got one right" : "missed one");
     paint();
@@ -95,7 +95,8 @@ export function playVsGame(root: HTMLElement, o: Opts) {
   const deck: GameQ[] = o.questions.map(q => ({ q: q.q, a: q.a, choices: q.choices, from: q.from || "", color: "#8338EC", own: !!o.topics?.get(q.q), course: o.topics?.get(q.q) || null }));
   const begin = () => {
     t0 = performance.now();
-    play = g.play(stage, deck, r => { finished = { score: r.score, right: r.right, asked: r.asked }; me.score = r.score; me.right = r.right; me.asked = r.asked; paint(); youFinished(); }, {
+    stage.dataset.playing = ""; // notices wait while you play (styles.css)
+    play = g.play(stage, deck, r => { delete stage.dataset.playing; finished = { score: r.score, right: r.right, asked: r.asked }; me.score = r.score; me.right = r.right; me.asked = r.asked; paint(); youFinished(); }, {
       them: o.them,
       tick: s => {
         me.score = s.score; me.right = s.right; me.asked = s.asked; paint();

@@ -5,7 +5,7 @@ import { mdToHtml, mdToNoteHtml } from "../md";
 import { reading } from "./pdfRead";
 import { course, courseName, liveMarkers, liveNotes, newMarker, newNote, note, putCourse, putMarker, putNote, state, onChange } from "../store";
 import type { Marker, MarkerType, Mastery, Note, Paper, ThreadMsg } from "../types";
-import { $, agoLong, armButton, DAY, debounce, esc, toast } from "../util";
+import { $, agoLong, armButton, DAY, debounce, esc, htmlText, toast } from "../util";
 import { repaintAll } from "./extensions";
 import { getRole } from "../role";
 import { openFocus } from "../session";
@@ -595,7 +595,7 @@ async function buildStudyGuide(m: Marker) {
     await putMarker({ ...latest, links: [...new Set([...(latest.links || []), back.id])] });
   }
   const html = `<h2>${esc(title)}</h2>${intro}${sections.map(x => x.html).join("")}`;
-  await putNote({ ...guide, html, plain: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() });
+  await putNote({ ...guide, html, plain: htmlText(html) });
   closeBox();
   openNoteFn(guide.id);
   toast("Study guide created. Each section links back to its point.");
