@@ -1,0 +1,57 @@
+# Markers and marker map: plan
+
+Goal
+1. Marker notation: how markers look on notes. They should pop and feel crafted and a bit extravagant, while staying small and quick to read in the text. Astra does this; it is visuals only.
+2. Marker map: keep the idea and its central elements, but make the design and visuals much better. If a clearly better way to show the map exists, build it.
+
+Workstreams (they share no files)
+- Astra (codex), notation: a new file src/editor/markers.css, plus one import line where the existing CSS imports live. It may override marker selectors already in src/styles.css from its own file, but must not edit styles.css. No logic, markup or test changes. If a hook is missing (for example a data attribute for a marker type), ask Nemo and don't add it yourself.
+- Claude (claude), map: owns src/home/map.ts, a new src/home/map.css, any new helper modules under src/home/map*, and tests (tests/map*.cjs). Writes this plan into the repo as docs/markers-map-plan.md, with a short paragraph on the map design it chose and why. Gives the map a stable, documented class/data-attribute hook list at the top of map.ts, so Astra can do a visual pass on the map afterwards.
+- Phase 2: after the map PR merges, Astra does a visual pass on the map, staying in src/home/map.css.
+
+Rules
+- Ease is the point: the map needs no setup, adds no new way to make markers, and clutters nothing.
+- Never open LiveBoard in Vinayak's browser: no npm run sample, headless checks only.
+- Contrast holds in every theme, light and dark. Respect reduced motion. Touch targets are 44px.
+- Run the suites you touch, the full npm test and both audits, and check 1280 and 390 in light and dark.
+- Commit only as Vinayak Menon <26menonv@gmail.com> with no agent attribution. Open a PR to main and own it until CI (test, classroom, Vercel) is green.
+
+Done means
+- Every marker type looks distinct and appealing on notes, in all themes.
+- The map is redesigned, with tests.
+- Both PRs are merged.
+- The sample is opened once at the end.
+
+## The map design (Claude)
+
+What a student uses the map for: seeing at a glance how much is learned, finding what is still shaky, and getting to
+it in one tap. The old map drew every marker as a star scattered along a constellation per note, which looked lovely
+but didn't answer those questions: positions said nothing, the 320 stars it could draw were all the same kind of dot
+at a glance, nothing could be reached by keyboard or screen reader, and on a phone the stars were too small to tap.
+
+**Chosen: clusters you can zoom into, with open and settled markers kept apart, and a short "look at next" trail.**
+It stays a night sky, so the map still grows out of the small sky chart on the home page. Each note is now a cluster
+sized by how many markers it holds, inside a soft region for its course, so where the work is shows at a glance.
+Inside a cluster the open markers (unsure, getting it, due, an unresolved question) sit bright in the core and the
+settled ones (mastered, understood, closed out) sit quietly around the rim, whose arc fills with the share already
+settled. Tap a cluster to glide into it (and the side column lists its markers, open first), tap a star to jump to
+that marker in its note; drag, pinch or scroll to move around. A dotted trail with numbered stars links the five open
+markers most worth a look before an exam (due, unsure, unresolved questions first), and the same five sit at the top of
+the side column. We picked clustering plus the open/settled split as the core because it answers "where am I shaky?"
+without reading anything, and folded in zoom, tap-to-jump and the next-up path because each is one tap and needs no
+setup; a terrain metaphor would have meant more drawing for the same information.
+
+How it's built
+- `src/home/mapModel.ts`: pure logic (open vs settled, urgency, the next-up walk, grouping, circle packing shaped to
+  the screen, camera math, tap hits and arrow-key steps). Tested in `tests/map-model.cjs`.
+- `src/home/map.ts`: the view. HTML buttons positioned on a world layer moved by one CSS transform (`--x`, `--y`, `--k`,
+  registered with `@property` so zooms glide); labels and strokes divide by `--k` to stay screen-sized and fade in once
+  a cluster is big enough. Taps are hit-tested in map space, so a tap near a small star finds it. The style hook list is
+  at the top of the file. Tested in `tests/map.cjs` (540 markers, mouse, touch, Pencil, keyboard, 1280 and 390, light
+  and dark, axe).
+- `src/home/map.css`: base styling only, for Astra's visual pass.
+- Accessibility: the map is one tab stop with roving focus; arrows move between clusters (or the stars of the open
+  note), Enter looks inside or opens, Escape steps back out and then closes. Every cluster and star has a spoken name,
+  zooms are announced, and the side column lists the same markers as plain buttons.
+- Nothing to set up and no new way to make markers. The map never grades anything: "settled" is the student's own
+  status, recall result or close-out.

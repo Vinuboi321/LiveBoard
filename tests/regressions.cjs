@@ -184,16 +184,18 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   const scoped = await p.waitForFunction(() => /this week/.test(document.querySelector("#scopeBtn")?.textContent || ""), null, { timeout: 4000 }).then(() => true, () => false);
   ok(scoped, "the recall scope is chosen from the heading");
   await p.click("#scopeBtn"); await p.click(".scope button[data-s='due']");
-  await p.click("#mapOpen"); await p.waitForSelector("#mapView #skyBig svg");
-  ok((await p.$$("#skyBig .star")).length >= 2 && /%/.test(await p.textContent(".mringin b")) && (await p.$$(".mcourse")).length >= 1, "the chart opens into the learning map with every marker and an overall summary");
+  await p.click("#mapOpen"); await p.waitForSelector("#mapView .mapmark");
+  ok((await p.$$("#mapView .mapmark")).length >= 2 && /%/.test(await p.textContent(".mringin b")) && (await p.$$(".mcourse")).length >= 1, "the chart opens into the learning map with every marker and an overall summary");
   await p.click(".mcourse");
-  ok((await p.$$("#skyBig .con.picked")).length >= 1, "tapping a course shows only its part of the map");
+  ok((await p.$$("#mapView .mapregion.picked")).length >= 1, "tapping a course shows only its part of the map");
+  await p.keyboard.press("Escape"); // steps back to the whole map
   await p.keyboard.press("Escape");
   await p.waitForSelector("#mapView", { state: "detached" });
   ok(true, "Escape closes the map");
-  await p.click("#mapOpen"); await p.waitForSelector("#skyBig .star");
+  await p.click("#mapOpen"); await p.waitForSelector("#mapView .mapmark");
   await p.waitForTimeout(900);
-  await p.click("#skyBig .star .hit", { force: true });
+  await p.click("#mapView .mapnote-hit", { force: true }); await p.waitForSelector("#mapView .mapnote.on");
+  await p.click("#mapView .mapnote.on .mapmark", { force: true });
   await p.waitForSelector(".mws");
   ok(!(await p.$("#mapView")), "a star on the map opens its marker in its note");
 
@@ -436,8 +438,9 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   await p.waitForTimeout(600);
   if (await p.$("#mapOpen")) {
     await p.click("#mapOpen"); await p.waitForSelector("#mapView .mdone button");
-    ok((await p.$$("#skyBig .star.closed")).length === 1 && /quokkaphase/.test(await p.textContent(".mdone")), "it is kept in the learning map as a milestone");
-    await p.click(".mdone button", { force: true }); /* the map continuously orbits, so it never has a stable position */ await p.waitForSelector(".mws #mReopen");
+    ok((await p.$$("#mapView .mapmark[data-closed]")).length === 1 && /quokkaphase/.test(await p.textContent(".mdone")), "it is kept in the learning map as a milestone");
+    await p.waitForTimeout(700); // the map unfolding out of the chart
+    await p.click(".mdone button"); await p.waitForSelector(".mws #mReopen");
     await p.click("#mReopen");
     await p.waitForFunction(() => !document.querySelector("#editor .pin.closed"));
     ok(!(await p.$(".closedout")) && !!(await p.$("#mFinish")), "a closed-out marker can be reopened from the map");
