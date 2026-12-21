@@ -48,6 +48,21 @@ const code = ts.transpileModule(fs.readFileSync("src/home/cram.ts", "utf8"), {
         window.launch();
       }, { code, dark });
       assert.match(await page.textContent("#cram"), /the interview/);
+      // slide, page and lecture labels are headings run into the text, never part of a question (the games use these too)
+      const labelled = await page.evaluate(() => {
+        const plain = "Slide 3 If f has derivatives of every order at x = a, we can build a power series that matches f there. " +
+          "Lecture 14: Taylor polynomials approximate smooth functions near a chosen center point. " +
+          "Page 2 of 9 \u2014 Maclaurin series are Taylor series centered at zero for convenient functions. " +
+          "SLIDE 12. Radius of convergence describes where the power series actually converges. " +
+          "Chapter 4 Problems include estimating remainders using the Lagrange error bound formula.";
+        const qs = window.cram.localQuestions([{ id: "s", plain }, { id: "t", plain }], "", 12, true);
+        return { qs, kept: window.cram.unlabel("We graphed the remainder, see Slide 3 for the picture of the curve."), a: window.cram.unlabel("Slide 3 If f has derivatives"), b: window.cram.unlabel("Week 2 - Unit 4: Cells divide by mitosis.") };
+      });
+      assert.ok(labelled.qs.length >= 3, "questions are made from labelled notes");
+      for (const q of labelled.qs) for (const t of [q.q, q.a, q.why || "", ...(q.choices || [])]) assert.doesNotMatch(t, /\b(slide|lecture|page|chapter)\s*\d/i, `no slide label in a question: ${t}`);
+      assert.equal(labelled.a, "If f has derivatives");
+      assert.equal(labelled.b, "Cells divide by mitosis.");
+      assert.match(labelled.kept, /see Slide 3 for the picture/, "a slide mentioned mid-sentence stays");
       assert.doesNotMatch(await page.textContent("#cram"), /your exam|the exam/);
       await page.screenshot({ path: `/tmp/cram-setup-${width}-${dark}.png` });
       await page.click("#crQuick");

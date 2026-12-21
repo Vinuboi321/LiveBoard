@@ -9,6 +9,13 @@
 .protabs button { border: 0; background: none; border-radius: 99px; padding: 6px 14px; font: 600 13.5px var(--display); color: var(--muted); }
 .protabs button[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 4px rgba(20, 16, 60, .12); }
 .progrow { flex: 1; }
+/* phones: the badge and the close button share the first row, the tabs get the full second row (the close button
+   never drops onto a row by itself) */
+@media (max-width: 560px) {
+  .prosheet:not(:has(.gm)) .prohead { gap: 10px; row-gap: 10px; }
+  .prosheet:not(:has(.gm)) .protabs { order: 3; flex: 1 1 100%; }
+  .prosheet:not(:has(.gm)) .protabs button { flex: 1; padding-inline: 8px; }
+}
 .probody { flex: 1; min-height: 0; overflow: auto; padding: clamp(16px, 2.6vw, 28px); }
 .probody h2 { margin: 0 0 6px; font: 800 clamp(20px, 2.4vw, 26px)/1.15 var(--display); letter-spacing: -.02em; }
 .pgintro p, .pgfine { color: var(--muted); margin: 0; line-height: 1.5; }

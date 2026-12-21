@@ -84,6 +84,18 @@ const S = 1000, MIN = 60 * S;
     ok(L[0]?.thread.at(-1).text === "◌ Lost me here" && L[0]?.understanding === "unresolved", `it is the ordinary Lost me here marker, tagged from Focus ${tag}`);
     ok(await p.isVisible(".driftchip") && /Marked where you drifted/.test(await p.textContent(".driftchip")) && (await p.getAttribute(".driftchip", "role")) === "status", `coming back shows a quiet chip, announced politely ${tag}`);
     ok(!(await p.$(".mws:not(.closing)")) && !(await p.$("[role=dialog][aria-modal=true]")), `no modal opens ${tag}`);
+    // one stack at the bottom: a toast, a page-done card or a lesson notice that shows while the chip is up sits above it
+    const stacked = await p.evaluate(() => {
+      const t = document.querySelector("#toast"); t.style.transition = "none"; t.textContent = "Saved"; t.classList.add("on");
+      const pd = document.createElement("div"); pd.className = "pagedone"; pd.style.animation = "none"; pd.innerHTML = "<div><b>Page complete!</b><span>Notes</span></div>"; document.body.appendChild(pd);
+      const ln = document.createElement("aside"); ln.className = "livenotice"; ln.style.animation = "none"; ln.textContent = "Live now"; document.body.appendChild(ln);
+      const chip = document.querySelector(".driftchip").getBoundingClientRect();
+      const r = [t, pd, ln].map(e => e.getBoundingClientRect());
+      t.classList.remove("on"); t.style.transition = ""; pd.remove(); ln.remove();
+      return r.map(b => b.bottom <= chip.top + 1);
+    });
+    await p.waitForTimeout(250);
+    ok(stacked.every(Boolean), `a toast, a page-done card and a lesson notice sit above the chip, not behind it (${stacked}) ${tag}`);
 
     // Undo
     await p.click(".driftchip .driftundo"); await settle();
