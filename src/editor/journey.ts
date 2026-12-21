@@ -17,7 +17,7 @@ export function journeyHTML(m: Marker) {
   return `<section class="journey"><h3>How your thinking changed</h3>
     <div class="journey-status" role="group" aria-label="Understanding progress">${(['unresolved','working','understood'] as const).map(k=>`<button class="btn2" data-understanding="${k}" aria-pressed="${understanding(m)===k}">${{unresolved:'◌ Unresolved',working:'◐ Working through',understood:'● Understood'}[k]}</button>`).join('')}</div>
     <div class="thoughttrail">${entries.map(t => {
-      if (t.text === LOST) return `<article class="thoughtlost"><span>◌</span><div><b>Lost me here</b><small>${esc(new Date(t.at).toLocaleString())}</small></div></article>`;
+      if (t.text === LOST) return `<article class="thoughtlost${t.from === 'focus' ? ' fromfocus' : ''}"><span>◌</span><div><b>Lost me here</b><small>${t.from === 'focus' ? 'You drifted here during Focus · ' : ''}${esc(new Date(t.at).toLocaleString())}</small></div></article>`;
       const parts=t.journey ? [t.journey.before,t.journey.after] : t.text.slice(THEN.length).split(NOW);
       return `<article class="thoughtshift"><small>${esc(new Date(t.at).toLocaleString())}</small><div class="thoughtpair"><div><label>I thought</label><p>${esc(parts[0])}</p></div><span aria-hidden="true">↝</span><div><label>Now I understand</label><p>${esc(parts.slice(1).join(NOW))}</p></div></div></article>`;
     }).join('') || '<p class="wsnote">No breakthroughs yet. Start with what feels uncertain.</p>'}</div>

@@ -3415,3 +3415,20 @@ html.themefade, html.themefade *, html.themefade *::before, html.themefade *::af
   .rvstart { padding-inline: 12px; }
   .rvadd { grid-template-columns: 1fr; }
 }
+
+/* focus drift: plain markup styles, Astra restyles */
+.driftchip { position: fixed; z-index: 1440; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 8px 8px 8px 14px; border-radius: 99px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(10, 12, 30, .18); font-size: 13.5px; color: var(--ink); }
+.driftchip .driftundo { border: 1px solid var(--line); background: none; color: var(--ink); border-radius: 99px; padding: 6px 12px; min-height: 32px; font: 600 13px var(--display); }
+.driftchip .driftchiptxt { white-space: nowrap; }
+.driftchip[data-state="undone"] { color: var(--muted); }
+.driftstrip { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 2px; }
+.driftstrip .drifth { margin: 0; font: 700 14px var(--display); }
+.driftstrip .driftcount, .driftstrip .driftnone { margin: 0; font-size: 13px; color: var(--muted); }
+.driftnote { display: flex; flex-direction: column; gap: 4px; }
+.driftnote .driftname { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.driftbar { position: relative; height: 6px; margin: 10px 11px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 25%, transparent); }
+.driftdot { position: absolute; top: 50%; left: calc(var(--at) * 100%); translate: -50% -50%; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; }
+.driftdot::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #FF718C; }
+.driftdot:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.fcprivacy { display: block; margin-top: 2px; opacity: .8; }
+.thoughtlost.fromfocus small { color: var(--muted); }

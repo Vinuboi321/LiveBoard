@@ -2,6 +2,7 @@ import DOMPurify from "dompurify";
 import { openFocus } from "../session";
 import { formatBarHTML, wireFormatBar, ClearFormat, ColorHighlight } from "./formatBar";
 import { LOST } from "./journey";
+import { setDriftHost, type Spot } from "../focusDrift";
 import { Editor, generateHTML } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Placeholder } from "@tiptap/extensions";
@@ -652,6 +653,33 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     return m;
   }
   placeBtn.onclick = () => { placeFromSelection(); };
+  /** Lost me here: mark a passage (from..to, its dot at `pinAt`) as confusing, reusing a marker already on it.
+      Used by the menu tile and by Focus when attention drifts (`focus`: tagged, no focus or scroll moves).
+      Returns the marker, what it was before (if it existed), or null if it was already captured. */
+  async function lostHere(from: number, to: number, pinAt: number, focus: boolean): Promise<{ m: Marker; old: Marker | null } | null> {
+    if (!ed) return null;
+    let existing: string | null = null;
+    ed.state.doc.nodesBetween(from, Math.max(to, Math.min(from + 1, ed.state.doc.content.size)), nd => {
+      const marked = nd.marks.find(x => x.type.name === "marker");
+      if (marked) existing = marked.attrs.id;
+      if (nd.type.name === "pin") existing = nd.attrs.id;
+    });
+    const old = existing ? state.markers.get(existing) || null : null;
+    const $from = ed.state.doc.resolve(from);
+    const text = ed.state.doc.textBetween(from, to, " ").trim() || $from.parent.textContent.slice(0, 2000);
+    const m = old || newMarker(id, text, "question");
+    if (m.thread.at(-1)?.text === LOST) return null;
+    const next = {...m, understanding: "unresolved" as const, mastery: 0 as const, due: Date.now(), recallOff: false,
+      recallQ: m.recallQ || (focus ? "You drifted here during Focus. What is this passage saying, in your own words?" : "What was unclear here, and how would you explain it now?"),
+      thread: [...m.thread, {role: "user" as const, text: LOST, at: Date.now(), ...(focus ? { from: "focus" as const } : {})}]};
+    await putMarker(next);
+    if (!old) {
+      if (focus) ed.view.dispatch(ed.state.tr.insert(pinAt, ed.schema.nodes.pin.create({ id: m.id })));
+      else ed.chain().focus().insertContentAt(pinAt, {type:"pin", attrs:{id:m.id}}).run();
+    }
+    repaintAll(); lightUp();
+    return { m: next, old };
+  }
   const lostBtn = $("#captureLost", stage) as HTMLButtonElement;
   lostBtn.onmousedown = e => e.preventDefault();
   lostBtn.onclick = async () => {
@@ -659,23 +687,8 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     if (!ed.isEditable) { toast("Leave Test me to capture a new point."); return; }
     lostBtn.disabled = true;
     try {
-      const { from, to, $from } = ed.state.selection;
-      let existing: string | null = null;
-      ed.state.doc.nodesBetween(from, Math.max(to, Math.min(from + 1, ed.state.doc.content.size)), nd => {
-        const marked = nd.marks.find(x => x.type.name === "marker");
-        if (marked) existing = marked.attrs.id;
-        if (nd.type.name === "pin") existing = nd.attrs.id;
-      });
-      const old = existing ? state.markers.get(existing) : null;
-      const text = ed.state.doc.textBetween(from, to, " ").trim() || $from.parent.textContent.slice(0,2000);
-      const m = old || newMarker(id, text, "question");
-      if (m.thread.at(-1)?.text === LOST) { toast("Already captured. Tap its marker to work through it."); return; }
-      const next = {...m, understanding: "unresolved" as const, mastery: 0 as const, due: Date.now(), recallOff: false,
-        recallQ: m.recallQ || "What was unclear here, and how would you explain it now?",
-        thread: [...m.thread, {role: "user" as const, text: LOST, at: Date.now()}]};
-      await putMarker(next);
-      if (!old) ed.chain().focus().insertContentAt(to, {type:"pin", attrs:{id:m.id}}).run();
-      repaintAll(); lightUp();
+      const { from, to } = ed.state.selection;
+      if (!await lostHere(from, to, to, false)) { toast("Already captured. Tap its marker to work through it."); return; }
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) lostBtn.animate([
         {boxShadow:'0 0 0 0 rgba(255,113,140,.6)', transform:'scale(.94)'},
         {boxShadow:'0 0 0 18px rgba(255,113,140,0)', transform:'scale(1)'}
@@ -684,6 +697,52 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     } catch { toast("Couldn't capture this point. Please try again."); }
     finally { lostBtn.disabled = false; }
   };
+
+  /* Focus drift (src/focusDrift.ts): where the reader is, and Lost me here on that passage. */
+  const textBlocks = () => {
+    const out: { pos: number; node: import("@tiptap/pm/model").Node }[] = [];
+    ed?.state.doc.descendants((node, pos) => { if (node.isTextblock) { if (node.textContent.trim()) out.push({ pos, node }); return false; } return true; });
+    return out;
+  };
+  const toSpot = (b: { pos: number; node: import("@tiptap/pm/model").Node }, i: number, all: number): Spot =>
+    ({ noteId: id, from: b.pos + 1, to: b.pos + b.node.nodeSize - 1, text: b.node.textContent.slice(0, 2000), frac: all > 1 ? i / (all - 1) : 0 });
+  setDriftHost({
+    noteId: id,
+    /** The text block under a reading line a third of the way down the note, or the last one above it. */
+    spot: () => {
+      if (!ed || testing || n.pdf) return null;
+      const blocks = textBlocks(); if (!blocks.length) return null;
+      const box = stage.getBoundingClientRect(), line = box.top + Math.min(box.height, innerHeight - box.top) / 3;
+      let pick = 0;
+      blocks.forEach((b, i) => { const el = ed!.view.nodeDOM(b.pos); if (el instanceof HTMLElement && el.getBoundingClientRect().top <= line) pick = i; });
+      return toSpot(blocks[pick], pick, blocks.length);
+    },
+    mark: async spot => {
+      if (!ed || testing) return null;
+      // the passage may have moved since; find it again by its words
+      const blocks = textBlocks(), same = (b: { node: import("@tiptap/pm/model").Node }) => b.node.textContent.slice(0, 2000) === spot.text;
+      let i = blocks.findIndex(b => b.pos + 1 === spot.from && same(b));
+      if (i < 0) i = blocks.findIndex(same);
+      if (i < 0) return null;
+      const s = toSpot(blocks[i], i, blocks.length);
+      const made = await lostHere(s.from, s.to, s.to, true);
+      if (!made) return null;
+      const { m, old } = made;
+      return { id: m.id, undo: async () => {
+        if (old) { await putMarker(old); repaintAll(); return; }
+        const cur = state.markers.get(m.id);
+        if (cur) await putMarker({ ...cur, deleted: true });
+        if (ed) { let at: number | null = null; ed.state.doc.descendants((nd, pos) => { if (nd.type.name === "pin" && nd.attrs.id === m.id) at = pos; return at === null; }); if (at !== null) ed.view.dispatch(ed.state.tr.delete(at, at + 1)); }
+        repaintAll();
+      } };
+    },
+    reveal: mid => {
+      const el = document.querySelector<HTMLElement>(`#editor .pin[data-pin="${CSS.escape(mid)}"]`);
+      el?.scrollIntoView({ block: "center" });
+      if (el) openBox(mid, el);
+    }
+  });
+  cleanup.push(() => setDriftHost(null));
 
   plusBtn.onclick = () => {
     if (!ed) return;

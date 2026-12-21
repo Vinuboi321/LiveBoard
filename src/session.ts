@@ -3,6 +3,8 @@ import { recallable } from "./study";
 import { getRole } from "./role";
 import { $, DAY, dayKey, esc, reducedMotion } from "./util";
 import { chime, play, setVolume, SOUNDS, stop as stopSound, type Sound } from "./focusSound";
+import { driftSettled, driftStripHTML, endDrift, initDrift, jumpToDrift, rearm as rearmDrift, settle as settleDrift, ticketOrder, type Drift } from "./focusDrift";
+import { setPendingOpen } from "./editor/markerBox";
 import type { FocusEntry } from "./types";
 
 /* Focus: a study timer that lives in the header and follows you between notes.
@@ -10,18 +12,20 @@ import type { FocusEntry } from "./types";
    and pick what the screen does while it runs: quiet (only your note and the timer), held notifications, a background
    sound made on the device, a chime between blocks. It survives a reload. When it ends you get a summary and, if you
    marked anything, an exit ticket: a quick recall of exactly those markers. Finished sessions are kept on this device
-   for the numbers on the setup screen (today, this week, a run of days). */
+   for the numbers on the setup screen (today, this week, a run of days). With Notice drift on, a slip in attention
+   drops a Lost me here marker where the student was (src/focusDrift.ts), and the summary shows where. */
 
 type Mode = "block" | "cycles";
-interface Plan { mode: Mode; focus: number; brk: number; rounds: number; quiet: boolean; hold: boolean; sound: Sound; vol: number; chime: boolean; ticket: boolean }
-interface Run extends Plan { start: number; phase: "focus" | "break"; round: number; phaseStart: number; phaseEnd: number; paused: number | null; focusMs: number; goal: string }
+interface Plan { mode: Mode; focus: number; brk: number; rounds: number; quiet: boolean; hold: boolean; sound: Sound; vol: number; chime: boolean; ticket: boolean; drift: boolean }
+interface Run extends Plan { start: number; phase: "focus" | "break"; round: number; phaseStart: number; phaseEnd: number; paused: number | null; focusMs: number; goal: string; drifts?: Drift[] }
 
 const RUN = "lb-focus-run", PLAN = "lb-focus-plan";
 const PRESETS = [15, 25, 45, 60, 90];
 const LAP = 120; // minutes once round the dial
-const DEF: Plan = { mode: "block", focus: 25, brk: 5, rounds: 4, quiet: true, hold: true, sound: "off", vol: 0.5, chime: true, ticket: true };
+const DEF: Plan = { mode: "block", focus: 25, brk: 5, rounds: 4, quiet: true, hold: true, sound: "off", vol: 0.5, chime: true, ticket: true, drift: true };
 
 let r: Run | null = null;
+let ended: Run | null = null; // the session just finished, while its last drift is still being written
 let plan: Plan = { ...DEF };
 let goal = "", openWith = "";
 let tick = 0, raf = 0;
@@ -49,6 +53,12 @@ export function initSession(opts: { exitTicket: (ids: string[]) => void; openNot
   if (opts.openNote) openNote = opts.openNote;
   plan = { ...DEF, ...(read<Partial<Plan>>(PLAN) || {}) };
   if (!SOUNDS.some(([k]) => k === plan.sound)) plan.sound = "off";
+  initDrift({
+    active: () => !!r && r.phase === "focus" && !r.paused && r.drift !== false,
+    drifts: () => (r ?? ended)?.drifts || [],
+    record: d => { const x = r ?? ended; if (!x) return; x.drifts = [...(x.drifts || []), d]; if (x === r) { saveRun(); chip(); } },
+    forget: id => { const x = r ?? ended; if (!x) return; x.drifts = (x.drifts || []).filter(d => d.id !== id); if (x === r) { saveRun(); chip(); } }
+  });
   const btn = $("#focusBtn");
   if (!btn) return;
   btn.removeAttribute("aria-controls");
@@ -70,7 +80,7 @@ function armSound() {
 function start() {
   const t = now();
   r = { ...plan, start: t, phase: "focus", round: 1, phaseStart: t, phaseEnd: t + plan.focus * 60000, paused: null, focusMs: 0, goal: goal.trim().slice(0, 140) };
-  saveRun(); savePlan();
+  saveRun(); savePlan(); rearmDrift();
   clearInterval(tick); tick = window.setInterval(beat, 1000);
   $(".sessiondone")?.remove(); $(".focuscue")?.remove();
   if (r.sound !== "off") play(r.sound, r.vol);
@@ -88,6 +98,7 @@ function catchUp() {
 function advance(quietly = false): boolean {
   if (!r) return false;
   if (r.phase === "focus") {
+    if (!quietly) settleDrift(); // the block is over: anything open now is decided, nothing counts in the break
     r.focusMs += Math.max(0, r.phaseEnd - r.phaseStart);
     if (r.mode === "cycles" && r.round < r.rounds) {
       r.phase = "break"; r.phaseStart = r.phaseEnd; r.phaseEnd = r.phaseStart + r.brk * 60000;
@@ -99,7 +110,7 @@ function advance(quietly = false): boolean {
     return false;
   }
   r.phase = "focus"; r.round++; r.phaseStart = r.phaseEnd; r.phaseEnd = r.phaseStart + r.focus * 60000;
-  saveRun();
+  saveRun(); rearmDrift();
   if (!quietly) { if (r.sound !== "off") play(r.sound, r.vol); if (r.chime) chime("back"); cue("back"); }
   return true;
 }
@@ -111,20 +122,26 @@ function beat() {
 }
 function pause() {
   if (!r) return;
-  if (r.paused) { const d = now() - r.paused; r.phaseStart += d; r.phaseEnd += d; r.paused = null; if (r.phase === "focus" && r.sound !== "off") play(r.sound, r.vol); }
-  else { r.paused = now(); stopSound(); }
+  if (r.paused) { const d = now() - r.paused; r.phaseStart += d; r.phaseEnd += d; r.paused = null; if (r.phase === "focus" && r.sound !== "off") play(r.sound, r.vol); rearmDrift(); }
+  else { settleDrift(); r.paused = now(); stopSound(); }
   saveRun(); chip(); body(); if ($("#focusSheet")) drawRunning(true);
 }
 function addFive() { if (!r) return; r.phaseEnd += 5 * 60000; saveRun(); chip(); if ($("#focusSheet")) drawRunning(true); }
-function skip() { if (!r) return; if (r.paused) { r.phaseStart += now() - r.paused; r.paused = null; } r.phaseEnd = now(); advance(); chip(); body(); if ($("#focusSheet") && r) drawRunning(true); }
+function skip() { if (!r) return; if (r.phase === "focus" && !r.paused) settleDrift(); if (r.paused) { r.phaseStart += now() - r.paused; r.paused = null; } r.phaseEnd = now(); advance(); chip(); body(); if ($("#focusSheet") && r) drawRunning(true); }
 
 function finish(early: boolean, quietly = false) {
   if (!r) return;
   const done = r;
   if (early) done.focusMs = focusedSoFar(done);
-  r = null; saveRun(); clearInterval(tick); stopSound(); body(); chip();
+  if (!quietly) settleDrift();
+  ended = done;
+  r = null; saveRun(); clearInterval(tick); stopSound(); body(); chip(); endDrift();
   $(".focuscue")?.remove();
   closeSheet(true);
+  // a drift decided just now may still be writing its marker; the summary waits for it
+  void driftSettled().then(() => { if (ended === done) ended = null; wrapUp(done, early, quietly); });
+}
+function wrapUp(done: Run, early: boolean, quietly: boolean) {
   const ids = placed(done.start).map(m => m.id), mins = Math.round(done.focusMs / 60000);
   const rounds = done.mode === "cycles" ? done.round : 1;
   const entry: FocusEntry = { at: now(), mins, markers: ids.length, rounds, ...(done.goal ? { goal: done.goal, met: null } : {}) };
@@ -183,15 +200,19 @@ function summary(done: Run, entry: FocusEntry, ids: string[], early: boolean) {
   const card = document.createElement("div");
   card.className = "sessiondone"; card.setAttribute("role", "status");
   const bits = [`${dur(Math.max(entry.mins, 0)) === "0 min" ? "Under a minute" : dur(entry.mins)} focused`, ...(done.mode === "cycles" ? [`${entry.rounds} of ${done.rounds} round${done.rounds === 1 ? "" : "s"}`] : []), `${ids.length} marker${ids.length === 1 ? "" : "s"} placed`];
-  const ticket = done.ticket && ids.length;
+  const drifts = done.drift !== false ? (done.drifts || []).filter(d => state.markers.get(d.id) && !state.markers.get(d.id)!.deleted) : [];
+  const order = ticketOrder(ids, drifts, id => !!state.markers.get(id) && !state.markers.get(id)!.deleted);
+  const ticket = done.ticket && order.length;
   card.innerHTML = `<b>${early ? "Session ended" : "Session done"}</b><span>${bits.join(" · ")}</span>
     ${done.goal ? `<div class="sdgoal"><p>Did you finish <q>${esc(done.goal)}</q>?</p><div class="sdrow"><button class="sdno" data-met="1">Yes</button><button class="sdno" data-met="0">Not yet</button></div></div>` : ""}
-    ${ticket ? `<p>Quiz yourself on what you just marked?</p><div class="sdrow"><button class="sdgo" id="sdGo">Exit ticket · ${ids.length}</button><button class="sdno" id="sdNo">Not now</button></div>`
+    ${done.drift !== false ? driftStripHTML(drifts, nid => note(nid)?.title || "Untitled", done.ticket) : ""}
+    ${ticket ? `<p>Quiz yourself on what you just marked?</p><div class="sdrow"><button class="sdgo" id="sdGo">Exit ticket · ${order.length}</button><button class="sdno" id="sdNo">Not now</button></div>`
       : `<div class="sdrow"><button class="sdno" id="sdNo">Close</button></div>`}`;
   document.body.appendChild(card);
   const bye = () => card.remove();
   ($("#sdNo", card) as HTMLElement).onclick = bye;
-  const go = $("#sdGo", card); if (go) go.onclick = () => { bye(); exitTicket(ids); };
+  const go = $("#sdGo", card); if (go) go.onclick = () => { bye(); exitTicket(order); };
+  card.querySelectorAll<HTMLButtonElement>(".driftdot").forEach(b => b.onclick = () => jumpToDrift(b.dataset.driftNote!, b.dataset.driftMarker!, (nid, mid) => { setPendingOpen(mid); openNote(nid); }));
   card.querySelectorAll<HTMLButtonElement>("[data-met]").forEach(b => b.onclick = () => {
     const met = b.dataset.met === "1", log = [...(state.meta.focusLog || [])], i = log.findIndex(x => x.at === entry.at);
     if (i >= 0) { log[i] = { ...log[i], met }; void putLocalMeta({ focusLog: log }); }
@@ -205,6 +226,7 @@ function summary(done: Run, entry: FocusEntry, ids: string[], early: boolean) {
 export function openFocus() { openSheet(); }
 function openSheet() {
   closeSheet(true);
+  $(".sessiondone")?.remove(); // the last session's summary gives way to the sheet
   const back = document.createElement("div");
   back.id = "focusSheet"; back.className = "fcback";
   back.innerHTML = `<section class="fcsheet" role="dialog" aria-modal="true" aria-labelledby="fcH"></section>`;
@@ -306,6 +328,7 @@ function drawSetup() {
           ${student ? `<label class="fcopt"><input type="checkbox" id="fHold" ${plan.hold ? "checked" : ""}><span><b>Hold alerts</b><small>Lesson and quiz alerts wait until you're done</small></span></label>` : ""}
           <label class="fcopt"><input type="checkbox" id="fChime" ${plan.chime ? "checked" : ""}><span><b>Chime</b><small>When a block or break ends</small></span></label>
           <label class="fcopt"><input type="checkbox" id="fTicket" ${plan.ticket ? "checked" : ""}><span><b>Exit ticket</b><small>Quiz what you marked when you finish</small></span></label>
+          ${driftOpt(plan.drift)}
         </section>
         <section class="fcin"><h3>Sound</h3>${soundRow(plan.sound, plan.vol)}</section>
       </div>
@@ -316,6 +339,11 @@ function drawSetup() {
       <button class="fcstart" id="fStart"></button>
     </footer>`;
   wireSetup(sheet);
+}
+
+/** The Notice drift option, with the one plain line on privacy. */
+function driftOpt(on: boolean) {
+  return `<label class="fcopt fcdrift"><input type="checkbox" id="fDrift" ${on ? "checked" : ""}><span><b>Notice drift</b><small>If your attention slips, mark the spot as Lost me here</small><small class="fcprivacy">Works on this device. The markers sync like any other; nothing else about drift leaves it.</small></span></label>`;
 }
 
 function soundRow(cur: Sound, vol: number) {
@@ -377,8 +405,8 @@ function wireSetup(sheet: HTMLElement) {
   const g = $("#fGoal", sheet) as HTMLInputElement; g.oninput = () => { goal = g.value; };
   g.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); start(); } };
   const o = $("#fOpen", sheet) as HTMLSelectElement; o.onchange = () => { openWith = o.value; };
-  const opt = (id: string, k: "quiet" | "hold" | "chime" | "ticket") => { const c = $(id, sheet) as HTMLInputElement | null; if (c) c.onchange = () => { plan[k] = c.checked; savePlan(); }; };
-  opt("#fQuiet", "quiet"); opt("#fHold", "hold"); opt("#fChime", "chime"); opt("#fTicket", "ticket");
+  const opt = (id: string, k: "quiet" | "hold" | "chime" | "ticket" | "drift") => { const c = $(id, sheet) as HTMLInputElement | null; if (c) c.onchange = () => { plan[k] = c.checked; savePlan(); }; };
+  opt("#fQuiet", "quiet"); opt("#fHold", "hold"); opt("#fChime", "chime"); opt("#fTicket", "ticket"); opt("#fDrift", "drift");
   wireSound(sheet, true);
   $("#fStart", sheet)!.onclick = start;
   refresh();
@@ -420,6 +448,7 @@ function drawRunning(full: boolean) {
             <label class="fcopt"><input type="checkbox" id="fQuiet" ${x.quiet ? "checked" : ""}><span><b>Quiet screen</b></span></label>
             ${student ? `<label class="fcopt"><input type="checkbox" id="fHold" ${x.hold ? "checked" : ""}><span><b>Hold alerts</b></span></label>` : ""}
             <label class="fcopt"><input type="checkbox" id="fChime" ${x.chime ? "checked" : ""}><span><b>Chime</b></span></label>
+            ${driftOpt(x.drift !== false)}
           </section>
         </div>
       </div>
@@ -429,8 +458,8 @@ function drawRunning(full: boolean) {
     $("#fAdd", sheet)!.onclick = addFive;
     const sk = $("#fSkip", sheet); if (sk) sk.onclick = skip;
     $("#fEnd", sheet)!.onclick = () => finish(true);
-    const opt = (id: string, k: "quiet" | "hold" | "chime") => { const c = $(id, sheet) as HTMLInputElement | null; if (c) c.onchange = () => { if (r) { r[k] = c.checked; plan[k] = c.checked; saveRun(); savePlan(); body(); } }; };
-    opt("#fQuiet", "quiet"); opt("#fHold", "hold"); opt("#fChime", "chime");
+    const opt = (id: string, k: "quiet" | "hold" | "chime" | "drift") => { const c = $(id, sheet) as HTMLInputElement | null; if (c) c.onchange = () => { if (r) { r[k] = c.checked; plan[k] = c.checked; saveRun(); savePlan(); body(); if (k === "drift") rearmDrift(); } }; };
+    opt("#fQuiet", "quiet"); opt("#fHold", "hold"); opt("#fChime", "chime"); opt("#fDrift", "drift");
     wireSound(sheet, false);
   }
   // the ring runs down smoothly while the sheet is open
