@@ -78,6 +78,19 @@ function markerQs(): Q[] {
   });
 }
 
+/** A note's plain text runs its headings into the next sentence ("Slide 3 If f has derivatives…"). A slide, page or
+ *  lecture label like that is a heading, not part of what to learn, so it comes out of a question. A label in the
+ *  middle of a sentence ("see Slide 3 for the graph") stays: it's followed by a lowercase word. */
+const LABEL_WORDS = ["slides?", "page", "pg", "lecture", "lec", "chapter", "ch", "section", "sec", "part", "week", "unit"]
+  .map(w => `${w}|${w[0].toUpperCase()}${w.slice(1)}|${w.toUpperCase()}`).join("|");
+// not case-insensitive as a whole: what follows a label must really start with a capital, a quote or a number
+const LABEL = new RegExp(`(^|\\s)(?:${LABEL_WORDS})\\.?\\s*\\d+[a-z]?(?:\\s*(?:of|\\/)\\s*\\d+)?(?:\\s*[:.)\\-–—·|]+\\s*|\\s+(?=[A-Z“"(\\d])|\\s*$)`, "g");
+export const unlabel = (s: string) => {
+  let out = s.trim();
+  for (let k = 0, was = ""; k < 4 && was !== out; k++) { was = out; out = out.replace(LABEL, (_, pre: string, at: number) => (at === 0 ? "" : pre)).replace(/\s+/g, " ").trim(); }
+  return out;
+};
+
 /** Fill-in-the-blank questions made on the device from the notes' own sentences (no AI). `ask` narrows them to sentences
  *  that mention its words. Every other one is offered as multiple choice when the notes hold enough other terms. */
 export function localQuestions(notes: Pick<Note, "id" | "plain">[], ask: string, max = 6, varied = false): Q[] {
@@ -85,7 +98,7 @@ export function localQuestions(notes: Pick<Note, "id" | "plain">[], ask: string,
   const sents: { s: string; id: string; score: number }[] = [];
   for (const n of notes) {
     for (const raw of (n.plain || "").split(/(?<=[.!?])\s+|\n+/)) {
-      const s = raw.trim();
+      const s = unlabel(raw);
       if (s.length < 45 || s.length > 240 || /\?$/.test(s)) continue;
       const low = s.toLowerCase();
       sents.push({ s, id: n.id, score: want.filter(w => low.includes(w)).length });

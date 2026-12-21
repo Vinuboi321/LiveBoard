@@ -1925,6 +1925,9 @@ body:has(.rsback) .livenotice { display: none; } /* recall has the screen; the l
 /* a review game in play has the screen: the lesson and quiz notices wait for the round to end, and a toast shows at the
    top instead of over the answers */
 body:has([data-playing]) .livenotice { display: none; }
+/* an open dialog or sheet has the screen: the lesson and quiz notices wait under it and come back when it closes, so
+   they never cover its buttons (Focus's Start sits at the bottom right, right where the notice goes) */
+body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice { display: none; }
 body:has([data-playing]) #toast { bottom: auto; top: max(14px, env(safe-area-inset-top, 0px)); transform: translate(-50%, -20px); }
 body:has([data-playing]) #toast.on { transform: translate(-50%, 0); }
 
@@ -3435,6 +3438,9 @@ html.themefade, html.themefade *, html.themefade *::before, html.themefade *::af
 }
 .driftchip[data-state="undone"] { padding: 10px 18px; color: var(--drift-text); }
 .driftchip[data-state="undone"]::before { background: transparent; box-shadow: none; border: 1px solid currentColor; }
+/* one stack at the bottom: while the chip is up, toasts and notices that sit at the bottom rise above it instead of
+   landing behind it (the chip is 50px tall, plus a 12px gap) */
+body:has(.driftchip) :is(#toast, .pagedone, .livenotice) { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px); }
 
 .sessiondone:has(.driftstrip) { max-height: calc(100dvh - 86px - env(safe-area-inset-bottom)); overflow-y: auto; }
 .driftstrip {

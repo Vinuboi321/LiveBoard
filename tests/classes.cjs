@@ -126,6 +126,24 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   classes.onPing("INSERT", { class_id: m.class_id, room, title: "Equilibrium" });
   await s.waitForSelector(".blive", { timeout: 4000 });
   await s.click("#bHome"); await s.waitForSelector("#liveNotice", { timeout: 6000 });
+  // an open dialog has the screen: the notice waits under it (Focus's Start sits where the notice goes) and comes back
+  for (const [w, h] of [[1280, 800], [390, 844]]) {
+    await s.setViewportSize({ width: w, height: h });
+    await s.click("#focusBtn"); await s.waitForSelector("#fStart");
+    // a trial click: Playwright checks that Start itself would get the tap, with nothing over it
+    const tappable = await s.click("#fStart", { trial: true, timeout: 4000 }).then(() => true, e => String(e.message).match(/<[^>]+> from <[^>]+>|subtree intercepts/)?.[0] || "not tappable");
+    const hidden = !(await s.isVisible("#liveNotice"));
+    ok(tappable === true && hidden, `${w}px: with Focus open the live notice waits and Start can be tapped (${tappable === true ? "Start tappable" : tappable}, notice ${hidden ? "hidden" : "showing"})`);
+    await s.keyboard.press("Escape"); await s.waitForSelector(".fcback", { state: "detached" });
+    ok(await s.isVisible("#liveNotice"), `${w}px: closing Focus brings the notice back`);
+    if (await s.isVisible("#proBtn")) {
+      await s.click("#proBtn"); await s.waitForSelector("#pro #proBody > *");
+      ok(!(await s.isVisible("#liveNotice")), `${w}px: and it waits under the Pro screen too`);
+      await s.click("#pro .proclose"); await s.waitForSelector("#pro", { state: "detached" });
+      ok(await s.isVisible("#liveNotice"), `${w}px: and comes back when it closes`);
+    }
+  }
+  await s.setViewportSize({ width: 1300, height: 860 });
   await s.click("#lnJoin"); await s.waitForURL(/classroom\.html/);
   const j = new URL(s.url());
   ok(j.searchParams.get("room") === room && j.searchParams.get("name") === "Priya", "Join takes them into the lesson with the code and their name filled in");
