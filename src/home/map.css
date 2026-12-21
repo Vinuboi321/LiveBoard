@@ -33,7 +33,7 @@
 .mapregion { position: absolute; border-radius: 50%; pointer-events: none; transition: opacity .3s;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 20%, transparent), color-mix(in srgb, var(--c) 7%, transparent) 72%, transparent);
   box-shadow: inset 0 0 0 calc(1px / var(--k)) color-mix(in srgb, var(--c) 28%, transparent); }
-.mapregion-label { position: absolute; left: 50%; top: 0; transform-origin: 0 0; transform: scale(calc(1 / var(--k))) translate(-50%, 8px);
+.mapregion-label { position: absolute; left: 50%; top: 0; transform-origin: 0 0; transform: scale(calc(1 / var(--k))) translate(-50%, -50%); /* on the region's top edge */
   white-space: nowrap; font: 600 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--map-ink);
   background: color-mix(in srgb, var(--map-sky) 70%, transparent); border-radius: 99px; padding: 3px 9px 3px 8px; }
 .mapregion-label::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--c); margin-right: 6px; vertical-align: 1px; }

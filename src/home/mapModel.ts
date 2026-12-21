@@ -126,7 +126,7 @@ export function layout(all: MapMarker[], notes: Map<string, MapNote>, courseName
   const groups = group(all, notes, courseName);
   const marks: Atlas["marks"] = new Map();
   const courses: CourseNode[] = [];
-  const NOTE_GAP = STEP * 1.6, COURSE_GAP = STEP * 2.6, COURSE_PAD = STEP * 1.4;
+  const NOTE_GAP = STEP * 1.6, COURSE_GAP = STEP * 2.8, COURSE_PAD = STEP * 2;
   // first each course on its own, around its own origin
   const local = groups.map(g => {
     const radii = g.notes.map(n => noteRadius(n.markers.length));
