@@ -12,6 +12,21 @@ const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
 const day = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
 
+/** The seed, with two stars of Cell membrane made the most pressing, so they're 1 and 2 on the trail and share a cluster. */
+function pairedData() {
+  const d = seedData();
+  for (const id of ["m-c0n0-1", "m-c0n0-2"]) Object.assign(d.markers.find(m => m.id === id), { mastery: 0, type: "question", understanding: "unresolved", due: Date.now() - 3 * 86400000, closedAt: null });
+  return d;
+}
+/** The look-at-next badges showing on the map, with their screen boxes (a badge is centred on its star and sized in
+    screen pixels, so its box comes from its computed size). */
+const badges = p => p.evaluate(() => [...document.querySelectorAll(".mapmark[data-next]")].map(m => {
+  const cs = getComputedStyle(m, "::before"), r = m.getBoundingClientRect(), on = !!m.closest(".mapnote.on");
+  const w = parseFloat(cs.width), h = parseFloat(cs.height), cx = on ? r.right : r.left + r.width / 2, cy = on ? r.top : r.top + r.height / 2;
+  return { id: m.dataset.m, note: m.closest(".mapnote").dataset.note, shown: cs.display !== "none" && cs.content !== "none" && cs.content !== '""', text: cs.content.replace(/"/g, ""), on, x: cx - w / 2, y: cy - h / 2, w, h };
+}).filter(b => b.shown));
+const apart = bs => bs.every((a, i) => bs.slice(i + 1).every(b => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y));
+
 /** 540 markers: 3 courses, 15 notes each, 12 markers a note. Note "c0n0" (Cell membrane) is the one the taps go into. */
 function seedData() {
   const now = Date.now(), DAY = 86400000, types = ["note", "question", "explain", "math", "visual", "link", "reminder"];
@@ -36,7 +51,7 @@ function seedData() {
   return { courses, notes, markers };
 }
 
-async function seeded(b, opts) {
+async function seeded(b, opts, data = seedData()) {
   const ctx = await b.newContext({ serviceWorkers: "block", reducedMotion: "reduce", ...opts });
   await ctx.addInitScript(day => { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", day); }, day);
   const p = await ctx.newPage();
@@ -53,7 +68,7 @@ async function seeded(b, opts) {
       for (const [store, rows] of [["courses", data.courses], ["notes", data.notes], ["markers", data.markers]]) for (const row of rows) t.objectStore(store).put(row);
       t.oncomplete = () => { r.result.close(); res(); }; t.onerror = () => rej(t.error);
     };
-  }), seedData());
+  }), data);
   await p.reload(); await p.waitForSelector("#mapOpen");
   return { ctx, p };
 }
@@ -198,6 +213,25 @@ const axeRun = async (p, label) => {
     }, t);
     await p.waitForSelector(".mws");
     ok(!(await p.$("#mapView")) && await holds(p, "m-c0n0-2"), `390px ${scheme}: an Apple Pencil tap on a star jumps to it in its note`);
+    await ctx.close();
+  }
+
+  // ---------- two look-at-next stars in one cluster ----------
+  for (const [w, h] of [[1280, 800], [390, 844]]) {
+    const { ctx, p } = await seeded(b, { viewport: { width: w, height: h }, hasTouch: w < 500, colorScheme: "light" }, pairedData());
+    await openMap(p);
+    const order = await p.$$eval(".mapnext-item", xs => xs.map(x => x.dataset.m));
+    ok(order[0] === "m-c0n0-1" && order[1] === "m-c0n0-2" || order[0] === "m-c0n0-2" && order[1] === "m-c0n0-1", `${w}px: the two most pressing stars share a cluster and lead the trail`);
+    const all = await badges(p), mine = all.filter(x => x.note === "c0n0");
+    ok(mine.length === 1 && mine[0].text === "1·2", `${w}px: on the whole map their cluster shows one badge reading 1·2 (${mine.map(x => x.text).join(", ")})`);
+    ok(all.length >= 3 && apart(all), `${w}px: no two look-at-next badges overlap on the whole map`);
+    await p.screenshot({ path: `/tmp/map-next-pair-${w}.png` });
+    const n0 = await centre(p, '.mapnote[data-note="c0n0"] .mapnote-hit');
+    if (w < 500) await p.touchscreen.tap(n0.x, n0.y); else await p.mouse.click(n0.x, n0.y);
+    await p.waitForSelector('.mapnote.on[data-note="c0n0"]');
+    await p.waitForTimeout(700);
+    const inside = (await badges(p)).filter(x => x.on).sort((a, b) => a.text.localeCompare(b.text));
+    ok(inside.map(x => x.text).join() === "1,2" && apart(inside), `${w}px: inside the note each star carries its own number, apart`);
     await ctx.close();
   }
 

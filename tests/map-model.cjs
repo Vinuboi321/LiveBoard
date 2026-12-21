@@ -42,6 +42,15 @@ ok(M.urgency(mk("a", "n", "c", { type: "question", understanding: "unresolved" }
   ok(JSON.stringify(M.nextUp(ms)) === JSON.stringify(M.nextUp([...ms].reverse())), "the path doesn't depend on the order markers come in");
 }
 
+// one badge per cluster on the whole map
+{
+  const noteOf = id => ({ a: "n1", b: "n1", c: "n2", d: "n1", e: "n3" })[id];
+  const t = M.trailBadges(["a", "b", "d", "c", "e"], noteOf);
+  ok(t.get("a") === "1·2·3" && t.get("b") === null && t.get("d") === null, "a cluster's trail stars share one badge, on the first, reading 1·2·3");
+  ok(t.get("c") === "4" && t.get("e") === "5", "a cluster with one trail star keeps its own number");
+  ok(M.trailBadges([], noteOf).size === 0, "no trail, no badges");
+}
+
 // grouping
 {
   const notes = new Map([["n1", { id: "n1", title: "Cells", course: "bio" }], ["n2", { id: "n2", title: "Atoms", course: "chem" }], ["n3", { id: "n3", title: "Tissues", course: "bio" }]]);
