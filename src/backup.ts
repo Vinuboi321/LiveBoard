@@ -66,7 +66,7 @@ function checkDoc(doc: unknown, where: string) {
 
 export interface ValidBackup {
   courses: Course[]; notes: Note[]; markers: Marker[];
-  meta?: { studyDays: string[]; points: number };
+  meta?: { studyDays: string[]; restoredDays?: string[]; points: number };
   summary: { notes: number; markers: number; courses: number; replaces: number; exportedAt: string | null };
 }
 
@@ -163,8 +163,8 @@ export function validateBackup(text: string): ValidBackup {
 
   let meta: ValidBackup["meta"];
   if (isObj(b.meta)) {
-    const days = Array.isArray(b.meta.studyDays) ? b.meta.studyDays.filter((d): d is string => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d)).slice(-3650) : [];
-    meta = { studyDays: days, points: Math.min(1e7, Math.max(0, Number(b.meta.points) || 0)) };
+    const dayList = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((d): d is string => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d)).slice(-max) : []);
+    meta = { studyDays: dayList(b.meta.studyDays, 3650), restoredDays: dayList(b.meta.restoredDays, 400), points: Math.min(1e7, Math.max(0, Number(b.meta.points) || 0)) };
   }
   const replaces = [...notes, ...markers, ...courses].filter(r => state.notes.has(r.id) || state.markers.has(r.id) || state.courses.has(r.id)).length;
   return { courses, notes, markers, meta, summary: { notes: notes.filter(n => !n.deleted).length, markers: markers.filter(m => !m.deleted).length, courses: courses.filter(c => !c.deleted).length, replaces, exportedAt: typeof b.exportedAt === "string" ? b.exportedAt.slice(0, 40) : null } };

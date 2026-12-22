@@ -140,6 +140,11 @@ export interface LectureSummary { title: string; overview: string; sections: { h
 export async function askSummary(req: { lecture: string; title: string; course: string; keys: number }): Promise<LectureSummary> {
   return (await post({ action: "summary", intent: String(req.keys), note: req.lecture.slice(0, 40000), title: req.title.slice(0, 140), course: req.course.slice(0, 60) })) as LectureSummary;
 }
+export interface NoteReviewAI { verdict: string; strengths: string[]; fixes: { quote: string; issue: string; fix: string }[]; questions: { q: string; a: string }[] }
+/** Note review (Pro): how ready one of your notes is to study from, what to fix, and questions to check yourself. */
+export async function askReview(req: { note: string; marked: string[]; title: string; course: string }): Promise<NoteReviewAI> {
+  return (await post({ action: "review", note: req.note.slice(0, 20000), passage: req.marked.map(t => t.replace(/\s+/g, " ").slice(0, 160)).join("\n").slice(0, 1500), title: req.title.slice(0, 140), course: req.course.slice(0, 60) })) as NoteReviewAI;
+}
 async function post(body: Record<string, unknown>): Promise<unknown> {
   if (syncConfigured() && !currentUser()) throw new Error("Sign in (Settings) to use AI markers. Math, formatting, links and reminders work without it.");
   const token = authToken();

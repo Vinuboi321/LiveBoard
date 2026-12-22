@@ -2,6 +2,7 @@ import type { ChallengeQ } from "../sync";
 import { GAMES, type GameId, type Play } from "../pro/games";
 import type { GameQ } from "../pro/deck";
 import { esc, reducedMotion } from "../util";
+import { ic } from "../icons";
 import { initial, type DuelEnd } from "./duel";
 import { STEP, type Link } from "./mates";
 
@@ -34,7 +35,7 @@ export function playVsGame(root: HTMLElement, o: Opts) {
       <div class="vgmid"><span class="vgicon" aria-hidden="true">${g.icon}</span><small>${esc(g.name)}</small></div>
       <div class="vgp them"><strong data-s="them">${opp.kind === "ghost" && !opp.series ? "?" : "0"}</strong><div class="vgwho"><b>${esc(o.them)}</b><small data-st>${opp.kind === "ghost" ? (opp.series ? "their earlier run" : "plays it later") : "playing"}</small></div><span class="dlav">${initial(o.them)}</span></div>
     </div>
-    <div class="dltug" aria-hidden="true"><i></i><span>⚡</span></div>
+    <div class="dltug" aria-hidden="true"><i></i><span>${ic("bolt")}</span></div>
     <p class="vgrule">${opp.kind === "ghost" ? `Same questions as ${esc(o.them)}${opp.final !== null ? `, who scored <b>${fmt(opp.final)}</b>. Beat it` : ". They play it after you, against your score"}.` : `Same questions, at the same time. Three right in a row hits ${esc(o.them)}'s game; theirs hit yours.`}</p>
     <div class="vgstage"></div></div>`;
   const stage = root.querySelector<HTMLElement>(".vgstage")!;
@@ -64,7 +65,7 @@ export function playVsGame(root: HTMLElement, o: Opts) {
     if (ok) {
       botRun++; them.right = (them.right || 0) + 1;
       them.score += o.game === "rush" ? 100 * Math.min(8, botRun) + Math.round(Math.random() * 50) : o.game === "pairup" && them.right % 6 === 0 ? 300 : 100;
-      if (botRun % 3 === 0) { play?.hit(); flash("them", "⚡ streak!"); }
+      if (botRun % 3 === 0) { play?.hit(); flash("them", "Streak!"); }
     } else {
       botRun = 0;
       if (o.game === "rush" && ++botMiss >= 3) { them.done = true; status(`out of hearts · ${fmt(them.score)}`); paint(); maybeEnd(); return; }
@@ -104,7 +105,7 @@ export function playVsGame(root: HTMLElement, o: Opts) {
       },
       theirScore: () => them.score,
       strike: () => {
-        flash("me", "⚡ hit sent!");
+        flash("me", "Hit sent!");
         if (opp.kind === "live") opp.link.send("atk", {});
         if (opp.kind === "bot") botSlow = 2500; // your streak slows them down a little
       }
@@ -168,7 +169,7 @@ export function playVsGame(root: HTMLElement, o: Opts) {
     hear(event: string, p: Record<string, unknown>) {
       if (opp.kind !== "live" || stopped) return;
       if (event === "st") { them.score = Math.max(0, Math.round(Number(p.score)) || 0); them.right = Number(p.right) || 0; if (!them.done) status("playing"); }
-      if (event === "atk" && !finished) { play?.hit(); flash("them", "⚡ streak!"); }
+      if (event === "atk" && !finished) { play?.hit(); flash("them", "Streak!"); }
       if (event === "done") { them.done = true; them.score = Math.max(0, Math.round(Number(p.score)) || 0); them.right = Number(p.right) || 0; theirs.push(them.score); status(`finished on ${fmt(them.score)}`); }
       if (event === "bye") { them.left = true; status("left the game"); }
       const w = waiting?.querySelector("[data-w]"); if (w) w.textContent = fmt(them.score);

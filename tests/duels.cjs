@@ -6,7 +6,9 @@
      Gus gets a notice, joins, and both play the same questions at once, each seeing the other answer; then the same as
      a Pro game: Marker Rush, beat-my-score against Fran's run, and live, with Gus's streak hitting Fran's game; then
      live Summit (both climbers on each board, a streak's rock off the other's climb) and live Pair Up (the same board
-     laid out the same, a streak shuffling the other's tiles).
+     laid out the same, a streak shuffling the other's tiles); then
+     the profiles: Gus's week up close, his marker map once he shares it; a page finished; a Pro note review of it; and a
+     study crew: Fran's invite link and QR code, Gus joining from it, and Fran removing him after confirming.
    Part of `npm test`. */
 const { chromium } = require("playwright");
 const { FakeSupabase } = require("./fake-supabase.cjs");
@@ -85,22 +87,11 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(await f.getAttribute("#friends .frmeval b", "data-count") === "0", "and the week starts at no pages");
   await f.waitForSelector('#friends .frbar:has-text("Gus")');
   const gusRow = await f.textContent('#friends .frbar:has-text("Gus")');
-  ok(/class/.test(gusRow) && /📄 2 · 📍 3 · ✅ 1/.test(gusRow), `a classmate shows on the board with their pages, markers and mastered (${gusRow.replace(/\s+/g, " ").trim()})`);
-  ok(/⚔️/.test(await f.textContent('#friends .frbar:has-text("Gus") .frduel')), "with a button to challenge them");
+  const gusCounts = await f.getAttribute('#friends .frbar:has-text("Gus") .frbreak', "aria-label");
+  ok(/class/.test(gusRow) && gusCounts === "2 pages, 3 markers, 1 mastered", `a classmate shows on the board with their pages, markers and mastered (${gusCounts})`);
+  ok(!!(await f.$('#friends .frbar:has-text("Gus") .frduel svg.ic')), "with a button to challenge them");
   await f.click('#friends [data-metric="pages"]');
   ok(await f.isVisible('#friends [data-metric="pages"][aria-pressed="true"]') && /2/.test(await f.textContent('#friends .frbar:has-text("Gus") > b')), "the board re-ranks by pages");
-
-  await f.click('#friends [data-tab="crew"]');
-  await f.click("#frAdd");
-  await f.fill("#frName", "Casey");
-  await f.locator(".fremojis button").last().click();
-  ok(await f.locator(".fremojis button").evaluateAll(buttons => buttons.every(b => {
-    const r = b.getBoundingClientRect();
-    return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-  })), "all avatars sit above the sticky navigation");
-  ok(await f.inputValue("#frName") === "Casey", "selecting an avatar preserves the name");
-  await f.keyboard.press("Escape");
-  ok(await f.isVisible("#frAdd") && !await f.isVisible("#frName"), "Escape returns to Crew");
 
   // ---- "beat my score": Fran sends five questions and plays them first
   await f.click('#friends [data-tab="duels"]');
@@ -303,6 +294,32 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
 
   // ---- writing a page through is celebrated, once, and counts on the board
   await f.keyboard.press("Escape"); await f.keyboard.press("Escape"); await f.waitForSelector("#friends", { state: "detached" });
+
+  // ---- profiles: tapping a classmate shows their week up close, and their marker map only once they share it
+  await hub(f, "board");
+  await f.click('#friends .frbar:has-text("Gus") [data-profile]');
+  await f.waitForSelector("#friends .frprof");
+  ok(/Gus/.test(await f.textContent("#friends .frprof h3")) && (await f.$$("#friends .frpblocks i.on")).length === 2 && /Beat my score/.test(await f.textContent("#friends .frpacts")), "tapping Gus opens his profile: his 2 pages as blocks, and a way to challenge him");
+  ok(/hasn't shared their map/.test(await f.textContent("#friends .frpmap")) && !(await f.$("#friends #frSky")), "his marker map stays hidden until he shares it");
+  await g.keyboard.press("Escape"); await g.waitForSelector("#friends .frme");
+  await g.click('#friends [data-tab="board"]');
+  await g.click('#friends [data-profile="me"]');
+  await g.waitForSelector("#friends .frsw [data-share]");
+  ok(await g.getAttribute("#friends .frsw [data-share]", "aria-checked") === "false" && (await g.$$("#friends #frSky .star")).length >= 3, "on his own profile Gus sees his map, with sharing off");
+  await g.click("#friends .frsw [data-share]");
+  await g.waitForSelector('#friends .frsw [data-share][aria-checked="true"]', { timeout: 5000 }).catch(() => {});
+  ok(classes.members.find(m => m.user_id === GUS && m.class_id === CLS).shares_map === true, "Gus turns on sharing his map with the class");
+  await f.keyboard.press("Escape"); await f.keyboard.press("Escape"); await f.waitForSelector("#friends", { state: "detached" });
+  await hub(f, "board");
+  await f.click('#friends .frbar:has-text("Gus") [data-profile]');
+  await f.waitForFunction(() => document.querySelectorAll("#friends #frSky .star").length === 3, null, { timeout: 8000 }).catch(() => {});
+  ok((await f.$$("#friends #frSky .star")).length === 3 && !/unsure|getting it|mastered/.test(await f.textContent("#friends #frSky")), "now Fran sees his 3 latest markers as a map, without the mastery key");
+  ok(!(await f.$('#friends #frSky .star:not([data-mastery="0"])')) && await f.$eval("#friends #frSky", el => el.classList.contains("plain")), "every star looks the same: how well he knows them isn't shared");
+  await f.hover("#friends #frSky .star >> nth=0");
+  ok(/Glucose/.test(await f.textContent("#friends #frSky .skytip")) && /Glycolysis/.test(await f.textContent("#friends #frSky .skytip")), "pointing at a star shows the marker and the note it's in");
+  await f.click("#friends #frSky .star >> nth=0");
+  ok(await f.isVisible("#friends .frprof"), "and clicking it doesn't open anything of his");
+  await f.keyboard.press("Escape"); await f.keyboard.press("Escape"); await f.waitForSelector("#friends", { state: "detached" });
   await f.click(".hbtn[data-act='blank']"); await f.waitForSelector(".newpaper, #editor .ProseMirror");
   if (await f.$(".newpaper")) await f.click("[data-newpaper='blank']"); // a new note asks for its paper first
   await f.waitForSelector("#editor .ProseMirror");
@@ -317,6 +334,70 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await f.keyboard.type(" More notes.");
   await f.waitForTimeout(2500);
   ok(!(await f.$("#pagedone")), "only once per page");
+
+  // ---- Pro note review: the page Fran just wrote, reviewed on the device (no AI here)
+  // with Pro on, Pro opens from the header's Review menu (the ✦ Pro button is only there without Pro)
+  await f.click("#rvBtn"); await f.click('.rvtile[data-rv="review"]'); await f.waitForSelector("#proBody .nrnote");
+  await f.click("#proBody .nrnote >> nth=0");
+  await f.waitForSelector("#proBody .nrscore", { timeout: 8000 }).catch(() => {});
+  ok(/Reviewed on this device/.test(await f.textContent("#proBody .nrverdict").catch(() => "")) && (await f.$$("#proBody .nrcov li")).length >= 1, "a note review scores the page and maps what's marked in it");
+  ok((await f.$$("#proBody .nrcov li.blind")).length >= 1 && /Nothing is marked/.test(await f.textContent("#proBody .nrfix")), "a long stretch with no markers is called out as a blind spot to fix");
+  await f.click("#proBody [data-reveal] >> nth=0");
+  await f.click('#proBody [data-got][data-v="1"] >> nth=0');
+  ok(/1 of 1 right/.test(await f.textContent("#proBody .nrtally").catch(() => "")), "check-yourself cards flip, and count what you got");
+  await f.click("#nrBack");
+  ok(!!(await f.$("#proBody .nrnote >> nth=0 >> .nrlast")), "the review is kept, with its score on the note");
+
+  // ---- a crew from an invite link: the goal changes in place; Fran's link and QR code; Gus opens it and joins; his
+  //      week shows read-only; Fran removes him, after confirming
+  await f.goto(BASE + "/"); await f.waitForSelector("#dial");
+  await hub(f, "crew");
+  await f.waitForSelector("#friends .frempty [data-invite]");
+  ok(!(await f.$("#friends .frhead .frgoalset")) && !!(await f.$("#friends .frme .frgoalset")), "the weekly goal is set in your week, not the header");
+  const goal0 = Number(await f.textContent("#friends .frgoalset b"));
+  await f.evaluate(() => { document.querySelector("#friends .frtile").dataset.kept = "1"; });
+  await f.click('#friends [data-goal="1"]');
+  ok(Number(await f.textContent("#friends .frgoalset b")) === goal0 + 1 && await f.getAttribute("#friends .frtile", "data-kept") === "1" && (await f.textContent("#friends .frmeval small")).includes(String(goal0 + 1)), "+ raises the goal where it shows, without redrawing the screen");
+  await f.click('#friends [data-goal="-1"]');
+  await f.click("#friends .frempty [data-invite]");
+  await f.waitForSelector("#friends [data-nameform] #frMyName");
+  ok(!(await f.$("#friends #frLink")), "without a name yet, Fran is asked for hers (not her friend's) before the link is made");
+  await f.fill("#friends #frMyName", "Fran"); await f.click("#friends [data-nameform] button");
+  await f.waitForSelector("#friends #frLink");
+  const link = await f.inputValue("#friends #frLink"), code = link.split("#crew=")[1];
+  const crew = [...classes.classes.values()].find(c => c.kind === "crew" && c.owner === FRAN);
+  ok(/#crew=[A-Z0-9]{7}$/.test(link) && !!crew && crew.code === code && crew.name === "Fran's crew", `Add a friend makes Fran's crew and shows its link (${link})`);
+  ok(!!(await f.$("#friends .frqr svg.qr path")) && !!(await f.$("#friends [data-unview]")) && !(await f.$("#friends input:not(#frLink):not(#frJoin)")), "with a QR code and a way back, and no name or avatar to fill in");
+  ok(await f.$$eval("#friends .frqr svg.qr, #friends [data-copy], #friends #frLink", els => els.length === 3 && els.every(e => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })), "the QR code, the link and Copy sit above the crew screen's sticky bar, nothing covering them");
+  await f.keyboard.press("Escape");
+  ok(await f.isVisible("#friends .frempty [data-invite]") && !(await f.$("#friends #frLink")), "Esc goes back to Crew");
+  await g.goto(BASE + "/#crew=" + code);
+  await g.waitForSelector("#friends [data-dojoin]", { timeout: 10000 }).catch(() => {});
+  ok(/Join Fran's crew\?/.test(await g.textContent("#friends .frjoincard h3").catch(() => "")) && /1 person is in it/.test(await g.textContent("#friends .frjoincard").catch(() => "")), "Gus opens the link: Join Fran's crew?");
+  await g.fill("#friends #frMyName", "Gus").catch(() => {});
+  await g.click("#friends [data-dojoin]");
+  await g.waitForSelector('#friends .frcard:has-text("Fran")', { timeout: 8000 }).catch(() => {});
+  ok(classes.members.some(m => m.class_id === crew.id && m.user_id === GUS) && !!(await g.$('#friends .frcard:has-text("Fran")')), "he joins, and Fran is in his crew");
+  ok(!(await g.$("#friends .frcard [data-log], #friends .frcard [data-k], #friends .frcard input")) && /Leave Fran's crew/.test(await g.getAttribute('#friends .frcard:has-text("Fran") [data-rm]', "aria-label").catch(() => "")), "a crew friend's numbers can't be edited; Gus can only leave her crew");
+  ok((await g.$$eval("#friends [data-tab]", bs => bs.map(b => b.textContent))).every(t => !/[\u{1F300}-\u{1FAFF}☀-➿]/u.test(t)), "the crew's tabs use line icons, not emoji");
+  await f.keyboard.press("Escape"); await f.waitForSelector("#friends", { state: "detached" });
+  await hub(f, "crew");
+  await f.waitForSelector('#friends .frcard:has-text("Gus")', { timeout: 8000 }).catch(() => {});
+  const gusCard = (await f.textContent('#friends .frcard:has-text("Gus")').catch(() => "")).replace(/\s+/g, " ");
+  ok(/\d+\s*\/\s*\d+ pages this week/.test(gusCard) && /[3-9] markers/.test(gusCard), `Gus is in Fran's crew, with his week from his own notes (${gusCard.trim()})`);
+  await f.click('#friends .frcard:has-text("Gus") [data-rm]');
+  await f.waitForSelector(".frconfirm [role=alertdialog]");
+  ok(/Remove Gus from your crew\?/.test(await f.textContent(".frconfirm h3")) && await f.evaluate(() => document.activeElement?.hasAttribute("data-rmno")), "removing Gus asks first, with Cancel focused");
+  await f.keyboard.press("Escape");
+  await f.waitForSelector(".frconfirm", { state: "detached" });
+  ok(classes.members.some(m => m.class_id === crew.id && m.user_id === GUS) && !!(await f.$("#friends")), "Esc keeps him, and the crew screen stays open");
+  const crewCodeBefore = [...classes.classes.values()].find(c => c.id === crew.id).code;
+  await f.click('#friends .frcard:has-text("Gus") [data-rm]');
+  await f.click(".frconfirm [data-rmyes]");
+  await f.waitForSelector('#friends .frcard:has-text("Gus")', { state: "detached", timeout: 8000 }).catch(() => {});
+  ok(!classes.members.some(m => m.class_id === crew.id && m.user_id === GUS) && !(await f.$('#friends .frcard:has-text("Gus")')), "confirming takes him out of the crew");
+  const freshCode = [...classes.classes.values()].find(c => c.id === crew.id).code, kept = await f.evaluate(() => localStorage.getItem("lb-crew-code") || "");
+  ok(freshCode !== crewCodeBefore && !kept.includes(crewCodeBefore), "and the link he joined with is retired, so he can't come straight back");
 
   await b.close();
   if (errs.length) { console.error(`\n${errs.length} failed`); process.exit(1); }

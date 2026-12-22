@@ -60,7 +60,7 @@ export function openSearch(openNote: (id: string) => void) {
   panel = document.createElement("div");
   panel.className = "searchwrap";
   panel.innerHTML = `<div class="searchbox" role="dialog" aria-label="Search your markers">
-    <div class="qrow"><span aria-hidden="true">⌕</span><input id="qIn" placeholder="Search passages, drafts, answers, connections…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+    <div class="qrow"><svg class="qglass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><input id="qIn" placeholder="Search passages, drafts, answers, connections…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
     <label class="unresolved-filter"><input type="checkbox" id="qUnresolved"> Unresolved and working-through markers</label>
     <div class="qres" id="qRes"></div></div>`;
   document.body.appendChild(panel);

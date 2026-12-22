@@ -1,5 +1,6 @@
 // An in-memory stand-in for the class functions in supabase/schema.sql: a teacher's classes (teacher_*), joining with
-// consent (class_preview, join_class, leave_class, my_classes), the leaderboard and tying a live lesson to a class.
+// consent (class_preview, join_class, leave_class, my_classes), the leaderboard, tying a live lesson to a class, and study
+// crews (crew_invite, crew_remove: a class of kind "crew" made from an invite link, which my_classes leaves out).
 // Same rules as the SQL, which tests/sql/check.sql checks for real: a teacher sees a student's work only from the one
 // course the student linked, and only while they share it; leaving ends it.
 const crypto = require("node:crypto");
@@ -52,6 +53,28 @@ class FakeClasses {
           markers: ks.map(k => ({ id: k.id, noteId: k.data.noteId, type: k.data.type, text: String(k.data.text || ""), mastery: k.data.mastery ?? null, due: k.data.due ?? null, understanding: k.data.understanding || null })) };
       }
       case "class_preview": { const c = this.byCode(b.p_code); return c ? [{ name: c.name, kind: c.kind, teacher_name: c.teacher, students: this.count(c.id) }] : []; }
+      case "crew_invite": {
+        const name_ = String(b.p_display || "").trim().slice(0, 40) || "Student";
+        let c = [...this.classes.values()].filter(x => x.owner === uid && x.kind === "crew").sort((x, y) => x.created - y.created)[0];
+        if (!c) {
+          let code; do { code = crypto.randomBytes(4).toString("hex").slice(0, 7).toUpperCase(); } while (this.byCode(code));
+          c = { id: crypto.randomUUID(), code, kind: "crew", owner: uid, created: Date.now() };
+          this.classes.set(c.id, c);
+        }
+        Object.assign(c, { name: `${name_}'s crew`, teacher: name_ });
+        const was = this.members.find(m => m.class_id === c.id && m.user_id === uid);
+        if (was) was.display = name_; else this.members.push({ class_id: c.id, user_id: uid, display: name_, course_id: null, shares: false, joined: Date.now() });
+        return [{ id: c.id, code: c.code }];
+      }
+      case "crew_remove": {
+        const c = this.classes.get(b.p_class);
+        if (!c || c.kind !== "crew") throw new Error("Crew not found.");
+        if (b.p_user === uid) { if (c.owner === uid) throw new Error("This is your own crew."); }
+        else if (c.owner !== uid) throw new Error("Only the person whose crew it is can remove someone.");
+        this.members = this.members.filter(m => !(m.class_id === c.id && m.user_id === b.p_user));
+        if (b.p_user !== uid) c.code = crypto.randomBytes(4).toString("hex").slice(0, 7).toUpperCase(); // removing someone retires the old link
+        return null;
+      }
       case "join_class": {
         const c = this.byCode(b.p_code);
         if (!c) throw new Error("class not found");
@@ -64,7 +87,7 @@ class FakeClasses {
       }
       case "leave_class": this.members = this.members.filter(m => !(m.class_id === b.p_class && m.user_id === uid)); return null;
       case "my_classes":
-        return this.members.filter(m => m.user_id === uid).map(m => { const c = this.classes.get(m.class_id), l = this.live(c.id);
+        return this.members.filter(m => m.user_id === uid && this.classes.get(m.class_id).kind !== "crew").map(m => { const c = this.classes.get(m.class_id), l = this.live(c.id);
           return { id: c.id, name: c.name, code: c.code, kind: c.kind, teacher_name: c.teacher, students: this.count(c.id), course_id: m.course_id, shares: m.shares, live_room: l?.id || null, live_title: l?.title || null }; });
       case "class_leaderboard":
         if (!this.members.some(m => m.class_id === b.p_class && m.user_id === uid)) return [];

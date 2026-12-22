@@ -1,5 +1,6 @@
 // An in-memory stand-in for the classmate challenge functions in supabase/schema.sql (class_mates, challenge_send,
-// my_challenges, challenge_finish, challenge_decline). Same rules as the SQL, which tests/sql/challenges.sql checks for
+// my_challenges, challenge_finish, challenge_decline, and the marker-map ones: set_map_sharing, my_map_sharing,
+// classmate_map). A crew (a class of kind "crew", src/friends/friends.ts) counts and maps all of a member's notes. Same rules as the SQL, which tests/sql/challenges.sql checks for
 // real: only classmates, 3 to 15 well-formed questions (30 for a game), each player plays once with a possible score,
 // only the two players see a challenge. `onChange(type, row)` is told about every write, for the faked Realtime socket.
 const crypto = require("node:crypto");
@@ -8,10 +9,12 @@ class FakeChallenges {
   constructor(classes, rows) { this.classes = classes; this.rows = rows; this.list = []; this.onChange = null; }
   mate(classId, uid) { return this.classes.members.find(m => m.class_id === classId && m.user_id === uid); }
   canSee(uid, row) { return uid === row.from_user || uid === row.to_user; }
+  crew(classId) { return this.classes.classes.get(classId)?.kind === "crew"; }
   week(m, since) {
-    if (!m.course_id) return { pages: 0, markers: 0, mastered: 0 };
+    const crew = this.crew(m.class_id);
+    if (!m.course_id && !crew) return { pages: 0, markers: 0, mastered: 0 };
     const { notes, markers } = this.rows(m.user_id);
-    const ns = notes.filter(n => !n.deleted && n.data.courseId === m.course_id), ids = new Set(ns.map(n => n.id));
+    const ns = notes.filter(n => !n.deleted && (crew || n.data.courseId === m.course_id)), ids = new Set(ns.map(n => n.id));
     const ks = markers.filter(k => !k.deleted && ids.has(k.data.noteId));
     const on = id => ks.filter(k => k.data.noteId === id).length;
     return {
@@ -29,7 +32,7 @@ class FakeChallenges {
   tell(type, c) { this.onChange?.(type, { ...c }); }
   /** Returns the RPC's answer, throws its error, or returns undefined when `name` isn't one of these. */
   rpc(name, b, uid) {
-    if (!["class_mates", "challenge_send", "my_challenges", "challenge_finish", "challenge_decline"].includes(name)) return undefined;
+    if (!["class_mates", "challenge_send", "my_challenges", "challenge_finish", "challenge_decline", "set_map_sharing", "my_map_sharing", "classmate_map"].includes(name)) return undefined;
     if (!uid) throw new Error("sign in required");
     switch (name) {
       case "class_mates": {
@@ -37,8 +40,32 @@ class FakeChallenges {
         const mine = this.classes.members.filter(m => m.user_id === uid).map(m => m.class_id);
         return this.classes.members.filter(m => mine.includes(m.class_id) && m.user_id !== uid).map(m => {
           const c = this.classes.classes.get(m.class_id);
-          return { class_id: m.class_id, class_name: c.name, user_id: m.user_id, display_name: m.display, ...this.week(m, since) };
+          return { class_id: m.class_id, class_name: c.name, user_id: m.user_id, display_name: m.display, ...this.week(m, since), shares_map: !!m.shares_map && (!!m.course_id || c.kind === "crew"), class_kind: c.kind, class_owner: c.owner };
         }).sort((x, y) => x.class_name.localeCompare(y.class_name) || x.display_name.localeCompare(y.display_name));
+      }
+      // marker maps: opt-in per class, only the linked course's markers, never mastery or answers
+      case "set_map_sharing": {
+        const me = this.mate(b.p_class, uid);
+        if (!me) throw new Error("You're not in that class.");
+        me.shares_map = !!b.p_on;
+        return me.shares_map;
+      }
+      case "my_map_sharing":
+        return this.classes.members.filter(m => m.user_id === uid).map(m => ({ class_id: m.class_id, class_name: this.classes.classes.get(m.class_id).name, linked: !!m.course_id || this.crew(m.class_id), shares_map: !!m.shares_map, crew: this.crew(m.class_id) }))
+          .sort((x, y) => Number(y.crew) - Number(x.crew) || x.class_name.localeCompare(y.class_name)).map(({ crew: _c, ...r }) => r);
+      case "classmate_map": {
+        if (!this.mate(b.p_class, uid)) throw new Error("You can only see maps in a class you're in.");
+        const them = b.p_user === uid ? null : this.mate(b.p_class, b.p_user);
+        const crew = this.crew(b.p_class);
+        if (!them || !them.shares_map || (!them.course_id && !crew)) return [];
+        const { notes, markers } = this.rows(them.user_id);
+        const ns = new Map(notes.filter(n => !n.deleted && (crew || n.data.courseId === them.course_id)).map(n => [n.id, n]));
+        const TYPES = ["note", "question", "explain", "math", "visual", "link", "reminder"];
+        return markers.filter(k => !k.deleted && ns.has(k.data.noteId) && typeof k.data.detachedAt !== "number").map(k => ({
+          marker_id: k.id, note_id: k.data.noteId, note_title: String(ns.get(k.data.noteId).data.title || "").slice(0, 80), marker_text: String(k.data.text || "").slice(0, 160),
+          marker_type: TYPES.includes(k.data.type) ? k.data.type : "note", placed_at: /^\d{1,16}$/.test(String(k.data.createdAt)) ? Number(k.data.createdAt) : k.updated_at,
+          linked_to: Array.isArray(k.data.links) ? k.data.links.slice(0, 12).map(String) : []
+        })).sort((x, y) => y.placed_at - x.placed_at).slice(0, 60);
       }
       case "challenge_send": {
         if (!b.p_to || b.p_to === uid) throw new Error("Challenge a classmate, not yourself.");

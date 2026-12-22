@@ -1,26 +1,43 @@
 import { esc } from "./util";
 
-/* Who LiveBoard is for on this device.
+/* Who LiveBoard is for. Everyone has one personal account: the notes app with courses, classes, exam countdowns, cram,
+   live lessons and a crew (the side called "student" below, which every screen already knows). Nothing asks which
+   side or switches it: a new device goes straight in, and a device that picked another side before opens as the
+   personal account. The other sides are kept, not deleted, so they can come back; nothing in the app leads to them:
      individual  the notes app for anyone: no classes or leaderboards; notebooks, a calendar, and a countdown and cram
                  for whatever a notebook is getting ready for (an interview, a certification, a talk)
-     student     the notes app with classes, exam countdowns, cram and live lessons
      teacher     the classroom: presentations, live classes, worksheets
      parent      follows how their student is doing (src/parents): progress only, once the student allows it
-   Kept per device until accounts carry it. A link with ?as=individual|student|teacher sets it (the classroom uses
-   that to send someone back to the notes side). */
+   For development and their tests, localStorage "lb-roles" = "1" brings the choice back on that device: the welcome
+   dial, Settings' "Use LiveBoard as", the dev switch's sides, and ?as=individual|student|teacher|parent links (the
+   classroom uses ?as= to send someone back to the notes side). The showcase build keeps its own switch. */
 export type Role = "individual" | "student" | "teacher" | "parent";
 const ROLES: Role[] = ["individual", "student", "teacher", "parent"];
 const KEY = import.meta.env?.VITE_SHOWCASE ? "liveboard-role-showcase" : "liveboard-role";
+const PERSONAL: Role = "student"; // the one account
 let memo: Role | null = null; // used when storage is blocked, so the choice still holds for this visit
 
 export const isRole = (r: unknown): r is Role => ROLES.includes(r as Role);
 
+/** Whether this device may be on another side than the personal account: development only (see above). */
+export function rolesOn() {
+  if (import.meta.env?.VITE_SHOWCASE) return true;
+  try { return localStorage.getItem("lb-roles") === "1"; } catch { return false; }
+}
+
+/** Whether LiveBoard has opened on this device before (its side is kept), so this isn't a first run. */
+export function roleKept() {
+  try { return isRole(localStorage.getItem(KEY)); } catch { return memo !== null; }
+}
+
 export function getRole(): Role | null {
+  if (!rolesOn()) return PERSONAL;
   try { const r = localStorage.getItem(KEY); if (isRole(r)) return r; } catch {}
   return memo;
 }
 
 export function setRole(r: Role) {
+  if (!rolesOn()) r = PERSONAL;
   memo = r;
   try { localStorage.setItem(KEY, r); } catch {}
   document.documentElement.dataset.role = r;
@@ -29,12 +46,12 @@ export function setRole(r: Role) {
 /** What a group of notes is called: a course at school, a notebook everywhere else. */
 export const groupWord = (cap = false) => { const w = getRole() === "individual" ? "notebook" : "course"; return cap ? w[0].toUpperCase() + w.slice(1) : w; };
 
-/** Reads ?as= from the address, saves it and removes it so a reload or bookmark doesn't repeat it. */
+/** Reads ?as= from the address, saves it (only with the sides on) and removes it so a reload or bookmark doesn't repeat it. */
 export function roleFromAddress() {
   const url = new URL(location.href);
   const as = url.searchParams.get("as");
   if (!isRole(as)) return;
-  setRole(as);
+  if (rolesOn()) setRole(as);
   url.searchParams.delete("as");
   history.replaceState(history.state, "", url.pathname + url.search + url.hash);
 }

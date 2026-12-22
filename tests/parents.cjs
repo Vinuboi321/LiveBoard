@@ -21,7 +21,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
   fake.more = (name, body, uid) => parents.rpc(name, body, uid);
   const open = async (role, uid, width = 1300) => {
     const ctx = await b.newContext({ viewport: { width, height: 900 }, serviceWorkers: "block", colorScheme: "light" });
-    await ctx.addInitScript(([role, key, session]) => { try { if (role && !localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", role); localStorage.setItem("lb-toured", "1"); if (session && !localStorage.getItem(key)) localStorage.setItem(key, session); } catch {} },
+    await ctx.addInitScript(([role, key, session]) => { try { localStorage.setItem("lb-roles", "1"); /* parents are one of the sides kept for later (src/role.ts) */ if (role && !localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", role); localStorage.setItem("lb-toured", "1"); if (session && !localStorage.getItem(key)) localStorage.setItem(key, session); } catch {} },
       [role, KEY, uid ? JSON.stringify(FakeSupabase.session(uid)) : null]);
     const p = await ctx.newPage();
     p.on("pageerror", e => errs.push(role + " pageerror: " + e.message));
@@ -102,6 +102,15 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
   await p.click("#pAdd"); ok(await p.isVisible(".pmodal #pCode"), "Add a student opens a dialog"); await p.click("#pCancel");
   const secrets = fake.all("markers", STUDENT).map(m => String(m.data.text || "")).filter(t => t.length > 12).concat(fake.all("notes", STUDENT).map(n => String(n.data.title || "")).filter(t => t.length > 8));
   ok(secrets.length > 0 && secrets.every(t => !page.includes(t.slice(0, 24))), `none of the student's note titles or marker text shows (${secrets.length} checked)`);
+
+  // ---- one personal account (no sides on this device): the parent already connected still shows, with a way to stop,
+  //      and nobody new can be connected from there
+  const solo = await open("student", STUDENT);
+  await solo.addInitScript(() => { try { localStorage.removeItem("lb-roles"); } catch {} });
+  await solo.goto(BASE + "/"); await solo.waitForSelector("#dial");
+  await solo.click("#settingsBtn"); await solo.waitForSelector("#parents [data-stop]");
+  ok(await solo.isVisible("#parents [data-stop]") && !(await solo.$("#sPInvite")) && !(await solo.$("#sRole")), "with one personal account, a parent connected before can still be stopped in Settings");
+  await solo.context().close();
 
   // ---- the student stops sharing; the parent loses sight of it
   await s.click("#settingsBtn"); await s.waitForSelector("[data-stop]");

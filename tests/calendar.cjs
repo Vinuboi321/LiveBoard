@@ -6,6 +6,15 @@ const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
 const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/* Shows that day's month and picks the day. The month can be either way from the one showing: late in December, ten
+   days on is January and nine days on is December again. */
+const pickDay = async (p, day) => {
+  for (const step of [0, 1, -1, -1]) {
+    if (step) { await p.click(`[data-cal="${step}"]`); await p.waitForTimeout(150); }
+    if (await p.$(`.cday[data-day="${day}"]`)) return p.click(`.cday[data-day="${day}"]`);
+  }
+  throw new Error("no such day on the calendar: " + day);
+};
 const plus = n => { const d = new Date(); d.setDate(d.getDate() + n); return key(d); };
 
 (async () => {
@@ -35,13 +44,13 @@ const plus = n => { const d = new Date(); d.setDate(d.getDate() + n); return key
     await p.fill("#calTitle", "Lab section"); await p.fill("#calTime", "14:30"); await p.check("#calRepeat");
     await p.click("#calAdd .btn.primary"); await p.waitForSelector('.crow:has-text("Lab section")');
     ok(/2:30/.test(await p.textContent('.crow:has-text("Lab section") small')) && /every week/.test(await p.textContent('.crow:has-text("Lab section") small')), `an event keeps its time and says it repeats ${tag}`);
-    await p.click(`.cday[data-day="${plus(10)}"]`).catch(async () => { await p.click('[data-cal="1"]'); await p.click(`.cday[data-day="${plus(10)}"]`); });
+    await pickDay(p, plus(10));
     await p.waitForSelector('.crow:has-text("Lab section")');
     ok(true, `and shows again a week later ${tag}`);
 
     // a deadline, then plan reviews before it
     const due = plus(9);
-    await p.click(`.cday[data-day="${due}"]`).catch(async () => { await p.click('[data-cal="1"]'); await p.click(`.cday[data-day="${due}"]`); });
+    await pickDay(p, due);
     await p.click('.ckinds [data-kind="deadline"]'); await p.fill("#calTitle", "Essay"); await p.click("#calAdd .btn.primary");
     await p.waitForSelector('.crow:has-text("Essay") .cplan');
     await p.click('.crow:has-text("Essay") .cplan'); await p.waitForTimeout(300);

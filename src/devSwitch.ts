@@ -1,12 +1,14 @@
-import { classroomUrl, getRole, isRole, setRole, type Role } from "./role";
+import { classroomUrl, getRole, isRole, rolesOn, setRole, type Role } from "./role";
 import { classroomShowing, leaveClassroom, openClassroom, redrawNotes } from "./classroom/open";
 
 /* DEVELOPMENT ONLY — remove before launch (delete this file and its two imports: src/main.ts and
    marker-slides/client.tsx), or build with VITE_DEV_SWITCH=0 to leave it out.
-   A small "DEV" dot in the bottom-left corner of every screen. It opens three buttons that flip this device between
-   Just me, Student and Teacher and take you to that side's home, plus "Welcome" to see the first-run dial again. */
+   A small "DEV" dot in the bottom-left corner of every screen. It opens "Start over", which starts this device over as
+   a brand-new user. With the other sides back on for development (src/role.ts), it also has a button for each side
+   (Just me, Student, Teacher, Parent) that flips this device to it and takes you to that side's home, and Start over
+   shows the welcome dial again. */
 const KEY = "liveboard-role";
-/** Set by Welcome: the next launch is a fresh start (read in src/main.ts). */
+/** Set by Start over: the next launch is a fresh start (read in src/main.ts). */
 export const FRESH = "lb-dev-fresh";
 const NAMES: Record<Role, string> = { individual: "Just me", student: "Student", teacher: "Teacher", parent: "Parent" };
 
@@ -14,6 +16,7 @@ export function installDevSwitch() {
   if (import.meta.env.VITE_DEV_SWITCH === "0" || document.getElementById("devSwitch")) return;
   const onClassroom = location.pathname.endsWith("/classroom.html");
   const notesHome = new URL(onClassroom ? "./" : location.pathname, location.href).pathname;
+  const sides = rolesOn() ? (Object.keys(NAMES) as Role[]) : []; // one personal account: nothing to switch to
   const el = document.createElement("div");
   el.id = "devSwitch";
   el.innerHTML = `<style>
@@ -24,8 +27,8 @@ export function installDevSwitch() {
     #devSwitch .devopts{display:none;gap:4px}
     #devSwitch.open .devopts{display:flex}
     @media print{#devSwitch{display:none}}
-  </style><button class="devdot" id="devDot" aria-expanded="false" title="Developer: switch between Just me, Student and Teacher (remove before launch)">DEV</button>
-  <span class="devopts" role="group" aria-label="Developer: switch side">${(Object.keys(NAMES) as Role[]).map(r => `<button data-dev="${r}" aria-pressed="${getRole() === r}">${NAMES[r]}</button>`).join("")}<button data-dev="welcome" title="Forget the choice and show the welcome dial">Welcome</button></span>`;
+  </style><button class="devdot" id="devDot" aria-expanded="false" title="${sides.length ? "Developer: switch between Just me, Student, Teacher and Parent, or start over (remove before launch)" : "Developer: start over as a new user (remove before launch)"}">DEV</button>
+  <span class="devopts" role="group" aria-label="${sides.length ? "Developer: switch side" : "Developer"}">${sides.map(r => `<button data-dev="${r}" aria-pressed="${getRole() === r}">${NAMES[r]}</button>`).join("")}<button data-dev="welcome" title="${sides.length ? "Forget the choice and show the welcome dial" : "Start over as a new user on this device"}">Start over</button></span>`;
   document.body.appendChild(el);
   const dot = el.querySelector<HTMLButtonElement>("#devDot")!;
   dot.onclick = () => dot.setAttribute("aria-expanded", String(el.classList.toggle("open")));

@@ -20,6 +20,9 @@ import { cleanFolder } from "./folderLook";
 import { inkOn as folderInk, openFolderEditor } from "./folders";
 import { removeRotunda, renderRotunda } from "./rotunda";
 import { crewPreview, openFriends, waitingChallenges } from "../friends/friends";
+import { brokenStreak, restoresBack, restoresLeft, restoreStreak } from "../pro/streak";
+import { isPro, onPro } from "../pro/plan";
+import { ic } from "../icons";
 
 /* The home screen: a morning strip over a spinning dial of notes arranged by when they were last opened.
    Recall plays inside the dial's center while the ring turns to each question's note. */
@@ -167,7 +170,7 @@ function renderCrewTab() {
   tab.querySelector(".ct-avs")!.innerHTML = c.avatars.slice(0, 2).map(a => `<i>${esc(a)}</i>`).join("");
   const badge = tab.querySelector<HTMLElement>(".ct-badge")!;
   badge.textContent = wait ? String(wait) : ""; badge.hidden = !wait;
-  const said = `${c.pages} of ${c.goal} pages this week${hit ? " · goal hit! 🏆" : ""}${wait ? ` · ${wait} challenge${wait === 1 ? "" : "s"} waiting` : c.n ? ` · crew of ${c.n}` : ""}`;
+  const said = `${c.pages} of ${c.goal} pages this week${hit ? " · goal hit!" : ""}${wait ? ` · ${wait} challenge${wait === 1 ? "" : "s"} waiting` : c.n ? ` · crew of ${c.n}` : ""}`;
   tab.querySelector(".ct-bubble")!.textContent = said;
   tab.setAttribute("aria-label", `Study crew: ${said}. Leaderboard, challenges and your crew.`);
   tab.title = "Study crew";
@@ -214,7 +217,7 @@ async function renderMorning() {
   const q = queue(), st = streak();
   const cid = curCourseId();
   const overdue = q.filter(m => m.due < Date.now() - DAY).length;
-  const wk = [...Array(7)].map((_, i) => { const back = 6 - i, k = dayKey(Date.now() - back * DAY); return `<i class="${state.meta.studyDays.includes(k) ? "on" : ""} ${back === 0 ? "today" : ""}"></i>`; }).join("");
+  const wk = [...Array(7)].map((_, i) => { const back = 6 - i, k = dayKey(Date.now() - back * DAY); return `<i class="${state.meta.studyDays.includes(k) ? "on" : state.meta.restoredDays?.includes(k) ? "re" : ""} ${back === 0 ? "today" : ""}"></i>`; }).join(""); // "re": a day restored with Pro
   const c = course(cid);
   const fc = forecast(), fcMax = Math.max(1, ...fc.map(d => d.n));
   const role = getRole(), student = role === "student"; // exams and classes are school things; everyone gets the calendar
@@ -228,8 +231,9 @@ async function renderMorning() {
       <div class="lbpop scopepop" data-pop="scope" ${pop === "scope" ? "" : "hidden"}><h3>Recall from</h3><div class="scope" role="group" aria-label="Recall from">${(["due", "night", "week", "unit"] as const).map(s => `<button data-s="${s}" aria-pressed="${s === state.meta.scope}">${{ due: "Everything due", night: "Last night", week: "This week", unit: "This course" }[s]}</button>`).join("")}</div></div></span>`;
   const line = q.length ? `<b class="qn">${q.length}</b> marker${q.length > 1 ? "s" : ""} to recall from ${scopePick}${overdue ? `<span class="od">${overdue} overdue</span>` : ""}`
     : doneToday() && state.meta.scope === "due" ? `Today's recall is done · ${scopePick}` : `Nothing due from ${scopePick}`;
-  el.innerHTML = `<div class="mside left"><div class="lbwrap"><button class="chip streakchip" data-popbtn="fc" aria-expanded="${pop === "fc"}" title="Study streak: days you finished a recall. Tap for what's coming up."><b>${st}</b><small>day streak</small><span class="wk" aria-hidden="true">${wk}</span></button>
-      <div class="lbpop fcpop" data-pop="fc" ${pop === "fc" ? "" : "hidden"}><h3>Coming up · next 7 days</h3>
+  const broke = brokenStreak();
+  el.innerHTML = `<div class="mside left"><div class="lbwrap"><button class="chip streakchip${broke ? " broken" : ""}" data-popbtn="fc" aria-expanded="${pop === "fc"}" title="${broke ? `Your ${broke.was}-day streak broke. Tap to see how to restore it.` : "Study streak: days you finished a recall. Tap for what's coming up."}"><b>${st}</b><small>day streak</small><span class="wk" aria-hidden="true">${wk}</span>${broke ? `<span class="mend" aria-hidden="true">${ic("restore")}</span>` : ""}</button>
+      <div class="lbpop fcpop" data-pop="fc" ${pop === "fc" ? "" : "hidden"}>${broke ? restoreBox(broke) : ""}<h3>Coming up · next 7 days</h3>
         <div class="fcbars">${fc.map((d, i) => `<div class="fcd ${i === 0 ? "today" : ""}" title="${d.n} marker${d.n === 1 ? "" : "s"} due ${i === 0 ? "today" : d.day.toLocaleDateString(undefined, { weekday: "long" })}"><b>${d.n || ""}</b><i style="height:${d.n ? Math.max(8, Math.round(56 * d.n / fcMax)) : 3}px"></i><small>${i === 0 ? "Today" : d.day.toLocaleDateString(undefined, { weekday: "narrow" })}</small></div>`).join("")}</div>
         <div class="note">${studiedOn(Date.now()) ? "Today is done. " : ""}Each time you get one right, it comes back later: a day, then a few days, then a week.</div></div></div></div>
     <div class="mhead"><h1 class="greet">${esc(greet)}</h1>
@@ -266,6 +270,18 @@ async function renderMorning() {
     openCram({ ...goal, courseId: b.dataset.cram!, openNote: (noteId, markerId) => { if (markerId) setPendingOpen(markerId); handlers?.openNote(noteId); }, onClose: () => { if (alive && $("#dial") && handlers) renderHome($("#stage")!, handlers, true); } });
   });
   el.querySelector<HTMLButtonElement>("#readyDate")?.addEventListener("click", () => { closePop(); handlers?.openSettings("classes"); });
+  el.querySelector<HTMLButtonElement>("[data-restore]")?.addEventListener("click", async e => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    try {
+      const n = await restoreStreak();
+      await renderMorning();
+      const chip = $("#morning .streakchip");
+      if (chip && !reducedMotion()) { chip.classList.add("mended"); setTimeout(() => chip.classList.remove("mended"), 1200); }
+      toast(`Streak restored: ${n} day${n === 1 ? "" : "s"}. Keep it going today.`);
+    } catch (err) { b.disabled = false; toast((err as Error).message); }
+  });
+  el.querySelector<HTMLButtonElement>("[data-restore-pro]")?.addEventListener("click", () => { closePop(); $<HTMLButtonElement>("#proBtn")?.click(); });
   wireCalendar(el, renderMorning,(noteId, markerId) => { closePop(); if (markerId) setPendingOpen(markerId); handlers?.openNote(noteId); });
   const join = $("#lbJoin");
   if (join) join.onclick = () => { location.hash = "classes"; };
@@ -277,6 +293,17 @@ async function renderMorning() {
     $("#lbRank")!.textContent = me >= 0 ? `#${me + 1}` : "#–";
     $("#lbRows")!.innerHTML = rows.map((r, i) => `<div class="br ${r.is_me ? "me" : ""}"><span class="n">${i + 1}</span><span>${esc(r.display_name)}</span><span class="p">${r.points} pts</span></div>`).join("") + `<div class="note">Points come from recall answers this week.</div>`;
   }
+}
+/** In the streak's pop-over when the streak broke a day or two ago: restore it (Pro), or what Pro would do. */
+function restoreBox(b: { missed: string[]; was: number }) {
+  const day = (k: string) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+  const name = (k: string) => k === dayKey(Date.now() - DAY) ? "yesterday" : `on ${day(k).toLocaleDateString(undefined, { weekday: "long" })}`;
+  const when = b.missed.length === 1 ? name(b.missed[0]) : `${name(b.missed[0])} and ${name(b.missed[1]).replace(/^on /, "")}`;
+  const lost = `Your <b>${b.was}-day streak</b> broke: you missed ${when}.`;
+  const left = restoresLeft();
+  if (!isPro()) return `<div class="mendbox"><p>${lost} With Pro you can restore a broken streak, twice a month.</p><button class="btn small" data-restore-pro>${ic("sparkle")} See Pro</button></div>`;
+  if (left < b.missed.length) return `<div class="mendbox"><p>${lost} You've used this month's restores; they come back on ${restoresBack().toLocaleDateString(undefined, { month: "long", day: "numeric" })}.</p></div>`;
+  return `<div class="mendbox"><p>${lost} Restore it and it carries on from ${b.was} days.</p><div class="mendrow"><button class="btn primary small" data-restore>${ic("restore")} Restore my streak</button><small>${left} restore${left === 1 ? "" : "s"} left this month${b.missed.length > 1 ? " · uses 2" : ""}</small></div></div>`;
 }
 /** Open one morning-strip popover (or close it if it's the one already open). */
 function setPop(next: string | null) {
@@ -303,9 +330,9 @@ function renderFollow() {
       const n = note(m.noteId);
       const saved = m.thread.filter(t => t.role !== "user").length + (m.draft?.trim() ? 1 : 0);
       return `<button class="fcard" data-m="${m.id}" data-type="${m.type}">
-        <span class="fpath"><i class="fdot" data-mastery="${m.mastery}"></i>${esc(courseName(n?.courseId))} / ${esc(n?.title || "")}</span>
+        <span class="fpath"><i class="fdot" data-mastery="${m.mastery}"></i><span>${esc(courseName(n?.courseId))} / ${esc(n?.title || "")}</span></span>
         <span class="ftext">${m.text ? esc(m.text.length > 140 ? m.text.slice(0, 140) + "…" : m.text) : `<em>A blank point · ${esc(TYPE_INFO[m.type].label.toLowerCase())}</em>`}</span>
-        <span class="fmeta">${saved} saved item${saved === 1 ? "" : "s"} · ${agoLong(m.updatedAt)} · <b>Open marker ↗</b></span></button>`;
+        <span class="fmeta"><span>${saved ? `${saved} saved · ` : ""}${agoLong(m.updatedAt)}</span><b>Open marker ↗</b></span></button>`;
     }).join("")}</div>`;
   const openMarker = (id: string, swipe = false) => {
     const m = state.markers.get(id);
@@ -508,6 +535,7 @@ let quizWanted: string | null = null; // "Take it" on a quiz card while away fro
 /** The next dial plays the first-look rise again, as on a fresh launch (switching sides). */
 export const replayIntro = () => { introduced = false; };
 addEventListener("lb-role-switched", replayIntro);
+onPro(() => { if (alive && $("#morning")) void renderMorning(); }); // starting Pro turns the streak's "See Pro" into Restore
 addEventListener("lb-crew", () => { if (alive && $("#morning")) renderCrewTab(); }); // a challenge arrived or was played (src/friends) // the developer side switch (src/devSwitch.ts)
 let enteringUntil = 0, redrawLater: ReturnType<typeof setTimeout> | null = null;
 
@@ -754,7 +782,7 @@ function paint() {
     const sc = (0.92 + 0.08 * f.near) * grow;
     el.style.transform = `translate(${f.x}px,${f.y}px) translate(-50%,-50%)${face} rotate(${open ? 0 : f.tilt.toFixed(2)}deg) scale(${sc})`;
     el.style.zIndex = String(i === hoverF ? 400 : open ? 250 : Math.round(100 + f.near * 50) - (f.add ? 40 : 0)); // New folder stays behind the folder it tucks under
-    el.style.opacity = String(rk >= 0 ? (i === rk ? 1 : 0.28) : open || f.loose ? 1 : (0.7 + 0.3 * f.near).toFixed(2));
+    el.style.opacity = String(rk >= 0 ? (i === rk ? 1 : 0.28) : 1); // solid at rest: see-through folders let the dial's drifting symbols show through their names
     el.classList.toggle("open", open);
   });
 }
@@ -1401,7 +1429,7 @@ function renderSlip(due: number, overdue: number) {
     try { opened = localStorage.getItem(RECALL_DAY) || ""; } catch { /* storage blocked: still open it */ }
     if (opened !== dayKey(Date.now()) && !autoTimer) autoTimer = setTimeout(() => {
       autoTimer = null;
-      const busy = document.querySelector(".welcome, #tour, #recallSheet, .sheetwrap, .mws, #focusSheet, .calsheet, #mapView");
+      const busy = document.querySelector(".welcome, #tour, #recallSheet, .sheetwrap, .mws, #focusSheet, .calsheet, #mapView, #friends, #pro, .cramscreen");
       if (!alive || !$("#dial") || busy || R) return;
       try { localStorage.setItem(RECALL_DAY, dayKey(Date.now())); } catch { /* storage blocked */ }
       startRecall();

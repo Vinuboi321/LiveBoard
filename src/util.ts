@@ -80,10 +80,12 @@ export function armButton(btn: HTMLElement, idleLabel: string, armedLabel: strin
 
 export const COURSE_COLORS = ["#3A86FF", "#FF7A1A", "#10C49B", "#A24BFF", "#FF4FA3", "#FFB703", "#00B4D8", "#F15BB5", "#FF5A5F", "#2EC4B6"];
 
-export const debounce = <A extends unknown[]>(fn: (...a: A) => void, ms: number) => {
-  let t: number | undefined;
-  const d = (...a: A) => { clearTimeout(t); t = window.setTimeout(() => fn(...a), ms); };
-  d.flush = (...a: A) => { clearTimeout(t); fn(...a); };
+/** Runs `fn` once the calls stop for `ms`; with `most`, also at least that often while they keep coming. */
+export const debounce = <A extends unknown[]>(fn: (...a: A) => void, ms: number, most = Infinity) => {
+  let t: number | undefined, since = 0;
+  const run = (...a: A) => { clearTimeout(t); since = 0; fn(...a); };
+  const d = (...a: A) => { clearTimeout(t); since ||= Date.now(); t = window.setTimeout(() => run(...a), Math.max(0, Math.min(ms, since + most - Date.now()))); };
+  d.flush = run;
   return d as typeof d & { flush: (...a: A) => void };
 };
 

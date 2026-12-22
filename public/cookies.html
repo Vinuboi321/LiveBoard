@@ -20,6 +20,7 @@
 <ul>
   <li><b>Your notes and markers</b>, in the browser's own database (IndexedDB), so LiveBoard works offline and opens instantly. Each account on a shared device has its own.</li>
   <li><b>Whether you're signed in</b>, kept by Supabase (our account provider) in local storage, so you stay signed in.</li>
+  <li><b>Your last unsaved words</b>, in local storage, only if you close LiveBoard mid-sentence; they go back into your note the next time you open it.</li>
   <li><b>Your choices</b>, in local storage: theme and colours, which side of LiveBoard you use, settings, whether Pro is on for this device, and small things like whether you've seen the tour today.</li>
   <li><b>The app itself</b>, saved by the browser (a service worker) so it loads without a connection.</li>
 </ul>

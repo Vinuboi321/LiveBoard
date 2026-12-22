@@ -66,7 +66,7 @@ for (const [said, want] of [["2027-05-14", "2027-05-14"], ["May 14, 2027", "2027
   const b = await chromium.launch();
   const open = async (role, { pro = false, w = 1280, h = 800 } = {}) => {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
-    await ctx.addInitScript(([role, pro]) => { try { if (!localStorage.getItem("lb-set")) { localStorage.setItem("lb-set", "1"); localStorage.setItem("liveboard-role", role); localStorage.setItem("lb-toured", "1"); const d = new Date(); localStorage.setItem("lb-recall-auto", `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); if (pro) localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true })); } } catch {} }, [role, pro]);
+    await ctx.addInitScript(([role, pro]) => { try { if (!localStorage.getItem("lb-set")) { localStorage.setItem("lb-set", "1"); if (role !== "student") localStorage.setItem("lb-roles", "1"); /* the other sides are kept for later (src/role.ts) */ localStorage.setItem("liveboard-role", role); localStorage.setItem("lb-toured", "1"); const d = new Date(); localStorage.setItem("lb-recall-auto", `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); if (pro) localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true })); } } catch {} }, [role, pro]);
     const p = await ctx.newPage();
     p.setDefaultTimeout(10000);
     p.on("pageerror", e => errs.push(`pageerror (${role}): ${e.message}`));
@@ -90,7 +90,7 @@ for (const [said, want] of [["2027-05-14", "2027-05-14"], ["May 14, 2027", "2027
       await p.setViewportSize({ width: 1280, height: 800 });
       await menu(p);
       ok(await p.isVisible(".rvcram") && await p.isVisible('.rvadd [data-rv="paste"]') && await p.isVisible('.rvadd [data-rv="cal"]'), "a student's Review menu has Exam cram; with no dates it offers Paste from your AI and Add on the calendar");
-      ok((await p.$$(".rvtile.locked")).length === 2 && await p.isVisible('.rvtile[data-rv="games"] .rvlock'), "Review games and Lecture summary are locked tiles marked ✦ Pro");
+      ok((await p.$$(".rvtile.locked")).length === 3 && await p.isVisible('.rvtile[data-rv="games"] .rvlock'), "Review games, Note review and Lecture summary are locked tiles marked ✦ Pro");
       ok(!(await p.$(".rvrecall")), "with nothing due, there's no Recall link");
       const ax1 = await axeOn(p, ".rvpop");
       ok(!ax1.length, `the menu has no WCAG A/AA problems in roles and names (${ax1.join("; ") || "none"})`);
@@ -101,6 +101,10 @@ for (const [said, want] of [["2027-05-14", "2027-05-14"], ["May 14, 2027", "2027
       await menu(p); await p.click('.rvtile[data-rv="summary"]');
       await p.waitForSelector("#pro .pw");
       ok(await p.$eval('#pro [data-tab="summary"]', e => e.getAttribute("aria-selected") === "true"), "a locked Lecture summary tile opens the paywall on Lecture summary");
+      await p.click("#pro .proclose");
+      await menu(p); await p.click('.rvtile[data-rv="review"]');
+      await p.waitForSelector("#pro .pw");
+      ok(await p.$eval('#pro [data-tab="review"]', e => e.getAttribute("aria-selected") === "true"), "a locked Note review tile opens the paywall on Note review");
       await p.click("#pro .proclose");
       await p.click("#proBtn"); await p.waitForSelector("#pro .pw");
       ok(true, "✦ Pro opens what Pro is");
@@ -171,6 +175,9 @@ for (const [said, want] of [["2027-05-14", "2027-05-14"], ["May 14, 2027", "2027
       await menu(p); await p.click('.rvtile[data-rv="summary"]');
       await p.waitForSelector("#pro #proBody > *");
       ok(await p.$eval('#pro [data-tab="summary"]', e => e.getAttribute("aria-selected") === "true") && !(await p.$("#pro .pw")), "Lecture summary opens the summary tab");
+      await p.click("#pro .proclose");
+      await menu(p); await p.click('.rvtile[data-rv="review"]');
+      ok(await p.waitForSelector("#pro .nrnote").then(() => true, () => false) && !(await p.$("#pro .pw")), "Note review opens the list of notes to review");
       await p.click("#pro .proclose");
       await p.evaluate(() => { localStorage.removeItem("lb-pro"); dispatchEvent(new StorageEvent("storage", { key: "lb-pro" })); });
       ok(await p.waitForFunction(() => !document.querySelector("#proBtn").hidden).then(() => true, () => false), "if Pro ends, ✦ Pro comes back");

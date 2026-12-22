@@ -39,6 +39,44 @@ end $$;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f3';
 do $$ begin if (select count(*) from public.class_mates()) <> 0 then raise exception 'FAIL someone in no shared class sees no classmates'; end if; end $$;
 
+-- marker maps: off until the classmate turns sharing on, then only their linked course's markers, only to the class,
+-- and only the passage, kind, note title, time and links (never mastery or answers)
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f2';
+do $$ declare t bigint := (extract(epoch from now()) * 1000)::bigint; begin
+  perform public.push_rows('notes', jsonb_build_array(jsonb_build_object('id', 'fmapn', 'base_rev', 0, 'data', jsonb_build_object('courseId', 'fc1', 'title', 'Cells', 'plain', 'x'), 'updated_at', t, 'deleted', false)), 0);
+  perform public.push_rows('markers', jsonb_build_array(
+    jsonb_build_object('id', 'fmap1', 'base_rev', 0, 'data', jsonb_build_object('noteId', 'fmapn', 'text', repeat('a', 300), 'type', 'question', 'createdAt', t + 5, 'mastery', 2, 'recallA', 'secret answer', 'links', jsonb_build_array('fmap2')), 'updated_at', t, 'deleted', false),
+    jsonb_build_object('id', 'fmap2', 'base_rev', 0, 'data', jsonb_build_object('noteId', 'fmapn', 'text', 'Mitochondria', 'type', 'nonsense', 'createdAt', t + 4), 'updated_at', t, 'deleted', false),
+    jsonb_build_object('id', 'fmap3', 'base_rev', 0, 'data', jsonb_build_object('noteId', 'fmapn', 'text', 'gone', 'createdAt', t + 3, 'detachedAt', t), 'updated_at', t, 'deleted', false)), 0);
+end $$;
+do $$ begin if (select shares_map from public.my_map_sharing()) then raise exception 'FAIL map sharing starts off'; end if; end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f1';
+do $$ begin
+  if (select shares_map from public.class_mates()) then raise exception 'FAIL class_mates says the map is shared before it is'; end if;
+  if (select count(*) from public.classmate_map(current_setting('lb.cls')::uuid, '00000000-0000-0000-0000-0000000000f2')) <> 0 then raise exception 'FAIL a map was shown before its owner shared it'; end if;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f2';
+do $$ begin if not public.set_map_sharing(current_setting('lb.cls')::uuid, true) then raise exception 'FAIL turning map sharing on'; end if; end $$;
+do $$ begin perform public.set_map_sharing(gen_random_uuid(), true);
+  raise exception 'FAIL turned on sharing in a class you are not in'; exception when others then if sqlerrm like 'FAIL%' then raise; end if; end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f1';
+do $$ declare r record; n int; begin
+  if not (select shares_map from public.class_mates()) then raise exception 'FAIL class_mates says the map is shared once it is'; end if;
+  select count(*) into n from public.classmate_map(current_setting('lb.cls')::uuid, '00000000-0000-0000-0000-0000000000f2');
+  if n <> 5 then raise exception 'FAIL the map holds the linked course''s markers that are still on their page (got %)', n; end if;
+  select * into r from public.classmate_map(current_setting('lb.cls')::uuid, '00000000-0000-0000-0000-0000000000f2') limit 1;
+  if r.marker_id <> 'fmap1' or length(r.marker_text) <> 160 or r.marker_type <> 'question' or r.note_title <> 'Cells' or r.linked_to <> '["fmap2"]'::jsonb then raise exception 'FAIL newest first, clipped, with its kind, title and links (%)', r; end if;
+  if exists (select 1 from public.classmate_map(current_setting('lb.cls')::uuid, '00000000-0000-0000-0000-0000000000f2') x where x.marker_id = 'fmap2' and x.marker_type <> 'note') then raise exception 'FAIL an unknown kind shows as a plain note'; end if;
+  if exists (select 1 from public.classmate_map(current_setting('lb.cls')::uuid, '00000000-0000-0000-0000-0000000000f2') x where x.marker_id in ('fm4', 'fmap3')) then raise exception 'FAIL another course''s marker or a detached one is on the map'; end if;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f3';
+do $$ begin perform public.classmate_map(current_setting('lb.cls')::uuid, '00000000-0000-0000-0000-0000000000f2');
+  raise exception 'FAIL someone outside the class saw a map'; exception when others then if sqlerrm like 'FAIL%' then raise; end if; end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f2';
+do $$ begin perform public.set_map_sharing(current_setting('lb.cls')::uuid, false); end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f1';
+do $$ begin if (select count(*) from public.classmate_map(current_setting('lb.cls')::uuid, '00000000-0000-0000-0000-0000000000f2')) <> 0 then raise exception 'FAIL the map stays hidden once sharing is off again'; end if; end $$;
+
 -- sending: only to a classmate, never yourself, only well-formed questions
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f1';
 select set_config('lb.qs', '[{"q":"Q1","a":"A","choices":["A","B","C","D"],"from":"Bio","extra":"dropped"},{"q":"Q2","a":"B","choices":["A","B"]},{"q":"Q3","a":"C","choices":["C","D","E"]}]', false);

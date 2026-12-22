@@ -292,6 +292,8 @@ const scenes: Record<string, [string,string,string,string,(dark:boolean)=>string
   orbit:["#29347d","#846cc4","#03040f","#121a3c",orbit]
 };
 const starless = new Set(["deepsea","rainforest"]); // no open sky to see stars through
+/** Whether a theme has a drawn scene (the other holidays draw a line pattern on the desk instead). */
+export const hasSeasonArt = (id: string) => id in scenes;
 const cache = new Map<string,string>();
 export function seasonArt(id:string, dark:boolean) {
   const key=id+(dark?"-night":"-day");
