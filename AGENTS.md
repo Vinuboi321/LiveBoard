@@ -50,6 +50,20 @@ opens it in his browser. Say in your report that it's open and which branch it s
 
 ## Current parallel work
 
-- `docs/review-plan.md`: the Review menu, exam cram for individuals and students, "Paste from your AI" exam dates and
-  eight new themes, split between two agents (logic and tests; and the look), and which files each one owns. The games
-  and cram work is merged, except the cram session (PR #55), which is being rebased as part of this plan.
+Nothing is split between agents right now. Merged on December 22, 2026; start new branches from `main` after pulling:
+
+- **PR #71 and #73** (Pranav), brought in together. The study crew has invite links, profiles and opt-in map sharing; Pro
+  has Note review and streak restore; themes moved from Settings to the Themes pop-up, with holidays and "Through the
+  year". Everyone has one personal account: Just me, Teacher and Parent are off, and only `localStorage["lb-roles"] = "1"`
+  brings them back (`src/role.ts`). Don't add anything that leads to those sides.
+- The Pro screen keeps the free launch, Stripe checkout and referrals (`plan.ts`, `billing.ts`, `referral.ts`) inside a
+  page per tab (`pro.ts`, `PITCH`). On a phone the offer comes before the preview (`tests/billing.cjs` checks it).
+- Settings → Parents shows only when a parent is already linked or asking, so the student can stop it. Keep that.
+- **The visual pass**: the end of `src/styles.css` ("Visual pass") and of `src/friends/friends.css` ("your week, tidied").
+  Folders on the dial are solid, the edge tabs step aside while you read the markers under the dial, and the top line
+  stays readable while tucked. Edit those rules in place; don't add another layer that overrides them.
+- `--p` is registered as a plain number (`src/pro/pro.css`), so `--p: 33%` is silently dropped. Use another name for a
+  percentage.
+
+**Waiting on Vinayak, not on an agent:** running `supabase/migrations/20261219_crews.sql` on the production database.
+Until then crew links say crews aren't switched on; the rest works.
