@@ -746,8 +746,10 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     await f.reload(); await f.waitForSelector(".folder.mine"); await f.waitForTimeout(800);
     ok(await f.$eval(".folder.mine", e => e.dataset.bg) === "dots", "the folder and its look are saved");
     // change its look, then take it off the dial: its notes go back to the run of time
+    // the opening turns the dial slowly, so key presses during it pile up and carry the dial past the folder
+    await f.waitForFunction(() => !document.querySelector("#dial.intro3d"), null, { timeout: 8000 }).catch(() => {});
     await f.focus("#dial");
-    for (let i = 0; i < 6 && !(await f.$("#hubLook")); i++) { await f.keyboard.press("ArrowLeft"); await f.waitForTimeout(400); }
+    for (let i = 0; i < 6 && !(await f.$("#hubLook")); i++) { await f.keyboard.press("ArrowLeft"); await f.waitForTimeout(700); }
     ok(!!(await f.$("#hubLook")), "spinning back from now (left arrow) reaches the folder");
     await f.click("#hubLook"); await f.waitForSelector(".fedit");
     await f.click('.fe-bg[data-bg="stripes"]'); await f.click("#feSave"); await f.mouse.move(5, 840); await f.waitForTimeout(900);

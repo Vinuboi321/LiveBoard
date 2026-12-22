@@ -60,8 +60,8 @@ Nothing is split between agents right now. Merged on December 22, 2026; start ne
   page per tab (`pro.ts`, `PITCH`). On a phone the offer comes before the preview (`tests/billing.cjs` checks it).
 - Settings → Parents shows only when a parent is already linked or asking, so the student can stop it. Keep that.
 - **The visual pass**: the end of `src/styles.css` ("Visual pass") and of `src/friends/friends.css` ("your week, tidied").
-  Folders on the dial are solid, the edge tabs step aside while you read the markers under the dial, and the top line
-  stays readable while tucked. Edit those rules in place; don't add another layer that overrides them.
+  Folders on the dial are solid, the edge tabs step aside while you read the markers under the dial, and the top line still
+  tucks away small and faint (deliberate; `tests/regressions.cjs` checks it) with larger small print. Edit those rules in place; don't add another layer that overrides them.
 - `--p` is registered as a plain number (`src/pro/pro.css`), so `--p: 33%` is silently dropped. Use another name for a
   percentage.
 

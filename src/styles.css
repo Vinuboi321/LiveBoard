@@ -3537,11 +3537,15 @@ body:has(.driftchip) :is(#toast, .pagedone, .livenotice) { bottom: calc(max(16px
 .linkbtn.back { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; color: var(--cobalt); font-weight: 600; }
 
 /* ---------- Visual pass: clearer home, calmer edges ---------- */
-/* The top line stays legible while it's tucked: nearly full size, nearly full strength. */
-.morning { --tuck: .9; }
-.dialwrap:not(.wake-top) .morning:not(:focus-within):not(:has(.lbpop:not([hidden]))) { opacity: .92; }
-.dialwrap:not(.wake-bottom) .spinrow:not(:focus-within) { transform: scale(.92); opacity: .8; }
-.dialwrap:not(.wake-bottom) .follow:not(:focus-within) { transform: scale(.96); opacity: .7; }
+/* The top line still tucks away small and faint so the dial has the screen, but its smallest print starts bigger, so it
+   can be read before you point at it. */
+.morning { --tuck: .78; }
+.dialwrap:not(.wake-top) .morning:not(:focus-within):not(:has(.lbpop:not([hidden]))) { opacity: .78; }
+.morning .chip small, .streakchip small { font-size: 13px; }
+.morning .chip b { font-size: 16px; }
+.mrail .rlabel { font-size: 13.5px; }
+.mrail .rchip { font-size: 14.5px; }
+.mline { font-size: 16.5px; }
 
 /* Recent markers: the course path ends in an ellipsis, and "Open marker" keeps to one line at the card's right */
 .fpath > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3569,7 +3573,9 @@ body:has(.driftchip) :is(#toast, .pagedone, .livenotice) { bottom: calc(max(16px
   .rslip-bubble, .ct-bubble { max-width: calc(100vw - 132px); text-align: left; line-height: 1.35; }
   body:has(.rslip.hello) .crewtab .ct-bubble { opacity: 0; }
   /* one swipeable line each for "still unsure" and for streak, exams and classes, instead of four short rows */
-  .morning { --tuck: 1; }
+  .morning { --tuck: 1; } /* nothing to point with, so it isn't tucked here */
+  .dialwrap:not(.wake-top) .morning:not(:focus-within):not(:has(.lbpop:not([hidden]))) { opacity: 1; }
+  .mrail .rlabel, .morning .chip small { font-size: 12px; } .mrail .rchip { font-size: 13px; } .mline { font-size: 15px; }
   .mrail { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
   .mrail::-webkit-scrollbar { display: none; }
   .mrail > * { flex: none; }
