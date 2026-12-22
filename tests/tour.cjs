@@ -1,6 +1,7 @@
-/* The marker tour in a real browser: it starts right after the welcome (not for someone who already has a role, and
-   not for teachers), every step works when you do it yourself or let it do it for you, the practice marker is real and
-   comes back in recall, Skip ends it for good, and Settings → Help runs it again. Part of `npm test`. */
+/* The marker tour in a real browser: it starts on a first run, with nothing to choose first (not for someone who's
+   been here before, and not for teachers), every step works when you do it yourself or let it do it for you, the
+   practice marker is real and comes back in recall, Skip ends it for good, and Settings → Help runs it again. Part of
+   `npm test`. */
 const { chromium } = require("playwright");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
@@ -30,9 +31,9 @@ async function welcome(p, pick) {
   for (const [w, h] of [[1366, 860], [390, 844]]) {
     const tag = `(${w}px)`;
     const { ctx, p } = await page(w, h);
-    await p.goto(BASE); await welcome(p, "student");
+    await p.goto(BASE);
     await p.waitForSelector("#tourGo");
-    ok(/Markers, in two minutes/.test(await title(p)), `the tour starts right after the welcome ${tag}`);
+    ok(/Markers, in two minutes/.test(await title(p)) && !(await p.$(".welcome")), `the tour starts on a first run, with nothing to choose first ${tag}`);
     await p.click("#tourGo"); await p.waitForSelector("#editor .ProseMirror");
     ok(/Try it: osmosis/.test(await p.inputValue("#ptitle")), `it makes a practice note for a student ${tag}`);
     await until(p, /Select a sentence/);
@@ -86,11 +87,11 @@ async function welcome(p, pick) {
     await ctx.close();
   }
 
-  // a personal account gets its own practice note; Not now ends it for good
-  { const { ctx, p } = await page(1100, 800);
+  // Just me (one of the sides kept for later, src/role.ts, so with them on) gets its own practice note; Not now ends it for good
+  { const { ctx, p } = await page(1100, 800, () => { try { localStorage.setItem("lb-roles", "1"); } catch {} });
     await p.goto(BASE); await welcome(p, "individual"); await p.waitForSelector("#tourGo");
     await p.click("#tourGo"); await p.waitForSelector("#editor .ProseMirror");
-    ok(/compound interest/i.test(await p.inputValue("#ptitle")), "a personal account practises on a non-school note");
+    ok(/compound interest/i.test(await p.inputValue("#ptitle")), "Just me practises on a non-school note");
     await p.click("#tourSkip"); await p.waitForSelector("#tour", { state: "detached" });
     await p.reload(); await p.waitForTimeout(1500);
     ok(!(await p.$("#tour")) && await p.evaluate(() => localStorage.getItem("lb-toured")) === "1", "Skip ends it for good");

@@ -21,7 +21,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
   fake.more = (name, body, uid) => parents.rpc(name, body, uid);
   const open = async (role, uid, width = 1300) => {
     const ctx = await b.newContext({ viewport: { width, height: 900 }, serviceWorkers: "block", colorScheme: "light" });
-    await ctx.addInitScript(([role, key, session]) => { try { if (role && !localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", role); localStorage.setItem("lb-toured", "1"); if (session && !localStorage.getItem(key)) localStorage.setItem(key, session); } catch {} },
+    await ctx.addInitScript(([role, key, session]) => { try { localStorage.setItem("lb-roles", "1"); /* parents are one of the sides kept for later (src/role.ts) */ if (role && !localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", role); localStorage.setItem("lb-toured", "1"); if (session && !localStorage.getItem(key)) localStorage.setItem(key, session); } catch {} },
       [role, KEY, uid ? JSON.stringify(FakeSupabase.session(uid)) : null]);
     const p = await ctx.newPage();
     p.on("pageerror", e => errs.push(role + " pageerror: " + e.message));

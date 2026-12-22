@@ -1,8 +1,9 @@
 /* The testing build (LIVEBOARD_PILOT=1, served on 4175 by tests/run-all.cjs) is the whole app plus what testers need:
-   the welcome offers every role, students get the marker tour ending on Feedback, everything is there (Focus, the
-   calendar, classes) except the developer switch, the Feedback button falls back to a link without a server, teachers
-   land on the presentations with their own tour and a Feedback button that asks teaching questions, and ?full=1 turns
-   the testing extras off on one device. */
+   the first run opens straight on the notes as the one personal account and starts the marker tour, which ends on
+   Feedback; everything is there (Focus, the calendar, classes) except the developer switch, the Feedback button falls
+   back to a link without a server, and ?full=1 turns the testing extras off on one device. With the other sides on for
+   development (src/role.ts), teachers land on the presentations with their own tour and a Feedback button that asks
+   teaching questions. */
 const { chromium } = require("playwright");
 const BASE = process.env.PILOT_URL || "http://localhost:4175/";
 const errs = [];
@@ -19,18 +20,12 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
 
-    // first run: every role is offered
-    await p.goto(BASE); await p.waitForSelector(".welcome .wopt");
-    const tap = async re => { const i = await p.$$eval(".welcome .wopt", (os, s) => os.findIndex(o => new RegExp(s).test(o.textContent)), re.source); await p.click(`.welcome .wopt[data-i="${i}"]`); await p.click(`.welcome .wopt[data-i="${i}"]`); };
-    const labels = await p.$$eval(".welcome .wopt", os => os.map(o => o.textContent.trim()));
-    ok(labels.some(l => /Just me/.test(l)) && labels.some(l => /Education/.test(l)), `the welcome offers just me or a class (${labels.join(" / ")}) ${tag}`);
-    await tap(/Education/); await p.waitForTimeout(400);
-    ok((await p.$$eval(".welcome .wopt", os => os.map(o => o.textContent))).some(l => /Teacher/.test(l)), `and under a class, Student or Teacher ${tag}`);
-    await tap(/Student/);
-    await p.waitForSelector("#dial");
-    ok(await p.evaluate(() => localStorage.getItem("liveboard-role")) === "student", `picking Student makes a student account ${tag}`);
+    // first run: one personal account, so there's nothing to choose; it opens straight on the notes
+    await p.goto(BASE); await p.waitForSelector("#dial");
+    ok(!(await p.$(".welcome")), `the first run asks nothing: there's one personal account ${tag}`);
+    ok(await p.evaluate(() => localStorage.getItem("liveboard-role")) === "student", `and it's kept as the personal account ${tag}`);
     await p.waitForSelector("#tourGo");
-    ok((await p.$$(".tourdots i")).length === 19, `the marker tour starts after the welcome: mostly markers, then a few home stops, ending on the Feedback button (${(await p.$$(".tourdots i")).length} steps) ${tag}`);
+    ok((await p.$$(".tourdots i")).length === 19, `the marker tour starts on the first run: mostly markers, then a few home stops, ending on the Feedback button (${(await p.$$(".tourdots i")).length} steps) ${tag}`);
     await p.click("#tourSkip"); await p.waitForSelector("#tour", { state: "detached" }); await p.waitForTimeout(600);
 
     // the core is there
@@ -59,11 +54,10 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     ok(true, `a marker can be placed and opens ${tag}`);
     await p.keyboard.press("Escape"); await p.waitForTimeout(300);
 
-    // settings: every role, and the sign-in box doesn't assume a school email
+    // settings: the one personal account, with no side to pick
     await p.click("#backBtn").catch(() => {}); await p.waitForSelector("#dial"); await p.waitForTimeout(800);
-    await p.click("#settingsBtn"); await p.waitForSelector("#sRole");
-    const roles = await p.$$eval("#sRole button", bs => bs.map(x => x.textContent.trim()));
-    ok(roles.join(",") === "Just me,Student,Parent,Teacher", `Settings offers every role (${roles.join(", ")}) ${tag}`);
+    await p.click("#settingsBtn"); await p.waitForSelector("#account .acctkind");
+    ok(/Personal account/.test(await p.textContent("#account .acctkind")) && !(await p.$("#sRole")), `Settings shows the one personal account, with no side to pick ${tag}`);
     await p.keyboard.press("Escape"); await p.waitForTimeout(400);
 
     // ?full=1 turns the testing extras off on this device, ?full=0 back on
@@ -73,8 +67,9 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     ok(await shown(p, "#feedbackBtn"), `?full=0 brings it back ${tag}`);
     await ctx.close();
 
-    // a teacher lands on the presentations, with a tour that ends on Feedback
+    // with the sides on (kept for later, src/role.ts), a teacher lands on the presentations, with a tour that ends on Feedback
     const tctx = await b.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
+    await tctx.addInitScript(() => { try { localStorage.setItem("lb-roles", "1"); } catch {} });
     const t = await tctx.newPage();
     t.on("pageerror", e => errs.push(`${w}px teacher pageerror: ${e.message}`));
     await t.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());

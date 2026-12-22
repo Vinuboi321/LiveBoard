@@ -1,6 +1,7 @@
 /* The single-file preview holds the whole app in one page: the notes side and the classroom swap in place, since a
-   single file can't have a second page. This builds that file and walks across both sides in a real browser, so the
-   preview can't quietly lose the teacher side again. Part of `npm test`. */
+   single file can't have a second page. This builds that file and walks across both sides in a real browser (the
+   teacher side is kept for later, src/role.ts, so with the sides on), so the preview can't quietly lose the teacher
+   side again. Part of `npm test`. */
 const { chromium } = require("playwright");
 const { execSync } = require("node:child_process");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), http = require("node:http");
@@ -33,9 +34,20 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const server = http.createServer((_, res) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(page); }).listen(0);
   const BASE = "http://localhost:" + server.address().port + "/";
   const b = await chromium.launch();
+  { // one personal account: the preview opens straight on the notes, and the dev switch has no side to switch to
+    const p1 = await b.newPage({ viewport: { width: 1280, height: 800 } });
+    p1.on("pageerror", e => errs.push("pageerror: " + e.message));
+    await p1.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+    await p1.goto(BASE); await p1.waitForSelector(".fcard", { timeout: 30000 });
+    ok(!(await p1.$(".welcome")) && (await p1.$$eval("#devSwitch .devopts button", bs => bs.map(x => x.textContent.trim()))).join() === "Start over", "the preview opens straight on the notes as the one personal account, with no side to switch to");
+    await p1.close();
+  }
   const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  // the sides, kept for later; and recall opening by itself (checked in regressions.cjs) would sit over the buttons this
+  // clicks if a side switch landed on the home screen just as it opened, so it has already opened today
+  await p.addInitScript(() => { try { localStorage.setItem("lb-roles", "1"); const d = new Date(); localStorage.setItem("lb-recall-auto", `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); } catch {} });
   await p.goto(BASE); await p.waitForSelector(".welcome", { timeout: 30000 });
   await p.click('.wopt:has-text("Education")'); await p.click('.wopt:has-text("Education")');
   await p.click('.wopt:has-text("Teacher")'); await p.click('.wopt:has-text("Teacher")');
@@ -74,8 +86,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const first = await p.evaluate(() => { const e = document.querySelector("#dial [data-n]"); return e?.dataset.n; });
   ok(first === other.id, `opening an older note puts it first on the dial (${other.title}; first is ${first})`);
 
-  // the dev switch's Welcome starts over as a new user: the welcome dial, then the role picked opens fresh, with the
-  // sample notes and the tour, and nothing made before (a note written above is gone)
+  // the dev switch's Start over starts over as a new user: the welcome dial (with the sides on), then the role picked
+  // opens fresh, with the sample notes and the tour, and nothing made before (a note written above is gone)
   await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const t = r.result.transaction("notes", "readwrite"); t.objectStore("notes").put({ id: "mine-1", courseId: "", title: "MY OWN NOTE", kind: "blank", html: "<p>x</p>", plain: "x", createdAt: Date.now(), updatedAt: Date.now(), openedAt: Date.now() }); t.oncomplete = () => { r.result.close(); res(); }; }; }));
   await p.evaluate(() => localStorage.setItem("lb-toured", "1"));
   await p.click("#devDot"); await p.click('#devSwitch [data-dev="welcome"]'); await p.waitForSelector(".welcome .wopt", { timeout: 20000 });

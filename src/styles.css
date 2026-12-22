@@ -1699,6 +1699,10 @@ html.cramming { overflow: hidden; }
 @media (hover: hover) { .cday:hover, .calnav:hover { border-color: var(--ink); } .cdel:hover { color: var(--bad); } }
 #classes.noclass .exam, #classes.noclass [data-share], #classes.noclass .code, #classes.noclass #sJoin, #classes.noclass #sJoin + p { display: none; }
 .roleseg { margin: 0 0 12px; }
+/* Settings → Account: the one personal account (src/role.ts), where "Use LiveBoard as" was */
+.sheetbody .acctkind { display: flex; flex-direction: column; gap: 2px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.acctkind b { font-size: 14px; }
+.acctkind span { font-size: 13px; }
 .calchip .calwhat { max-width: 11ch; overflow: hidden; text-overflow: ellipsis; }
 /* on the one-line layout the calendar chip is just its icon and the countdown (the title is in its tooltip and panel) */
 @media (min-width: 1281px) { .calchip .calwhat { display: none; } }

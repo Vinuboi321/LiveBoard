@@ -19,7 +19,7 @@ import { pickPaper } from "./paperPicker";
 import { newMarker } from "./store";
 import { renderTeacher } from "./teacher/workspace";
 import { mdToNoteHtml } from "./md";
-import { getRole, pickRole, roleFromAddress, setRole } from "./role";
+import { getRole, pickRole, roleFromAddress, roleKept, rolesOn, setRole } from "./role";
 import { FRESH, installDevSwitch } from "./devSwitch";
 import { ANON_DB } from "./store";
 import { sb } from "./sync";
@@ -246,9 +246,9 @@ async function takeClassNotes() {
   } finally { takingClassNotes = false; }
 }
 
-/** The dev switch's Welcome: start over as a new user on this device. Signed-out notes and this device's settings go
- *  (the look is kept); an account's notes stay on the device and online, it's just signed out here. Then the welcome
- *  dial, and the role picked opens with the sample notes and the tour. Development only. */
+/** The dev switch's Start over: start over as a new user on this device. Signed-out notes and this device's settings go
+ *  (the look is kept); an account's notes stay on the device and online, it's just signed out here. Then it opens with
+ *  the sample notes and the tour (with the sides on, src/role.ts, the welcome dial asks first). Development only. */
 async function freshStart(): Promise<boolean> {
   let fresh = false;
   try { fresh = localStorage.getItem(FRESH) === "1"; } catch { return false; }
@@ -257,7 +257,7 @@ async function freshStart(): Promise<boolean> {
   try {
     for (const k of Object.keys(localStorage)) {
       if (/^sb-.*-auth-token$/.test(k)) signedIn = true;
-      if ((k.startsWith("lb-") && k !== "lb-theme") || /^sb-.*-auth-token$/.test(k)) localStorage.removeItem(k);
+      if ((k.startsWith("lb-") && k !== "lb-theme" && k !== "lb-roles") || /^sb-.*-auth-token$/.test(k)) localStorage.removeItem(k); // the look and the dev sides stay
     }
   } catch { /* storage blocked: nothing to clear */ }
   if (signedIn) await sb?.auth.signOut({ scope: "local" }).catch(() => {}); // this device only; the account is untouched
@@ -272,10 +272,11 @@ async function boot() {
   if (!PILOT) installDevSwitch(); // the dev switch is for development only (see src/devSwitch.ts); testers never see it
   const fresh = !import.meta.env.VITE_SHOWCASE && !PILOT && await freshStart();
   if (import.meta.env.VITE_SHOWCASE && !["student", "individual"].includes(getRole() || "")) setRole("student");
-  let role = getRole();
-  const firstRun = !role;
-  if (role) document.documentElement.dataset.role = role;
-  else role = await pickRole();
+  // One personal account (src/role.ts): a new device goes straight in, and one that picked another side before opens as
+  // the personal account. Only with the sides back on for development does a first run ask, on the welcome dial.
+  const firstRun = !roleKept();
+  const role = rolesOn() && firstRun ? await pickRole() : getRole()!;
+  setRole(role); // kept, so the next visit isn't a first run
   // In the app a teacher goes straight to the classroom page. The single-file preview carries both sides in one page,
   // so there the notes side still starts up underneath and the classroom opens over it (route() does that).
   if (role === "teacher" && !location.hash && toPresentations()) return;
@@ -319,8 +320,9 @@ async function boot() {
   addEventListener("lb-start-tour", () => { if (location.hash) goHome(); setTimeout(tour, 350); });
   if (import.meta.env.VITE_SHOWCASE) (await import("./showcase")).showcase(openNote, tour);
   if (firstRun && role !== "teacher" && role !== "parent" && !tourDone()) setTimeout(tour, 900);
-  // a parent asked to follow this student's progress: say so on the home screen
-  if (role === "student") void noticeParentAsks(() => openSettings("parents", refresh));
+  // a parent asked to follow this student's progress: say so on the home screen (parents are one of the sides kept
+  // for later, src/role.ts, so only with the sides on)
+  if (role === "student" && rolesOn()) void noticeParentAsks(() => openSettings("parents", refresh));
   startLiveNotices();
   // the study crew: a cheer when a page is finished, and a notice when a classmate challenges you to a game
   if (role !== "teacher" && role !== "parent") startCrewNotices(openNote);

@@ -75,7 +75,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
 
   // reduced motion: everything still works, without the flourishes
   const ctx = await b.newContext({ viewport: { width: 1000, height: 760 }, serviceWorkers: "block", reducedMotion: "reduce" });
-  await ctx.addInitScript(() => { try { localStorage.setItem("liveboard-role", "individual"); } catch {} });
+  await ctx.addInitScript(() => { try { localStorage.setItem("lb-roles", "1"); localStorage.setItem("liveboard-role", "individual"); } catch {} }); // Just me is one of the sides kept for later (src/role.ts)
   const p = await ctx.newPage(); p.on("pageerror", e => errs.push(`reduced pageerror: ${e.message}`));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.goto(BASE); await p.waitForSelector("#dial"); await p.waitForTimeout(800);
