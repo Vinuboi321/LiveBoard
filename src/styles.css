@@ -3535,3 +3535,66 @@ body:has(.driftchip) :is(#toast, .pagedone, .livenotice) { bottom: calc(max(16px
 /* line icons from src/icons.ts: the size of the text around them, in its colour */
 .ic { width: 1em; height: 1em; flex: none; vertical-align: -.14em; }
 .linkbtn.back { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; color: var(--cobalt); font-weight: 600; }
+
+/* ---------- Visual pass: clearer home, calmer edges ---------- */
+/* The top line stays legible while it's tucked: nearly full size, nearly full strength. */
+.morning { --tuck: .9; }
+.dialwrap:not(.wake-top) .morning:not(:focus-within):not(:has(.lbpop:not([hidden]))) { opacity: .92; }
+.dialwrap:not(.wake-bottom) .spinrow:not(:focus-within) { transform: scale(.92); opacity: .8; }
+.dialwrap:not(.wake-bottom) .follow:not(:focus-within) { transform: scale(.96); opacity: .7; }
+
+/* Recent markers: the course path ends in an ellipsis, and "Open marker" keeps to one line at the card's right */
+.fpath > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fpath { overflow: visible; }
+.fcard { box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 4%, transparent); }
+@media (hover: hover) { .fcard:hover { box-shadow: 0 14px 30px -18px color-mix(in srgb, var(--tc) 55%, transparent); } }
+.fmeta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 4px; }
+.fmeta > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fmeta b { flex: none; white-space: nowrap; font: 600 13px var(--display); color: color-mix(in srgb, var(--tc) 55%, var(--ink)); }
+
+/* Search: a drawn icon, the size of the text beside it */
+.qrow > .qglass { flex: none; width: 19px; height: 19px; color: var(--muted); }
+
+/* Recall: a solid sheet (home no longer ghosts through it), with the question a little above the middle where you look first */
+.rspanel { background: radial-gradient(120% 70% at 0% 0%, color-mix(in srgb, var(--hc) 14%, transparent), transparent 60%), color-mix(in srgb, var(--paper) 97%, transparent); }
+.rsstage { align-items: safe center; padding-bottom: min(9vh, 90px); }
+
+/* Phones. The two edge tabs are slimmer, and only one of them speaks at a time. */
+@media (max-width: 640px) {
+  .rslip { width: 36px; min-height: 148px; padding: 12px 0 14px 3px; gap: 8px; }
+  .rslip.hello { width: 42px; }
+  .rslip-l { font-size: 12px; letter-spacing: .22em; }
+  .crewtab { width: 36px; }
+  .crewtab.hello { width: 42px; }
+  .rslip-bubble, .ct-bubble { max-width: calc(100vw - 132px); text-align: left; line-height: 1.35; }
+  body:has(.rslip.hello) .crewtab .ct-bubble { opacity: 0; }
+  /* one swipeable line each for "still unsure" and for streak, exams and classes, instead of four short rows */
+  .morning { --tuck: 1; }
+  .mrail { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .mrail::-webkit-scrollbar { display: none; }
+  .mrail > * { flex: none; }
+}
+/* while the dial rises in 3D, the drifting symbols stay behind the cards */
+#dial.intro3d .bezel { transform: translateZ(-40px); }
+/* New folder is mostly behind the last folder at rest, so its name waits until it's the one you're on (it read "New f…") */
+.folder.addf .addbtn > span { opacity: 0; transition: opacity .2s; }
+.folder.addf.open .addbtn > span, .folder.addf .addbtn:focus-visible > span { opacity: 1; }
+@media (hover: hover) { .folder.addf .addbtn:hover > span { opacity: 1; } }
+/* a phone's streak, next date and next exam sit on one line; Classes is already in the header */
+@media (max-width: 640px) {
+  .morning { flex-wrap: wrap; gap: 6px; }
+  .morning .mside { flex: 0 1 auto; gap: 6px; min-width: 0; }
+  .morning #lbWrap:has(#lbJoin) { display: none; }
+  .morning .streakchip { padding-inline: 4px; }
+  .morning .mside.right button.chip { padding: 5px 10px 5px 8px; }
+  .morning .chip small { max-width: 74px; overflow: hidden; text-overflow: ellipsis; }
+}
+/* Where the page reaches the edge tabs (phones and tablets), they step aside while you read the markers under the dial;
+   keyboard focus brings them back. */
+@media (max-width: 1320px) {
+  .rslip, .crewtab, .rotunda { transition: translate .3s cubic-bezier(.2, .9, .3, 1), opacity .25s; }
+  body:has(.dialwrap.wake-bottom) .rslip:not(:focus-visible) { translate: -110% -50%; opacity: 0; pointer-events: none; animation: none; }
+  body:has(.dialwrap.wake-bottom) .crewtab:not(:focus-visible) { translate: 110% 0; opacity: 0; pointer-events: none; animation: none; }
+  body:has(.dialwrap.wake-bottom) .rotunda:not(:focus-visible) { opacity: 0; pointer-events: none; animation: none; }
+}
+@media (max-width: 1320px) and (prefers-reduced-motion: reduce) { .rslip, .crewtab, .rotunda { transition: none; } }

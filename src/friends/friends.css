@@ -150,7 +150,6 @@
 .frpgo { font: 700 11px var(--mono); color: var(--good); opacity: .75; transition: transform .15s, opacity .15s; }
 @media (hover: hover) { .frpage:not(:disabled):hover .frpgo { opacity: 1; transform: translateX(3px); } }
 .frpbar { display: block; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 9%, transparent); overflow: hidden; position: relative; }
-.frpbar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p); border-radius: 99px; background: linear-gradient(90deg, var(--g5), var(--g4)); }
 .frpage small { font-size: 11.5px; color: var(--muted); }
 
 /* ---------- tabs ---------- */
@@ -704,3 +703,21 @@
 .frnamefield { display: grid; gap: 6px; flex: 1; min-width: 200px; text-align: left; }
 .frnamefield input { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--desk); color: var(--ink); font-size: 15px; }
 .frjoincard .frnamefield { width: min(320px, 100%); flex: none; }
+
+/* ---------- your week, tidied ---------- */
+/* how far along a page is. Not --p: that is registered as a plain number, so a percentage in it is dropped */
+.frpage .frpbar { display: block; height: 7px; border-radius: 99px; background: linear-gradient(90deg, var(--g5), var(--g6)) 0 0 / var(--done, 0%) 100% no-repeat, color-mix(in srgb, var(--ink) 10%, transparent); }
+.frpage { align-self: start; align-content: start; gap: 7px; padding: 12px 14px; }
+.frgoing { gap: 8px 16px; }
+@container (max-width: 520px) {
+  /* a narrow card: the ring and points share the top, everything else takes the full width */
+  .frme { grid-template-columns: auto minmax(0, 1fr); padding: 16px; }
+  .frmestats { display: contents; }
+  .frmestats > * { grid-column: 1 / -1; min-width: 0; }
+  .frmestats > .frmetop { grid-column: 2; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .frgoalset { max-width: 100%; padding-left: 10px; }
+  .frgoalset > span:first-child { font-size: 0; } .frgoalset > span:first-child::after { content: "Goal"; font-size: 12.5px; }
+  .frmering .frring { width: 104px !important; height: 104px !important; }
+  .frtiles .frtile { min-width: 0; }
+  .frtile span { font-size: 12px; overflow-wrap: anywhere; }
+}

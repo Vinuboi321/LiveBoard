@@ -330,9 +330,9 @@ function renderFollow() {
       const n = note(m.noteId);
       const saved = m.thread.filter(t => t.role !== "user").length + (m.draft?.trim() ? 1 : 0);
       return `<button class="fcard" data-m="${m.id}" data-type="${m.type}">
-        <span class="fpath"><i class="fdot" data-mastery="${m.mastery}"></i>${esc(courseName(n?.courseId))} / ${esc(n?.title || "")}</span>
+        <span class="fpath"><i class="fdot" data-mastery="${m.mastery}"></i><span>${esc(courseName(n?.courseId))} / ${esc(n?.title || "")}</span></span>
         <span class="ftext">${m.text ? esc(m.text.length > 140 ? m.text.slice(0, 140) + "…" : m.text) : `<em>A blank point · ${esc(TYPE_INFO[m.type].label.toLowerCase())}</em>`}</span>
-        <span class="fmeta">${saved} saved item${saved === 1 ? "" : "s"} · ${agoLong(m.updatedAt)} · <b>Open marker ↗</b></span></button>`;
+        <span class="fmeta"><span>${saved ? `${saved} saved · ` : ""}${agoLong(m.updatedAt)}</span><b>Open marker ↗</b></span></button>`;
     }).join("")}</div>`;
   const openMarker = (id: string, swipe = false) => {
     const m = state.markers.get(id);
@@ -782,7 +782,7 @@ function paint() {
     const sc = (0.92 + 0.08 * f.near) * grow;
     el.style.transform = `translate(${f.x}px,${f.y}px) translate(-50%,-50%)${face} rotate(${open ? 0 : f.tilt.toFixed(2)}deg) scale(${sc})`;
     el.style.zIndex = String(i === hoverF ? 400 : open ? 250 : Math.round(100 + f.near * 50) - (f.add ? 40 : 0)); // New folder stays behind the folder it tucks under
-    el.style.opacity = String(rk >= 0 ? (i === rk ? 1 : 0.28) : open || f.loose ? 1 : (0.7 + 0.3 * f.near).toFixed(2));
+    el.style.opacity = String(rk >= 0 ? (i === rk ? 1 : 0.28) : 1); // solid at rest: see-through folders let the dial's drifting symbols show through their names
     el.classList.toggle("open", open);
   });
 }

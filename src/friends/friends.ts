@@ -203,7 +203,7 @@ function meCard(w: ReturnType<typeof myWeek>) {
 }
 /** A page you're partway through: how far, and what's left to finish it. */
 const goingPage = (g: ReturnType<typeof myWeek>["going"][number]) => `<button class="frpage" ${openNoteFn ? `data-open="${g.n.id}"` : "disabled"} title="${openNoteFn ? "Open this page" : ""}">
-        <span class="frpt">${esc(g.n.title || "Untitled")}</span><span class="frpgo" aria-hidden="true">+${POINTS.page} ${ic("forward")}</span><i class="frpbar" style="--p:${Math.round(g.p * 100)}%"></i><small>${Math.round(g.p * 100)}% · ${esc(g.need)} to finish</small></button>`;
+        <span class="frpt">${esc(g.n.title || "Untitled")}</span><span class="frpgo" aria-hidden="true">+${POINTS.page} ${ic("forward")}</span><i class="frpbar" style="--done:${Math.round(g.p * 100)}%"></i><small>${Math.round(g.p * 100)}% · ${esc(g.need)} to finish</small></button>`;
 /** A new weekly goal, shown where it appears (rings, "of N", goal lines) without redrawing the screen. */
 function applyGoal() {
   const el = $("#friends");
