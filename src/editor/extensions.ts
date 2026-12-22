@@ -1,9 +1,10 @@
 import { Mark, Node, mergeAttributes } from "@tiptap/core";
 import { state } from "../store";
+import { inkState, inkVars, isLanding, landing, LANDING_MS, paintSeal, pinName } from "./markerInk";
 import { isDark } from "../theme";
 import { PIC_SRC } from "./picture";
 
-/* The marked passage: a faint highlight in the marker's type color. */
+/* The marked passage: its type's own line under the words, and a wash of ink that drains as the point is learned. */
 export const MarkerMark = Mark.create({
   name: "marker",
   inclusive: false,
@@ -15,38 +16,72 @@ export const MarkerMark = Mark.create({
   renderHTML({ HTMLAttributes }) { return ["span", mergeAttributes(HTMLAttributes, { class: "mk" }), 0]; }
 });
 
-/** Color a pin or highlight from its marker's current type and mastery. */
-export function paintPin(el: HTMLElement) {
+/** Paint a pin or highlight from its marker's current type and status. `live` is a pin arriving on the open page, which
+    lands with a small flourish if its marker was just made. */
+export function paintPin(el: HTMLElement, live = false) {
   const id = el.dataset.pin || el.dataset.marker;
   const m = id ? state.markers.get(id) : undefined;
+  const isPin = el.classList.contains("pin"), wasClosed = el.classList.contains("closed"), known = el.dataset.mastery !== undefined;
   el.dataset.type = m?.type || "note";
   el.classList.toggle("closed", !!m?.closedAt); // closed out: stays on the page, quietly
-  if (el.classList.contains("pin")) el.classList.toggle("haspages", !!m?.pages?.some(id => { const p = state.notes.get(id); return p && !p.deleted; }));
   const was = el.dataset.mastery, now = String(m?.mastery ?? 0);
   el.dataset.mastery = now;
-  // a small flash the moment a marker becomes mastered
-  if (was !== undefined && was !== "2" && now === "2" && el.classList.contains("pin")) { el.classList.add("spark"); setTimeout(() => el.classList.remove("spark"), 900); }
+  if (!isPin) return;
+  el.classList.toggle("haspages", !!m?.pages?.some(id => { const p = state.notes.get(id); return p && !p.deleted; }));
+  el.classList.toggle("open", !!id && id === openId);
+  paintSeal(el, m?.type || "note", m ? inkState(m) : "0");
+  const name = pinName(m);
+  if (el.getAttribute("aria-label") !== name) el.setAttribute("aria-label", name);
+  // the moments worth a flourish: mastered, and closed out
+  if (known && was !== "2" && now === "2") flash(el, "spark", 900);
+  if (known && !wasClosed && m?.closedAt) flash(el, "sealing", 700);
+  if (live) {
+    const at = landing(m);
+    if (at !== null) { el.style.setProperty("--since", `${-at}ms`); flash(el, "landing", LANDING_MS - at); setTimeout(paintTypes, LANDING_MS + 30); }
+  }
 }
-/* Highlights take their marker's type color. The editor redraws highlight spans as you type, which would drop a color
-   set on the span itself, so the colors live in a small stylesheet keyed by marker id. */
+function flash(el: HTMLElement, cls: string, ms: number) { el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); }
+
+/** The marker whose card is open: its words and its seal stay lit so you can see what the card belongs to. */
+let openId: string | null = null;
+export function setOpenMarker(id: string | null) {
+  if (openId === id) return;
+  openId = id;
+  document.querySelectorAll<HTMLElement>(".pin.open").forEach(el => el.classList.remove("open"));
+  if (id) document.querySelectorAll<HTMLElement>(`.pin[data-pin="${CSS.escape(id)}"]`).forEach(el => el.classList.add("open"));
+  paintTypes();
+}
+
+/* Highlights take their marker's colour, line and ink level. The editor redraws highlight spans as you type, which would
+   drop anything set on the span itself, so these live in a small stylesheet keyed by marker id. */
 let typeStyle: HTMLStyleElement | null = null;
+const MANY = 80; // past this many marks, opening the note shows them settled instead of drawing them all in
 function paintTypes() {
   const ids = new Set<string>();
   document.querySelectorAll<HTMLElement>("#editor .mk[data-marker]").forEach(el => ids.add(el.dataset.marker!));
-  const css = [...ids].map(id => { const m = state.markers.get(id); return m ? `.mk[data-marker="${CSS.escape(id)}"]{--tc:var(--t-${m.type})}` : ""; }).join("");
+  let placing = false;
+  const css = [...ids].map(id => {
+    const m = state.markers.get(id);
+    if (!m) return "";
+    const fresh = isLanding(id); placing ||= fresh;
+    return `#editor .mk[data-marker="${CSS.escape(id)}"]{${inkVars(m.type, inkState(m))}${id === openId ? ";--lit:var(--lit-on)" : ""}${fresh ? ";animation:ink-sweep .52s cubic-bezier(.35,.05,.2,1) backwards" : ""}}`;
+  }).join("");
   if (!typeStyle) { typeStyle = document.createElement("style"); typeStyle.id = "mkTypes"; document.head.appendChild(typeStyle); }
   if (typeStyle.textContent !== css) typeStyle.textContent = css;
+  // while one marker lands, the others hold still
+  document.getElementById("editor")?.classList.toggle("holdstill", placing || ids.size > MANY);
 }
 export function repaintAll(root: ParentNode = document) {
   paintTypes();
-  root.querySelectorAll<HTMLElement>("[data-pin],.mk[data-marker]").forEach(paintPin);
+  // the marked words in the editor are left alone: a changed attribute on one makes ProseMirror redraw the whole note
+  root.querySelectorAll<HTMLElement>("[data-pin],.mk[data-marker]").forEach(el => { if (el.dataset.pin || !el.closest(".ProseMirror")) paintPin(el); });
   root.querySelectorAll<HTMLElement>(".mout[data-marker-output]").forEach(el => {
     const m = state.markers.get(el.dataset.markerOutput || "");
     if (m) el.dataset.type = m.type;
   });
 }
 
-/* The marker itself. Inline: a small dot after its passage. Free (dx/dy set): an invisible anchor in the text with
+/* The marker itself. Inline: a small seal after its passage. Free (dx/dy set): an invisible anchor in the text with
    the dot floating at an offset from it, so it can sit anywhere on the page and still move with the words near it. */
 const num = (v: string | null) => (v === null || v === "" || isNaN(Number(v)) ? null : Number(v));
 export const Pin = Node.create({
@@ -66,7 +101,7 @@ export const Pin = Node.create({
   parseHTML() { return [{ tag: "span[data-pin]" }, { tag: "button[data-pin]" }]; },
   renderHTML({ HTMLAttributes }) { return ["span", mergeAttributes(HTMLAttributes, { class: "pin" })]; },
   addNodeView() {
-    return ({ node }) => {
+    return ({ node, editor }) => {
       let cur = node;
       const dot = document.createElement("span");
       dot.className = "pin";
@@ -85,7 +120,7 @@ export const Pin = Node.create({
           dot.style.left = cur.attrs.dx + "px";
           dot.style.top = cur.attrs.dy + "px";
         } else { dot.style.left = dot.style.top = ""; }
-        paintPin(dot);
+        paintPin(dot, editor.isInitialized);
       };
       place();
       const free = node.attrs.dx !== null && node.attrs.dy !== null;
