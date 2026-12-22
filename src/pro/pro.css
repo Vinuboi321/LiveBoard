@@ -367,6 +367,9 @@
   .prosheet { border-radius: 0; height: 100%; }
   .pwgrid, .ps, .nrcols { grid-template-columns: 1fr; }
   .pwplans { order: -1; } /* one column: the offer comes before the list, so it's on the first screen */
+  .pw { display: flex; flex-direction: column; }
+  .pwprev { order: 1; } /* and before the preview, which sits under the list */
+  .pw > :not(.pwhero, .pwgrid, .pwprev) { order: 2; }
   /* the badge and Close on one row, the three tabs side by side under them, by their short names */
   .prohead { display: grid; grid-template-columns: auto 1fr auto; row-gap: 10px; }
   .progrow { display: none; }
