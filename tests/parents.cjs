@@ -103,6 +103,15 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
   const secrets = fake.all("markers", STUDENT).map(m => String(m.data.text || "")).filter(t => t.length > 12).concat(fake.all("notes", STUDENT).map(n => String(n.data.title || "")).filter(t => t.length > 8));
   ok(secrets.length > 0 && secrets.every(t => !page.includes(t.slice(0, 24))), `none of the student's note titles or marker text shows (${secrets.length} checked)`);
 
+  // ---- one personal account (no sides on this device): the parent already connected still shows, with a way to stop,
+  //      and nobody new can be connected from there
+  const solo = await open("student", STUDENT);
+  await solo.addInitScript(() => { try { localStorage.removeItem("lb-roles"); } catch {} });
+  await solo.goto(BASE + "/"); await solo.waitForSelector("#dial");
+  await solo.click("#settingsBtn"); await solo.waitForSelector("#parents [data-stop]");
+  ok(await solo.isVisible("#parents [data-stop]") && !(await solo.$("#sPInvite")) && !(await solo.$("#sRole")), "with one personal account, a parent connected before can still be stopped in Settings");
+  await solo.context().close();
+
   // ---- the student stops sharing; the parent loses sight of it
   await s.click("#settingsBtn"); await s.waitForSelector("[data-stop]");
   await s.click("[data-stop]"); await s.click("[data-stop]");

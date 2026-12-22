@@ -170,9 +170,10 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   ok(flipped.attr && flipped.desk !== before.desk, `theme button switches light and dark (${before.desk} → ${flipped.desk})`);
   await p.reload(); await p.waitForSelector("#themeBtn");
   ok((await themeOf()).attr === flipped.attr, "the theme choice is remembered on this device");
-  await p.click("#settingsBtn"); await p.waitForSelector('[data-theme-pick="system"]');
-  await p.click('[data-theme-pick="system"]');
-  ok((await themeOf()).attr === null, "Settings can set the theme back to match the device");
+  await p.waitForFunction(() => !!document.querySelector("#paletteBtn")?.onclick); // the header's buttons work once the app has started
+  await p.click("#paletteBtn"); await p.waitForSelector('.themepop [data-theme-pick="system"]');
+  await p.click('.themepop [data-theme-pick="system"]');
+  ok((await themeOf()).attr === null, "Themes can set it back to match the device");
 
   // The morning line and the learning map: where to recall from is a word in the heading, and the chart under the dial
   // opens into a full map with an overall summary, then folds away again.

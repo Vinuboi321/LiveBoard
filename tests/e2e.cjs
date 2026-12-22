@@ -352,6 +352,34 @@ const quizAsks = [];
     await p.keyboard.press("Escape");
     check(!(await p.isVisible(".fcpop")), "Escape closes the forecast");
 
+    // A streak that broke yesterday: free users see what Pro would do; with Pro it's restored (yesterday filled in, kept
+    // apart from the days really studied), the week shows the restored day as an outline, and it holds after a reload.
+    const dk = (back) => p.evaluate(back => { const d = new Date(Date.now() - back * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }, back);
+    const keptMeta = await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("meta").objectStore("meta").get("meta"); q.onsuccess = () => res({ studyDays: q.result.studyDays, restoredDays: q.result.restoredDays || null }); }; }));
+    const ran = [await dk(2), await dk(3), await dk(4), await dk(5)];
+    await p.evaluate(ran => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const st = r.result.transaction("meta", "readwrite").objectStore("meta"); const q = st.get("meta"); q.onsuccess = () => { const m = q.result; m.studyDays = ran; delete m.restoredDays; st.put(m).onsuccess = () => res(); }; }; }), ran);
+    await p.evaluate(() => localStorage.removeItem("lb-pro"));
+    await p.reload(); await p.waitForSelector("#dial .folder"); await p.waitForTimeout(700);
+    check(await p.$eval(".streakchip", e => e.classList.contains("broken") && e.querySelector("b").textContent.trim() === "0"), "a streak that broke yesterday shows 0 with a restore mark");
+    await p.click(".streakchip");
+    check(/4-day streak broke: you missed yesterday/.test(await p.textContent(".fcpop .mendbox")) && !!(await p.$(".fcpop [data-restore-pro]")) && !(await p.$(".fcpop [data-restore]")), "without Pro, the streak's pop-over says Pro can restore it");
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "yearly", since: Date.now(), trial: true })));
+    await p.reload(); await p.waitForSelector("#dial .folder"); await p.waitForTimeout(700);
+    await p.click(".streakchip");
+    check(/2 restores left this month/.test(await p.textContent(".fcpop .mendbox")), "with Pro it offers to restore it, two a month");
+    await p.click(".fcpop [data-restore]");
+    await p.waitForFunction(() => document.querySelector(".streakchip b")?.textContent.trim() === "5");
+    const after = await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("meta").objectStore("meta").get("meta"); q.onsuccess = () => res({ studyDays: q.result.studyDays, restoredDays: q.result.restoredDays || [] }); }; }));
+    const yday = await dk(1);
+    check(after.restoredDays.join() === yday && !after.studyDays.includes(yday) && !(await p.$(".fcpop .mendbox")) && !(await p.$eval(".streakchip", e => e.classList.contains("broken"))), `restoring fills yesterday in as restored, not studied, and the streak carries on (${JSON.stringify(after)})`);
+    check((await p.$$(".streakchip .wk i.re")).length === 1, "the week shows the restored day as an outline");
+    await p.reload(); await p.waitForSelector("#dial .folder"); await p.waitForTimeout(700);
+    check((await p.textContent(".streakchip b")).trim() === "5", "the restored streak holds after a reload");
+    await p.evaluate(kept => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const st = r.result.transaction("meta", "readwrite").objectStore("meta"); const q = st.get("meta"); q.onsuccess = () => { const m = q.result; m.studyDays = kept.studyDays; if (kept.restoredDays) m.restoredDays = kept.restoredDays; else delete m.restoredDays; st.put(m).onsuccess = () => res(); }; }; }), keptMeta);
+    await p.evaluate(() => localStorage.removeItem("lb-pro"));
+    await p.reload(); await p.waitForSelector("#dial .folder"); await p.waitForTimeout(900);
+
     await p.click("#info .openlink");
     await p.waitForSelector("#editor .pin");
     await p.waitForTimeout(700);

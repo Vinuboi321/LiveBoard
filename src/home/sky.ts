@@ -20,7 +20,10 @@ function seeded(key: string) {
 /** One star: a marker, with only what the drawing needs. The parent side builds these from counts, without any text. */
 export type SkyStar = { id: string; group: string; course: string; mastery: number; type: string; due: boolean; closed: boolean; at: number; size: number; links?: string[]; parent?: string | null; pages?: number };
 /** Where the stars come from: the student's own markers here, or a parent's view of a student (src/parents). */
-export type SkyData = { stars: SkyStar[]; courseName: (c: string) => string; courseColor: (c: string) => string; groupTitle: (g: string) => string; tip: (s: SkyStar) => string; label?: string };
+/** `mastery: false` leaves the unsure / getting it / mastered key off the map (each star's card still says). `plain`: someone
+    else's markers, seen and not opened: every star looks the same (how well they know it isn't shared), and pointing at
+    one, or tapping it, only shows what it is. */
+export type SkyData = { stars: SkyStar[]; courseName: (c: string) => string; courseColor: (c: string) => string; groupTitle: (g: string) => string; tip: (s: SkyStar) => string; label?: string; mastery?: boolean; plain?: boolean };
 
 /** The student's own markers, as stars. */
 function ownSky(): SkyData {
@@ -30,7 +33,7 @@ function ownSky(): SkyData {
   return {
     stars: all.map(m => ({ id: m.id, group: m.noteId, course: note(m.noteId)?.courseId || "", mastery: m.mastery, type: m.type, due: isDue(m) && recallable(m), closed: !!m.closedAt, at: m.createdAt,
       size: Math.min(3, m.thread.length * 0.5 + (m.links?.length || 0) * 0.4), links: m.links, parent: parentOf(m.noteId), pages: (m.pages || []).filter(id => note(id) && !note(id)!.deleted).length })),
-    courseName, courseColor, groupTitle: g => note(g)?.title || "",
+    courseName, courseColor, groupTitle: g => note(g)?.title || "", mastery: false,
     tip: st => { const m = byId.get(st.id)!, n = note(m.noteId); return `<b>${m.text ? esc(m.text.length > 90 ? m.text.slice(0, 90) + "…" : m.text) : "A blank point"}</b><small>${n?.from ? "Page " : ""}${esc(n?.title || "")} · ${MASTERY[m.mastery]}${st.due ? " · due" : ""}${st.pages ? ` · ${st.pages} page${st.pages > 1 ? "s" : ""}` : ""}</small>`; }
   };
 }
@@ -166,9 +169,10 @@ function paint(el: HTMLElement, data: SkyData, W: number, open: (id: string) => 
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(data.label || `A map of your ${all.length} markers, grouped by course. The cards below list the most recent ones.`)}">
       <g class="dust">${dust}</g><g class="threads">${threads}</g><g class="tethers">${tethers}</g>${body}</svg>
     <div class="skylabels" aria-hidden="true">${labels}</div>
-    <div class="skykey" aria-hidden="true"><span><i data-mastery="0"></i>unsure</span><span><i data-mastery="1"></i>getting it</span><span><i data-mastery="2"></i>mastered</span>${all.some(m => m.closed) ? `<span><i class="done"></i>closed out</span>` : ""}${threads ? `<span><i class="ln"></i>your links</span>` : ""}${tethers ? `<span title="Pages expanded from a marker"><i class="tl"></i>pages</span>` : ""}</div>
+    <div class="skykey" aria-hidden="true">${data.mastery === false || data.plain ? "" : `<span><i data-mastery="0"></i>unsure</span><span><i data-mastery="1"></i>getting it</span><span><i data-mastery="2"></i>mastered</span>`}${all.some(m => m.closed) ? `<span><i class="done"></i>closed out</span>` : ""}${threads ? `<span><i class="ln"></i>your links</span>` : ""}${tethers ? `<span title="Pages expanded from a marker"><i class="tl"></i>pages</span>` : ""}</div>
     <div class="skytip" id="skyTip" hidden></div>`;
   if (!tall) el.style.height = H + "px";
+  el.classList.toggle("plain", !!data.plain);
 
   const svg = el.querySelector("svg")!, tip = el.querySelector<HTMLElement>("#skyTip")!;
   const byId = new Map(all.map(m => [m.id, m]));
@@ -203,6 +207,7 @@ function paint(el: HTMLElement, data: SkyData, W: number, open: (id: string) => 
   svg.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") focus(null); });
   svg.addEventListener("click", e => {
     const g = (e.target as Element).closest<SVGGElement>(".star");
+    if (data.plain) { if (byTouch) focus(g); return; }
     if (!byTouch) { if (g) open(g.dataset.m!); return; }
     if (g && armed === g.dataset.m) { armed = ""; open(g.dataset.m!); return; }
     armed = g?.dataset.m || "";

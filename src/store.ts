@@ -67,7 +67,7 @@ export const state = {
 };
 
 const defaultMeta = (): Meta => ({ key: "meta", studyDays: [], points: 0, scope: "due", showTools: true, lastPull: 0, displayName: "", updatedAt: Date.now(), seeded: false });
-const SYNCED_META: (keyof Meta)[] = ["studyDays", "points", "displayName", "deadlines", "progress"];
+const SYNCED_META: (keyof Meta)[] = ["studyDays", "restoredDays", "points", "displayName", "deadlines", "progress"];
 
 /** Open the database for this owner (null = signed out) and load it. Nothing renders before this resolves. */
 export async function openStore(owner: string | null) {
@@ -399,7 +399,7 @@ export async function reconcilePins(noteId: string, pinIds: Set<string>) {
 
 /* ---------- streak ---------- */
 export function streak() {
-  const set = new Set(state.meta.studyDays);
+  const set = new Set([...state.meta.studyDays, ...(state.meta.restoredDays || [])]); // a restored day (Pro) keeps the run going
   let d = Date.now(), n = 0;
   const key = (t: number) => { const x = new Date(t); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
   if (!set.has(key(d))) d -= DAY;
@@ -414,11 +414,11 @@ export async function ensureStarterCourse() {
 
 /* ---------- backup ---------- */
 export async function exportAll() {
-  return JSON.stringify({ app: "liveboard", version: 2, exportedAt: new Date().toISOString(), notes: [...state.notes.values()], markers: [...state.markers.values()], courses: [...state.courses.values()], meta: { studyDays: state.meta.studyDays, points: state.meta.points, displayName: state.meta.displayName } }, null, 2);
+  return JSON.stringify({ app: "liveboard", version: 2, exportedAt: new Date().toISOString(), notes: [...state.notes.values()], markers: [...state.markers.values()], courses: [...state.courses.values()], meta: { studyDays: state.meta.studyDays, restoredDays: state.meta.restoredDays || [], points: state.meta.points, displayName: state.meta.displayName } }, null, 2);
 }
 
 /** Add a validated backup in one transaction: either everything is restored or nothing changes. */
-export async function restoreBackup(b: { notes: Note[]; markers: Marker[]; courses: Course[]; meta?: { studyDays: string[]; points: number } }) {
+export async function restoreBackup(b: { notes: Note[]; markers: Marker[]; courses: Course[]; meta?: { studyDays: string[]; restoredDays?: string[]; points: number } }) {
   const now = Date.now();
   const stamp = <T extends { updatedAt: number; rev?: number }>(r: T, i: number): T => ({ ...r, rev: undefined, updatedAt: now + i });
   const courses = b.courses.map(stamp), notes = b.notes.map(stamp), markers = b.markers.map(stamp);
@@ -430,7 +430,7 @@ export async function restoreBackup(b: { notes: Note[]; markers: Marker[]; cours
       await db.outbox.bulkPut(rows.map(r => ({ key: `${kind}:${r.id}`, kind, id: r.id, ver: r.updatedAt, at: now })));
     }
     if (b.meta) {
-      state.meta = { ...state.meta, studyDays: [...new Set([...state.meta.studyDays, ...b.meta.studyDays])].sort(), points: Math.max(state.meta.points, b.meta.points), updatedAt: now };
+      state.meta = { ...state.meta, studyDays: [...new Set([...state.meta.studyDays, ...b.meta.studyDays])].sort(), restoredDays: [...new Set([...(state.meta.restoredDays || []), ...(b.meta.restoredDays || [])])].sort().slice(-400), points: Math.max(state.meta.points, b.meta.points), updatedAt: now };
       await db.meta.put(state.meta);
       await db.outbox.put({ key: "meta:meta", kind: "meta", id: "meta", ver: state.meta.updatedAt, at: now });
     }

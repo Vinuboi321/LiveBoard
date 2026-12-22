@@ -191,6 +191,47 @@ function shapeSummary(input: unknown, keys: number) {
   return { title: txt(o.title, 120), overview: txt(o.overview, 700), sections, key };
 }
 
+/* Note review (Pro): one of the student's own notes in, an honest review out: what already works, what to fix (each
+   tied to a passage copied exactly from the note when there is one; any quote that isn't is dropped here), and a few
+   questions to check themselves with. Same sign-in and quota checks as a marker; counts as one AI request. */
+const REVIEW_SYSTEM = `You review a student's own study notes inside LiveBoard, a notes app built around markers (highlights with a question or task on a passage). You are a supportive but honest tutor. The student wants to know how good these notes are to study from, and what to do next.
+
+Rules:
+- "verdict": one or two sentences on how ready these notes are to study from, and the single most useful next step.
+- "strengths": 1 to 3 short things the notes already do well (be specific to these notes; no generic praise).
+- "fixes": 1 to 4 things to improve. "issue" says what's wrong or missing (an unclear explanation, a step skipped, a term never defined, a claim that's wrong, nothing marked where it matters); "fix" says exactly what to add or change, in one or two sentences. When the issue is about a particular passage, "quote" is 3 to 16 words copied character for character from the notes; otherwise leave "quote" empty.
+- "questions": 3 to 5 questions that check understanding of what's in the notes, each with a one or two sentence "a". Not trivia about wording.
+- Correct anything factually wrong. Never invent what the lecture said.
+- Plain text only, with maths as Unicode (x², Σ, √), not LaTeX or Markdown.`;
+const REVIEW_TOOL = {
+  name: "review_result",
+  description: "Return the review of the student's notes.",
+  input_schema: {
+    type: "object",
+    properties: {
+      verdict: { type: "string" },
+      strengths: { type: "array", maxItems: 3, items: { type: "string" } },
+      fixes: { type: "array", maxItems: 4, items: { type: "object", properties: { quote: { type: "string" }, issue: { type: "string" }, fix: { type: "string" } }, required: ["issue", "fix"] } },
+      questions: { type: "array", maxItems: 5, items: { type: "object", properties: { q: { type: "string" }, a: { type: "string" } }, required: ["q", "a"] } }
+    },
+    required: ["verdict", "strengths", "fixes", "questions"]
+  }
+};
+function shapeReview(input: unknown, note: string) {
+  const o = input && typeof input === "object" ? input as Record<string, unknown> : {};
+  const txt = (v: unknown, n: number) => (typeof v === "string" ? clip(v.trim(), n) : "");
+  const list = (v: unknown) => (Array.isArray(v) ? v : []).map(x => (x && typeof x === "object" ? x as Record<string, unknown> : {}));
+  const strengths = (Array.isArray(o.strengths) ? o.strengths : []).map(x => txt(x, 300)).filter(Boolean).slice(0, 3);
+  const fixes = list(o.fixes).flatMap(x => {
+    const issue = txt(x.issue, 400), fix = txt(x.fix, 500);
+    if (!issue || !fix) return [];
+    const quote = txt(x.quote, 200);
+    return [{ quote: quote.length >= 4 && note.includes(quote) ? quote : "", issue, fix }];
+  }).slice(0, 4);
+  const questions = list(o.questions).flatMap(x => { const q = txt(x.q, 300), a = txt(x.a, 600); return q && a ? [{ q, a }] : []; }).slice(0, 5);
+  return { verdict: txt(o.verdict, 500), strengths, fixes, questions };
+}
+
 const TOOL = {
   name: "marker_result",
   description: "Return the marker's result.",
@@ -219,7 +260,7 @@ const authConfigured = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 /* ---------- request validation ---------- */
-interface Body { action: "run" | "recall" | "quiz" | "summary"; intent: string; passage: string; before: string; after: string; note: string; title: string; course: string; thread: { role: string; text: string }[] }
+interface Body { action: "run" | "recall" | "quiz" | "summary" | "review"; intent: string; passage: string; before: string; after: string; note: string; title: string; course: string; thread: { role: string; text: string }[] }
 function parseBody(req: Req): Body {
   let raw = req.body;
   const len = Number(header(req, "content-length") || 0);
@@ -237,7 +278,7 @@ function parseBody(req: Req): Body {
     if (typeof v !== "string") throw new HttpError(400, `${k} must be text.`);
     return v.slice(0, max);
   };
-  const action = b.action === "recall" ? "recall" : b.action === "quiz" ? "quiz" : b.action === "summary" ? "summary" : "run";
+  const action = b.action === "recall" ? "recall" : b.action === "quiz" ? "quiz" : b.action === "summary" ? "summary" : b.action === "review" ? "review" : "run";
   const threadIn = b.thread === undefined || b.thread === null ? [] : b.thread;
   if (!Array.isArray(threadIn) || threadIn.length > 40) throw new HttpError(400, "thread must be a short list.");
   const thread = threadIn.slice(-6).map(t => {
@@ -246,10 +287,11 @@ function parseBody(req: Req): Body {
     if (!["user", "marker", "self"].includes(String(role)) || typeof text !== "string") throw new HttpError(400, "Thread items need a role and text.");
     return { role: String(role), text: text.slice(0, 800) };
   });
-  const body: Body = { action, intent: str("intent", 600, action === "run"), passage: str("passage", 1500), before: str("before", 1500), after: str("after", 1500), note: str("note", action === "summary" ? 40000 : 9000), title: str("title", 140), course: str("course", 60), thread };
+  const body: Body = { action, intent: str("intent", 600, action === "run"), passage: str("passage", 1500), before: str("before", 1500), after: str("after", 1500), note: str("note", action === "summary" ? 40000 : action === "review" ? 20000 : 9000), title: str("title", 140), course: str("course", 60), thread };
   if (action === "run" && !body.intent.trim()) throw new HttpError(400, "Type what you want the marker to do.");
   if (action === "quiz" && body.note.trim().length < 40) throw new HttpError(400, "There isn't enough in these notes to write questions from yet.");
   if (action === "summary" && body.note.trim().length < 200) throw new HttpError(400, "Give it a bit more of the lecture to summarize (a few paragraphs at least).");
+  if (action === "review" && body.note.trim().length < 120) throw new HttpError(400, "There isn't enough in this note to review yet. Write a little more first.");
   return body;
 }
 
@@ -331,6 +373,16 @@ export default async function handler(req: Req, res: Res) {
       const summary = shapeSummary(sc.input, keys);
       if (!summary.sections.length) return done(502, { error: "The AI didn't return a usable summary. Try again." });
       return done(200, summary);
+    }
+
+    if (b.action === "review") {
+      // the note, and in "passage" what the student already marked in it (one passage a line)
+      const material = [`Course: ${clip(b.course, 60)}`, `Note title: ${clip(b.title, 140)}`, b.passage ? `Passages the student marked:\n${b.passage}` : "Nothing is marked in this note yet.", `The notes (may be truncated): """${b.note}"""`].join("\n\n");
+      const rc = await callModel(prov, REVIEW_SYSTEM, REVIEW_TOOL, material, 2000);
+      if (!rc.ok) return done(rc.timeout ? 504 : 502, { error: rc.timeout ? "The AI took too long reviewing. Try again." : rc.status === 0 ? "Couldn't reach the AI. Try again." : rc.busy ? "The AI is busy right now. Try again in a moment." : "The AI request failed. Try again." });
+      const review = shapeReview(rc.input, b.note);
+      if (!review.verdict && !review.fixes.length && !review.questions.length) return done(502, { error: "The AI didn't return a usable review. Try again." });
+      return done(200, review);
     }
 
     const context = [

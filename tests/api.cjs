@@ -23,6 +23,12 @@ const SUMMARY_BODY = { action: "summary", intent: "5", note: "Glycolysis splits 
 const SUMMARY_OK = { content: [{ type: "tool_use", name: "summary_result", input: { title: "Glycolysis", overview: "How cells start breaking down glucose.",
   sections: [{ heading: "The steps", points: ["Glycolysis splits one glucose into two pyruvate.", "It needs no oxygen.", 7] }, { heading: "Empty", points: [] }],
   key: [{ quote: "splits one glucose into two pyruvate", why: "It's the first step.", q: "What does glycolysis make?", a: "Two pyruvate." }, { quote: "a claim the summary never made", why: "x", q: "x", a: "x" }, { quote: "It", why: "x", q: "x", a: "x" }] } }] };
+// note review (action "review", Pro): one fix quotes the note, one quotes something it never said, one has no fix
+const REVIEW_NOTE = "Osmosis moves water across a membrane toward the side with more solute. Plant cells in pure water swell until the wall pushes back. ".repeat(2);
+const REVIEW_BODY = { action: "review", intent: "review", note: REVIEW_NOTE, passage: "Osmosis moves water", title: "Osmosis", course: "BIO" };
+const REVIEW_OK = { content: [{ type: "tool_use", name: "review_result", input: { verdict: "A clear start; mark the turgor part.", strengths: ["Defines osmosis plainly.", 4],
+  fixes: [{ quote: "Plant cells in pure water swell", issue: "Turgor is never named.", fix: "Name turgor pressure and say why it matters." }, { quote: "a sentence the note never had", issue: "x", fix: "y" }, { quote: "", issue: "No fix given", fix: "" }],
+  questions: [{ q: "Which way does water move in osmosis?", a: "Toward more solute." }, { q: "", a: "nothing" }] } }] };
 let sentTo = [];
 async function call({ env = {}, method = "POST", body = GOOD_BODY, headers = { authorization: "Bearer good" }, auth = "ok", quota = { allowed: true, used: 1 }, model = "ok" } = {}) {
   const saved = { ...process.env };
@@ -63,6 +69,7 @@ async function call({ env = {}, method = "POST", body = GOOD_BODY, headers = { a
       if (model === "timeout") { const e = new Error("timeout"); e.name = "TimeoutError"; throw e; }
       if (model === "500") return new Response("{}", { status: 500 });
       if (model === "notool") return new Response(JSON.stringify({ content: [{ type: "text", text: "hi" }] }), { status: 200 });
+      if (JSON.parse(init.body).tool_choice.name === "review_result") return new Response(JSON.stringify(model === "emptyreview" ? { content: [{ type: "tool_use", name: "review_result", input: { verdict: "", fixes: [], questions: [] } }] } : REVIEW_OK), { status: 200 });
       if (JSON.parse(init.body).tool_choice.name === "summary_result") return new Response(JSON.stringify(model === "emptysummary" ? { content: [{ type: "tool_use", name: "summary_result", input: { sections: [] } }] } : SUMMARY_OK), { status: 200 });
       if (JSON.parse(init.body).tool_choice.name === "quiz_result") return new Response(JSON.stringify(model === "emptyquiz" ? { content: [{ type: "tool_use", name: "quiz_result", input: { questions: [] } }] } : QUIZ_OK), { status: 200 });
       return new Response(JSON.stringify(MODEL_OK), { status: 200 });
@@ -134,6 +141,16 @@ async function call({ env = {}, method = "POST", body = GOOD_BODY, headers = { a
   const sum = (await call({ body: SUMMARY_BODY })).json || {};
   if (sum.sections?.length === 1 && sum.sections[0].points.length === 2 && sum.key?.length === 1 && sum.key[0].quote === "splits one glucose into two pyruvate") console.log("ok   summary replies keep only real points, and only key quotes copied from them");
   else errs.push("summary shape: " + JSON.stringify(sum));
+  // note reviews (action "review") go through the same gates; a fix's quote is kept only if it's copied from the note
+  await expect("a signed-in review request reaches the model once", { body: REVIEW_BODY }, 200, 1);
+  await expect("review without a token refuses", { body: REVIEW_BODY, headers: {} }, 401, 0);
+  await expect("review over the daily limit refuses", { body: REVIEW_BODY, quota: { allowed: false, reason: "daily" } }, 429, 0);
+  await expect("review with the kill switch on refuses", { body: REVIEW_BODY, env: { AI_DISABLED: "true" } }, 503, 0);
+  await expect("review of almost nothing is a 400", { body: { ...REVIEW_BODY, note: "too short" } }, 400, 0);
+  await expect("review with nothing usable back is a 502", { body: REVIEW_BODY, model: "emptyreview" }, 502, 1);
+  const rev = (await call({ body: REVIEW_BODY })).json || {};
+  if (rev.strengths?.length === 1 && rev.fixes?.length === 2 && rev.fixes[0].quote === "Plant cells in pure water swell" && rev.fixes[1].quote === "" && rev.questions?.length === 1) console.log("ok   review replies keep only real points, and only quotes copied from the note");
+  else errs.push("review shape: " + JSON.stringify(rev));
   const quiz = (await call({ body: QUIZ_BODY })).json.questions || [];
   if (quiz.length === 3 && quiz[1].kind === "choice" && quiz[1].choices.includes(quiz[1].a) && quiz[2].kind === "short" && !quiz[2].choices) console.log("ok   quiz replies keep only well-formed questions, and a choice question whose answer isn't an option becomes a short one");
   else errs.push("quiz shape: " + JSON.stringify(quiz));

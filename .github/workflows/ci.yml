@@ -7,6 +7,8 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # npm test takes 27-29 minutes on a shared runner now (main's run after #70 was cancelled at a 30-minute limit),
+    # so 45 leaves room without letting a stuck run go on for long.
     timeout-minutes: 45
     services:
       postgres:

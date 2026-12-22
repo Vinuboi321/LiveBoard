@@ -323,10 +323,18 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await closePops();
   await p.click('.inkbar [data-a="done"]').catch(() => {});
 
-  /* ----- themes: one for the whole app (header → Themes, or Settings), and a sheet colour for each note (Page menu) ----- */
+  /* ----- themes: one for the whole app (header → Themes), and a sheet colour for each note (Page menu) ----- */
   await p.click("#paletteBtn");
   await p.waitForSelector(".themepop");
-  ok((await p.$$(".themepop .thcard:not(.locked)")).length === 12 && await p.isVisible('.themepop .thcard[data-palette-pick="violet"][aria-pressed="true"]'), "Themes in the header shows twelve everyday themes, each drawn in its own colours, with the current one picked");
+  await p.waitForTimeout(250);
+  const popLook = await p.evaluate(() => {
+    const pop = document.querySelector(".themepop"), r = pop.getBoundingClientRect(), b = document.querySelector("#paletteBtn").getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height - 10, 240));
+    return { groups: [...pop.querySelectorAll("h6")].map(h => h.textContent).join(","), cards: pop.querySelectorAll(".thcard").length, free: pop.querySelectorAll(".thcard:not(.locked)").length, gap: Math.round(r.top - b.bottom), pointer: Math.abs(parseFloat(pop.style.getPropertyValue("--cx")) - (b.left + b.width / 2 - parseFloat(pop.style.left))), onTop: !!hit?.closest(".themepop"), now: pop.querySelectorAll(".thcard.now").length };
+  });
+  ok(popLook.groups === "Seasons,Holidays,Scenes,Everyday,Your colour" && popLook.cards === 34 && popLook.free === 12 && await p.isVisible('.themepop .thcard[data-palette-pick="violet"][aria-pressed="true"]'), `Themes shows Through the year, then Seasons, Holidays, Everyday and Your colour; the seven everyday themes are free; the current one is picked (${JSON.stringify(popLook)})`);
+  ok(popLook.gap >= 6 && popLook.gap <= 14 && popLook.pointer <= 2 && popLook.onTop, `the pop-up hangs from its button, pointer on it, over the dial and notes (${JSON.stringify(popLook)})`);
+  ok(popLook.now >= 1 && await p.isVisible('.themepop .thcard[data-palette-pick="halloween"]') && await p.isVisible('.themepop .thcard[data-palette-pick="lunar"]') && !(await p.$('.themepop [data-palette-pick="christmas"]')), "the season in now is marked, and the holidays include Halloween and Lunar New Year (none religious)");
   const cobalt = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--cobalt").trim());
   const was = await cobalt();
   await p.click('.themepop [data-palette-pick="ocean"]');
@@ -335,11 +343,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click('.themepop [data-theme-pick="dark"]');
   await p.waitForTimeout(500);
   ok(await p.evaluate(() => document.documentElement.dataset.theme === "dark" && getComputedStyle(document.documentElement).getPropertyValue("--desk").trim().toUpperCase() === "#0B1A26"), "every app theme has a dark side too");
-  // seasonal themes: Pro. Locked without it; a tap shows Pro instead of applying them; with Pro they apply, desk pattern and all
+  // seasons and holidays: Pro. Locked without it; a tap shows Pro instead of applying them; with Pro they apply, scene or pattern and all
   const seasons = await p.$$eval(".themepop .thcard.locked", e => e.map(x => x.dataset.palettePick));
-  ok(["christmas", "halloween", "fall", "winter", "spring", "summer", "valentine"].every(k => seasons.includes(k)) && await p.isVisible(".themepop .thsec"), `without Pro the seasonal themes are shown under Seasonal, each marked Pro (${seasons})`);
-  const secs = await p.$$eval(".themepop .thsec", e => e.map(x => x.textContent.replace("✦ Pro", "").trim()));
-  ok(["library", "stars", "cafe"].every(k => seasons.includes(k)) && JSON.stringify(secs) === JSON.stringify(["Everyday", "Scenes", "Your colour", "Seasonal"]), `the picker is grouped: Everyday, then the all-year Scenes (Pro), Your colour, Seasonal (${secs})`);
+  ok(seasons.length === 22 && ["seasonal", "spring", "summer", "fall", "winter", "newyear", "lunar", "valentine", "earthday", "july4", "halloween", "thanksgiving", "library", "stars", "cafe", "aurora", "deepsea", "dunes", "city", "rainforest", "lake", "orbit"].every(k => seasons.includes(k)) && (await p.$$(".themepop .thcard.locked .thpro")).length === 22, `without Pro, Through the year and every season and holiday are marked Pro (${seasons})`);
   await p.click('.themepop [data-palette-pick="halloween"]');
   await p.waitForSelector("#pro");
   ok(await p.evaluate(() => document.documentElement.dataset.palette === "ocean" && !document.documentElement.dataset.season), "a tap on a locked seasonal theme opens Pro and leaves the theme as it was");
@@ -354,11 +360,14 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click('.themepop [data-palette-pick="library"]');
   await p.waitForTimeout(500);
   ok(await p.evaluate(() => { const r = document.documentElement; return r.dataset.palette === "library" && r.dataset.season === "library" && /svg/.test(getComputedStyle(document.querySelector('#desk'), '::before').backgroundImage); }), "with Pro, Library (an all-year scene) applies with its drawing behind the desk");
-  const scenes = () => p.$$eval(".themepop .thprev.art", cards => cards.map(c => getComputedStyle(c).backgroundImage));
+  await p.click('.themepop [data-palette-pick="july4"]');
+  await p.waitForTimeout(500);
+  ok(await p.evaluate(() => { const r = document.documentElement; return r.dataset.palette === "july4" && !r.dataset.season && getComputedStyle(document.body).backgroundImage.startsWith('url("data:image/svg'); }), "the Fourth of July has no scene: it recolours the app and draws its pattern on the desk");
+  const scenes = () => p.$$eval(".themepop .thsect .thprev.art", cards => cards.map(c => getComputedStyle(c).backgroundImage));
   const night = await scenes();
   await p.click('.themepop [data-theme-pick="light"]');
   const day = await scenes();
-  ok(day.length === 17 && night.length === 17 && new Set([...day, ...night]).size === 34 && [...day, ...night].every(s => s.includes("image/svg+xml")), "all seventeen scene and seasonal cards have distinct day and night artwork");
+  ok(day.length === 16 && night.length === 16 && new Set([...day, ...night]).size === 32 && [...day, ...night].every(s => s.includes("image/svg+xml")), "the four seasons, Valentine's, Halloween and the ten scenes have distinct day and night art on their cards");
   await p.click('.themepop [data-theme-pick="dark"]');
   // Your colour: one colour in, the theme follows the golden ratio
   await p.$eval(".themepop [data-own-in]", i => { i.value = "#e8590c"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -367,12 +376,15 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(own.pal === "own" && own.g5 === "#E8590C" && own.g7 !== own.g5 && own.chips === 4 && own.used === "true", `picking your own colour themes the app from it, with its accent, light and dark shown (${JSON.stringify(own)})`);
   await p.click('.themepop [data-palette-pick="halloween"]'); await p.waitForTimeout(300);
   ok(await p.evaluate(() => !document.documentElement.style.getPropertyValue("--g5")), "switching away clears your colour from the page");
+  await p.click('.themepop [data-palette-pick="seasonal"]');
+  await p.waitForTimeout(400);
+  ok(await p.evaluate(() => localStorage.getItem("lb-palette") === "seasonal" && ["spring", "summer", "fall", "winter", "newyear", "lunar", "valentine", "earthday", "july4", "halloween", "thanksgiving"].includes(document.documentElement.dataset.palette)), "Through the year picks the season or holiday that's in now");
   await p.keyboard.press("Escape");
+  ok(!(await p.$(".themepop")) && await p.evaluate(() => document.activeElement?.id === "paletteBtn"), "Esc closes Themes and goes back to its button");
   await p.evaluate(() => localStorage.setItem("lb-pro", JSON.stringify({ on: false, trial: true })));
   await p.evaluate(() => dispatchEvent(new StorageEvent("storage", { key: "lb-palette" })));
-  ok(await p.evaluate(() => !document.documentElement.dataset.palette && !document.documentElement.dataset.season && localStorage.getItem("lb-palette") === "halloween"), "when Pro ends the seasonal theme goes back to the default, and returns if Pro does");
+  ok(await p.evaluate(() => !document.documentElement.dataset.palette && !document.documentElement.dataset.season && localStorage.getItem("lb-palette") === "seasonal"), "when Pro ends Through the year goes back to the default, and returns if Pro does");
   await p.evaluate(() => localStorage.setItem("lb-palette", "ocean")); await p.evaluate(() => dispatchEvent(new StorageEvent("storage", { key: "lb-palette" })));
-  ok(!(await p.$(".themepop")), "Esc closes Themes");
   await tool("pen");
   await p.click('.notetools [data-a="style"]');
   await p.click('.ntpop [data-c="#1f2430"]');
@@ -397,12 +409,15 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(!(await ink()).sheet && !(await p.$eval("#paper", e => e.dataset.sheet)), "Match app takes the note back to the app's theme");
   await closePops();
   await p.click("#settingsBtn");
-  await p.waitForSelector("#sPalette .thcard");
-  await p.click('#sPalette [data-palette-pick="violet"]');
-  await p.waitForTimeout(400);
-  ok((await p.$$("#sPalette .thcard")).length === 29 && await p.evaluate(() => !document.documentElement.dataset.palette), "Settings → Appearance has the same theme cards, seasonal ones too; LiveBoard goes back to the usual look");
-  await p.click('#sTheme [data-theme-pick="system"]');
+  await p.waitForSelector("#sClose");
+  ok(!(await p.$("#sPalette, #sTheme, .thcard")), "Settings has no themes: they live on the Themes button");
   await p.click("#sClose");
+  await p.click("#paletteBtn");
+  await p.click('.themepop [data-palette-pick="violet"]');
+  await p.click('.themepop [data-theme-pick="system"]');
+  await p.waitForTimeout(400);
+  ok(await p.evaluate(() => !document.documentElement.dataset.palette), "LiveBoard goes back to the usual look");
+  await p.keyboard.press("Escape");
 
   /* ----- a note with only handwriting is kept when you leave it ----- */
   const id = await p.evaluate(() => location.hash);

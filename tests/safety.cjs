@@ -56,12 +56,15 @@ const BASE = process.env.BASE || "http://localhost:4173";
   good.notes[0].pdf = { fileId: "pdf_0123456789abcdef", name: "Acids.pdf", pages: 1, text: ["Acids donate protons."], size: [[612, 792]] };
   good.markers.push({ id: "pdf-backup", noteId: "n2", type: "question", text: "Acids donate protons.", thread: [], mastery: 0, due: 1, ivl: 1, createdAt: 1, updatedAt: 2,
     pdf: { page: 0, rects: [[0.1, 0.2, 0.4, 0.03], ["x", 1, 2, 3]] }, pages: ["n2", "bad id!"], cards: [{ oid: "card1", html: '<p>Kept</p><img src=x onerror="alert(1)">', text: "Kept", x: 0.5, y: 0.2, w: 0.4, status: "accepted", at: 3 }] });
+  good.meta = { ...(good.meta || {}), studyDays: ["2026-01-05"], restoredDays: ["2026-01-06", "not a day"], points: 3 };
   await restore(file("good.json", good));
   await p.waitForSelector(".restorebox");
   ok(/1 note/.test(await p.textContent(".restorebox")), "a valid backup shows what it will add before restoring");
   await p.click("#rGo");
   await p.waitForTimeout(600);
   ok((await noteCount()) === n0 + 1, "restoring writes the backup");
+  const restoredMeta = await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("meta").objectStore("meta").get("meta"); q.onsuccess = () => { res(q.result); r.result.close(); }; }; }));
+  ok(restoredMeta.studyDays.includes("2026-01-05") && restoredMeta.restoredDays?.join() === "2026-01-06" && !restoredMeta.studyDays.includes("2026-01-06"), "a backup keeps restored streak days, apart from the days studied");
   const color = await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("courses").objectStore("courses").get("c1"); q.onsuccess = () => { res(q.result?.color); r.result.close(); }; }; }));
   const restoredJourney=await p.evaluate(()=>new Promise(res=>{const r=indexedDB.open('liveboard');r.onsuccess=()=>{const db=r.result,q=db.transaction('markers').objectStore('markers').get('journey-backup');q.onsuccess=()=>{res(q.result);db.close();};};}));
   const restoredPdf = await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const t = r.result.transaction(["notes", "markers"]); const a = t.objectStore("notes").get("n2"), b = t.objectStore("markers").get("pdf-backup"); t.oncomplete = () => { res({ n: a.result, m: b.result }); r.result.close(); }; }; }));

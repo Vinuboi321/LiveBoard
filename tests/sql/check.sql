@@ -555,4 +555,7 @@ reset role;
 -- Pro grants and referrals
 \ir billing.sql
 
+-- study crews from an invite link
+\ir crews.sql
+
 \echo 'ALL SQL CHECKS PASS'

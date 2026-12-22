@@ -14,6 +14,7 @@ import { AI_PROMPT, parseExams, type FoundExam } from "./parse";
      Exam cram          students and someone using LiveBoard for themselves: the next exam or goal, its countdown and
                         a one-tap Start. With no dates yet: add them, or paste them from your own AI (below).
      Review games       Pro: open the Pro screen on that tab. Without Pro they're locked tiles that open the paywall.
+     Note review        the same.
      Lecture summary    the same.
      N due in Recall    a link to the slip on home, nothing more.
    For someone without Pro a small ✦ Pro button stays beside Review; once Pro is on it's gone. Teachers and parents get
@@ -31,7 +32,7 @@ import { AI_PROMPT, parseExams, type FoundExam } from "./parse";
      .rvlater > button[data-rv-pick]  later exams, each starting its own cram
      .rvbooks > button[data-rv-book]  notebooks to practice from, for an exam that isn't tied to one
      .rvadd                       "Add your exam dates": [data-rv=paste], [data-rv=cal]
-     .rvtiles > .rvtile[.locked]  Review games / Lecture summary; .rvlock is the ✦ Pro badge on a locked tile
+     .rvtiles > .rvtile[.locked]  Review games / Note review / Lecture summary; .rvlock is the ✦ Pro badge on a locked tile
      .rvrecall                    the "N due in Recall" link
      .exback > .exsheet           the paste card: .exprompt (code + #exCopy), #exIn, .exfound > .exrow[.past], #exSave,
                                   .exskip (lines it couldn't read), .exfine */
@@ -54,7 +55,7 @@ export function initReview(h: ReviewHandlers) {
   addEventListener("hashchange", closeReview);
 }
 
-function openProOn(tab?: "games" | "summary") {
+function openProOn(tab?: "games" | "review" | "summary") {
   closeReview();
   void import("../pro/pro").then(m => m.openPro({ tab, openNote: H!.openNote, onClose: H!.refresh }));
 }
@@ -106,10 +107,10 @@ function menuHTML() {
       : `<p class="rvnote">${solo ? "Add the date of what you're getting ready for" : "Add your exam dates"} to get a countdown and a cram that starts in one tap.</p>
         <div class="rvadd"><button class="btn primary" data-rv="paste">Paste from your AI</button><button class="btn" data-rv="cal">Add on the calendar</button></div>`}
   </section>`;
-  const tile = (t: "games" | "summary", icon: string, name: string, sub: string) =>
+  const tile = (t: "games" | "review" | "summary", icon: string, name: string, sub: string) =>
     `<button class="rvtile${pro ? "" : " locked"}" data-rv="${t}"${pro ? "" : ` aria-label="${name}, comes with Pro"`}><span class="rvico" aria-hidden="true">${icon}</span><span class="rvt">${name}<small>${sub}</small></span>${pro ? "" : `<span class="rvlock" aria-hidden="true">✦ Pro</span>`}</button>`;
   return `<h5>Review</h5>${cramHTML}
-    <div class="rvtiles">${tile("games", "🎮", "Review games", "Play with what you marked")}${tile("summary", "🎙️", "Lecture summary", "A lecture becomes marked notes")}</div>
+    <div class="rvtiles">${tile("games", "🎮", "Review games", "Play with what you marked")}${tile("review", "📝", "Note review", "A tutor's read of a note")}${tile("summary", "🎙️", "Lecture summary", "A lecture becomes marked notes")}</div>
     ${due ? `<button class="linkbtn rvrecall" data-rv="recall">${due} due in Recall</button>` : ""}`;
 }
 function render() {
@@ -125,7 +126,7 @@ function render() {
   pop.querySelectorAll<HTMLButtonElement>("[data-rv-book]").forEach(b => b.onclick = () => { const x = list[pickFor ?? -1]; if (x) cram(x, b.dataset.rvBook!); });
   pop.querySelectorAll<HTMLButtonElement>("[data-rv]").forEach(b => b.onclick = () => {
     const what = b.dataset.rv;
-    if (what === "games" || what === "summary") openProOn(what);
+    if (what === "games" || what === "review" || what === "summary") openProOn(what);
     else if (what === "paste") { closeReview(); openExamPaste(); }
     else if (what === "cal") { closeReview(); openCalendar(); }
     else if (what === "recall") { closeReview(); H?.startRecall(); }

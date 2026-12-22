@@ -31,7 +31,7 @@ import { renderClasses } from "./home/classes";
 import { renderParents } from "./parents/parents";
 import { noticeParentAsks } from "./parents/studentSide";
 import { check as checkLive, startLiveNotices } from "./home/liveNotice";
-import { startCrewNotices } from "./friends/friends";
+import { openFriends, startCrewNotices } from "./friends/friends";
 import { initReview } from "./review/review";
 
 const stage = () => $("#stage")!;
@@ -43,6 +43,12 @@ async function route() {
   const revision = ++routeRevision;
   closeTeacher?.(); closeTeacher = null;
   const teacher = location.hash === "#teacher";
+  // #crew=CODE: a friend's crew invite link (src/friends/friends.ts); it opens the crew screen over home, ready to join
+  const crewCode = location.hash.match(/^#crew=([A-Za-z0-9]{7})$/)?.[1];
+  if (crewCode) {
+    history.replaceState(null, "", location.pathname + location.search);
+    if (getRole() !== "teacher" && getRole() !== "parent") { showHome(); openFriends({ join: crewCode.toUpperCase(), openNote }); return; }
+  }
   // #account: a link in from the classroom ("sign in"); it opens Settings over the home screen
   if (location.hash === "#account") { history.replaceState(null, "", location.pathname + location.search); showHome(); openSettings("account", refresh); return; }
   // a teacher's home is the presentations side; Worksheets (#teacher) and any note link still open here
@@ -292,7 +298,7 @@ async function boot() {
   const tb = $("#themeBtn")!, labelTheme = () => tb.setAttribute("aria-label", isDark() ? "Switch to light mode" : "Switch to dark mode");
   tb.onclick = toggleTheme; onTheme(labelTheme); labelTheme();
   const pb = $("#paletteBtn"); if (pb) pb.onclick = () => toggleThemePicker(pb);
-  addEventListener("hashchange", closeThemePicker);
+  addEventListener("hashchange", () => closeThemePicker());
   const join = $("#discussionJoin") as HTMLAnchorElement;
   const pres = $("#presentationsLink") as HTMLAnchorElement;
   join.href = "#classes"; pres.href = classroomUrl("teacher");

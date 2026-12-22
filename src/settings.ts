@@ -5,8 +5,6 @@ import { blockedCount, course, exportAll, liveCourses, pendingCount, putCourse, 
 import { createClass, currentUser, deleteAccountData, reuploadAfterErase, signIn, signOut, syncConfigured, verifyCode } from "./sync";
 import { MAX_BACKUP_BYTES, validateBackup } from "./backup";
 import { $, armButton, esc, toast } from "./util";
-import { setTheme, themeChoice, type ThemeChoice } from "./theme";
-import { themeCardsHTML, wireThemeCards } from "./themePicker";
 import { legalUrl } from "./legal";
 import { classroomUrl, getRole, rolesOn, setRole, type Role } from "./role";
 import { openClassroom } from "./classroom/open";
@@ -65,12 +63,7 @@ export async function openSettings(section?: string, onChanged?: () => void) {
       ${user && !state.meta.erasedAt && blockedCount() ? `<div class="restorebox" role="alert"><p><b>${blockedCount()} item${blockedCount() === 1 ? "" : "s"} couldn't upload.</b> ${blockedReasons()} They are kept on this device and aren't counted as saved, so this device's copy can't be removed until they're fixed.</p><div class="row"><button class="btn" data-export>Download a backup</button>${[...state.blocked.values()].includes("refused") ? `<button class="btn" id="sRekey">Upload them as new copies</button>` : ""}</div></div>` : ""}
       ${parent ? "" : `<label class="field">Your name${role === "individual" ? "" : sides ? " (shown on class leaderboards and to a parent you connect)" : " (shown on class leaderboards)"}<input id="sName" maxlength="40" value="${esc(state.meta.displayName)}" placeholder="First name"></label>`}
     </section>
-    ${role === "student" && sides ? parentsSectionHTML() : ""}
-    <section><h3>Appearance</h3>
-      <div class="thgrid" id="sPalette" role="group" aria-label="App theme">${themeCardsHTML()}</div>
-      <div class="seg themeseg" id="sTheme" role="radiogroup" aria-label="Theme">${(["system", "light", "dark"] as const).map(t => `<button role="radio" data-theme-pick="${t}" aria-checked="${themeChoice() === t}">${t === "system" ? "Match device" : t === "light" ? "Light" : "Dark"}</button>`).join("")}</div>
-      <p class="muted">Saved on this device only. Each note can have its own sheet colour too: open a note, then Page → Sheet colour.</p>
-    </section>
+    ${role === "student" ? parentsSectionHTML(!sides) : ""}
     <section><h3>Help</h3>
       <div class="row">${role !== "teacher" && !parent ? `<button class="btn" id="sTour">Take the marker tour</button>` : ""}<button class="btn" id="sFeedback">Send feedback</button></div>
     </section>
@@ -95,13 +88,6 @@ export async function openSettings(section?: string, onChanged?: () => void) {
   panel.querySelectorAll<HTMLButtonElement>("[data-export]").forEach(b => b.onclick = () => ($("#sExport", panel!) as HTMLButtonElement | null)?.click());
   const tour = $("#sTour", panel); if (tour) tour.onclick = () => { closeSettings(); dispatchEvent(new Event("lb-start-tour")); };
   $("#sFeedback", panel)!.onclick = () => { closeSettings(); openFeedback(); };
-  panel.querySelectorAll<HTMLElement>("[data-theme-pick]").forEach(b => b.onclick = () => {
-    setTheme(b.dataset.themePick as ThemeChoice);
-    panel!.querySelectorAll("[data-theme-pick]").forEach(x => x.setAttribute("aria-checked", String(x === b)));
-    $("#sPalette", panel!)!.innerHTML = themeCardsHTML();
-  });
-  const pal = $("#sPalette", panel)!;
-  wireThemeCards(pal, () => { pal.innerHTML = themeCardsHTML(); }, false);
   $("#sRole", panel)?.addEventListener("click", e => {
     const to = (e.target as HTMLElement).closest<HTMLElement>("[data-to]")?.dataset.to as Role | undefined;
     if (!to || to === role) return;
