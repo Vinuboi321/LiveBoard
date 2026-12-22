@@ -531,7 +531,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     await r.click("#tourSkip"); await r.waitForSelector("#tour", { state: "detached" });
     ok(await r.isVisible("#discussionJoin") && await r.isVisible("#calBtn") && await r.isVisible("#frBtn") && !(await r.isVisible("#teacherLink")), "it has classes, the calendar and the crew, and no teaching tools");
     await r.click("#settingsBtn"); await r.waitForSelector("#account .acctkind");
-    ok(/Personal account/.test(await r.textContent("#account .acctkind")) && !(await r.$("#sRole")) && !(await r.$("#sParents")), "Settings → Account shows the personal account, with no Just me, Student, Parent or Teacher to pick, and no parents to connect");
+    ok(/Personal account/.test(await r.textContent("#account .acctkind")) && !(await r.$("#sRole")) && !(await r.isVisible("#parents")), "Settings → Account shows the personal account, with no Just me, Student, Parent or Teacher to pick, and no parents to connect");
     await r.keyboard.press("Escape");
     await r.evaluate(() => localStorage.setItem("liveboard-role", "teacher")); // as if this device had picked Teacher before
     await r.goto(BASE + "?as=parent"); await r.waitForSelector(".fcard");

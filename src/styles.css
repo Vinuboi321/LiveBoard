@@ -666,7 +666,7 @@ details.src mark { background: color-mix(in srgb, var(--tc) 25%, transparent); c
 .btn { border: 1px solid var(--line); background: var(--paper); border-radius: 10px; padding: 8px 14px; font-weight: 600; font-size: 14px; cursor: pointer; display: inline-block; }
 .btn.primary { background: var(--cobalt); color: var(--oncobalt); border-color: var(--cobalt); }
 .btn.small { padding: 4px 10px; font-size: 12.5px; }
-.btn.danger { color: var(--bad); align-self: flex-start; }
+.btn.danger { color: color-mix(in srgb, var(--bad) 80%, var(--ink)); align-self: flex-start; } /* the plain red is 3.9:1 on white; this passes 4.5:1 in every theme */
 .clist { display: flex; flex-direction: column; gap: 6px; }
 .crow { display: flex; align-items: center; gap: 8px; }
 .cname { flex: 1; min-width: 0; border: 1px solid transparent; background: none; border-radius: 8px; padding: 5px 8px; font: 600 13px var(--mono); }
@@ -1793,7 +1793,7 @@ body:has(.morning .lbpop:not([hidden])) :is(.rslip, .rotunda, .crewtab) { z-inde
 .fedit > .muted { margin: 14px 0 0; }
 .fedit-acts { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
 .fedit-acts span { flex: 1; }
-.btn.danger-quiet { color: var(--bad); border-color: transparent; background: none; padding-left: 0; }
+.btn.danger-quiet { color: color-mix(in srgb, var(--bad) 80%, var(--ink)); border-color: transparent; background: none; padding-left: 0; }
 .fedit :is(button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (hover: hover) { .fe-bg:hover, .fe-ic:hover { border-color: var(--ink); } }
 @media (max-width: 560px) { .fedit-body { grid-template-columns: 1fr; } .fedit-preview { min-height: 150px; } .fedit { padding: 18px; } }
