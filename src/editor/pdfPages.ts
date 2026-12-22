@@ -157,7 +157,7 @@ export function mountPdf(host: HTMLElement, n: Note, opts: Opts) {
       return hl + `<button class="pin pdfpin" data-pin="${m.id}" aria-label="Open marker" style="left:${(last[0] + last[2]) * 100}%;top:${last[1] * 100}%"></button>`;
     }).join("");
     marks.querySelectorAll<HTMLElement>("[data-pin],[data-marker]").forEach(el => {
-      paintPin(el);
+      paintPin(el, true);
       const m = state.markers.get(el.dataset.pin || el.dataset.marker!);
       if (m) el.style.setProperty("--tc", `var(--t-${m.type})`);
       el.onclick = e => { e.stopPropagation(); const id = el.dataset.pin || el.dataset.marker!; opts.openBox(id, marks.querySelector(`[data-pin="${CSS.escape(id)}"]`)); };
