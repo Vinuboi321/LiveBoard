@@ -11,7 +11,7 @@ import { Diagram, MarkerMark, MarkerOutput, Picture, Pin, repaintAll } from "./e
 import { isPicture, NOTE_PICTURE_BUDGET, shrink } from "./picture";
 import { aiAvailable, closeBox, contextActions, openBox, runIntent, setOpenNote, setPendingOpen, takePendingOpen, TYPE_INFO } from "./markerBox";
 import { dropFreeMarker, giveOutputIds, markRange, moveFreeMarker, outputsInDoc, pdfLayer, pinIds, setEditor } from "./ops";
-import { courseColor, deleteNote, liveCourses, liveMarkers, markersOf, newCourse, newMarker, note, onChange, onRemote, patchNote, putMarker, putMeta, putNote, recordOpened, reconcilePins, state } from "../store";
+import { courseColor, deleteNote, keepUnsaved, liveCourses, liveMarkers, markersOf, newCourse, newMarker, note, onChange, onRemote, patchNote, putMarker, putMeta, putNote, recordOpened, reconcilePins, state } from "../store";
 import type { Marker, Note, Paper } from "../types";
 import { fingerprint, gradeMarker } from "../study";
 import { findCandidates, type Candidate } from "./suggest";
@@ -179,6 +179,10 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   plusBtn.textContent = "+";
   document.body.append(placeBtn, plusBtn);
 
+  const plainNow = () => { // the note's words, for search, recall and AI
+    const written = ed!.getText({ blockSeparator: "\n" }), pdf = (state.notes.get(id) || n).pdf;
+    return (pdf ? pdfPlain(pdf) + "\n\n" + written : written).slice(0, 200000);
+  };
   const save0 = debounce(() => {
     if (!ed) return;
     dirty = false;
@@ -192,12 +196,10 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     baseRev = cur?.rev ?? baseRev;
     const doc = ed.getJSON();
     n = { ...n, doc };
-    const written = ed.getText({ blockSeparator: "\n" });
-    const pdf = (state.notes.get(id) || n).pdf;
-    patch({ doc, html: null, plain: (pdf ? pdfPlain(pdf) + "\n\n" + written : written).slice(0, 200000) });
+    patch({ doc, html: null, plain: plainNow() });
     syncPassages();
     recordRevisions();
-  }, 600);
+  }, 600, 2500); // and at least every 2.5 seconds while typing without a pause
   const save = Object.assign(() => { dirty = true; save0(); }, { flush: () => { if (dirty || !n.doc) save0.flush(); } });
   flushSave = () => save.flush();
   /* Another device's version replaced this note: show it, unless there are unsaved edits (then the save keeps both). */
@@ -220,7 +222,10 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     if (t && document.activeElement !== t) t.value = r.title;
   }));
   const onHide = () => { if (document.visibilityState === "hidden") save.flush(); };
-  const onPageHide = () => save.flush();
+  const onPageHide = () => {
+    if (dirty && ed) keepUnsaved(id, baseAt, ed.getJSON(), plainNow()); // the save below is cut off when the page really closes
+    save.flush();
+  };
   document.addEventListener("visibilitychange", onHide);
   addEventListener("pagehide", onPageHide);
   cleanup.push(() => { document.removeEventListener("visibilitychange", onHide); removeEventListener("pagehide", onPageHide); });
@@ -258,6 +263,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   }
   cleanup.push(() => save.flush());
 
+  let lastPins = ""; // which markers are in the text, to notice one placed or removed
   ed = new Editor({
     element: $("#editor", stage)!,
     extensions: [
@@ -284,12 +290,17 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
         return true;
       }
     },
-    onUpdate: () => { save(); reconcilePins(id, pinIds()); layoutRail(); updateFloat(); refreshSuggestions(); },
+    onUpdate: () => {
+      save();
+      const pins = [...pinIds()].join();
+      if (pins !== lastPins) { lastPins = pins; setTimeout(() => save.flush(), 0); } // a marker placed or removed is saved at once
+      reconcilePins(id, pinIds()); layoutRail(); updateFloat(); refreshSuggestions(); },
     onSelectionUpdate: () => updateFloat(),
     onBlur: () => setTimeout(updateFloat, 120),
     onFocus: () => updateFloat()
   });
   setEditor(ed);
+  lastPins = [...pinIds()].join();
   if (n.pdf) mountPdf($("#ewrap", stage)!, n, { openBox: (mid, el) => openBox(mid, el), isTesting: () => testing });
   /* handwriting: the Pencil always writes; a loop drawn with the "mark handwriting" tool puts a marker on what it caught */
   mountInk($("#paper", stage)!, $("#ewrap", stage)!, id, {

@@ -74,7 +74,41 @@ export async function openStore(owner: string | null) {
   if (db.name !== dbNameFor(owner)) { db.close(); db = new LiveBoardDB(dbNameFor(owner)); }
   state.owner = owner;
   await loadAll();
+  await recoverUnsaved();
   listenToOtherTabs();
+}
+
+/* ---------- the last moment before the page closes ----------
+   A database write that starts while the page is closing is cut off, so whatever was typed or marked just before a reload
+   or a closed tab was lost. The open note is kept in localStorage instead, which is written before the page goes, and
+   put into the database (with its upload entry, like any edit) the next time this database opens. One per database, so
+   it never crosses accounts. */
+type Unsaved = { id: string; base: number; at: number; doc: unknown; plain: string };
+const unsavedKey = (name: string) => `lb-unsaved:${name}`;
+/** `base`: the note's updatedAt when the edits began. */
+export function keepUnsaved(id: string, base: number, doc: unknown, plain: string) {
+  try { localStorage.setItem(unsavedKey(db.name), JSON.stringify({ id, base, at: Date.now(), doc, plain } satisfies Unsaved)); } catch { /* full or blocked: the ordinary save may still land */ }
+}
+async function recoverUnsaved() {
+  let u: Unsaved | null = null;
+  try { u = JSON.parse(localStorage.getItem(unsavedKey(db.name)) || "null"); } catch { /* damaged or blocked: nothing to bring back */ }
+  if (!u) return;
+  const cur = state.notes.get(u.id);
+  // gone or deleted: nothing to add to. As new as the edits: the ordinary save landed after all.
+  if (cur && !cur.deleted && u.doc && cur.updatedAt < u.at) {
+    if (cur.updatedAt === u.base) await putNote({ ...cur, doc: u.doc as Note["doc"], html: null, plain: String(u.plain || "").slice(0, 200000) });
+    else { // it changed somewhere else in between: keep both, never write over the other version
+      const t = Date.now();
+      await putNote({ ...cur, id: uid(), title: `${cur.title} (unsaved changes)`.slice(0, 140), doc: withoutPins(u.doc) as Note["doc"], html: null, plain: String(u.plain || "").slice(0, 200000), conflictOf: cur.id, rev: undefined, createdAt: t, openedAt: t, updatedAt: t });
+    }
+  }
+  try { localStorage.removeItem(unsavedKey(db.name)); } catch { /* storage blocked */ }
+}
+/** A copy of a note must not carry the original's markers: their pins and highlights come out, the words stay. */
+function withoutPins(d: unknown): unknown {
+  if (!d || typeof d !== "object") return d;
+  const { content, marks, ...rest } = d as { content?: { type?: string }[]; marks?: { type?: string }[] };
+  return { ...rest, ...(marks ? { marks: marks.filter(m => m.type !== "marker") } : {}), ...(content ? { content: content.filter(c => c.type !== "pin").map(withoutPins) } : {}) };
 }
 
 /* ---------- other tabs ----------
@@ -444,11 +478,13 @@ export async function restoreBackup(b: { notes: Note[]; markers: Marker[]; cours
 export async function deleteLocalDb(name: string) {
   if (db.name === name) db.close();
   await Dexie.delete(name);
+  try { localStorage.removeItem(unsavedKey(name)); } catch { /* storage blocked */ }
 }
 export async function wipeLocal() {
   const name = db.name;
   db.close();
   await Dexie.delete(name);
+  try { localStorage.removeItem(unsavedKey(name)); } catch { /* storage blocked */ }
   location.hash = "";
   location.reload();
 }
