@@ -310,7 +310,8 @@ html.cramming { overflow: hidden; }
 body:has(.rsback) .livenotice { display: none; } /* recall has the screen; the lesson notice waits */
 
 /* the sheet: the question on a card, in front of its course's hill, and the run of questions beside it */
-.rsback { --hc: var(--g6); }
+.rsback { --hc: var(--g6); padding: 0; place-items: stretch start; }
+.rspanel { width: min(1240px, 88vw); height: 100%; border-width: 0 1px 0 0; border-radius: 0 var(--r-dialog) var(--r-dialog) 0; }
 .rsbar { position: absolute; z-index: 1; inset: 0 0 auto; height: 4px; }
 .rsbar i { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: var(--cobalt); transition: width .5s var(--ease); }
 .rshead > div:first-child { display: flex; flex-direction: column-reverse; }
@@ -357,6 +358,7 @@ body:has(.rsback) .livenotice { display: none; } /* recall has the screen; the l
 .rsside li[data-st="got"] i { background: var(--s); }
 .rsside li[data-st="again"] i { background: linear-gradient(transparent 50%, color-mix(in srgb, var(--c) 60%, var(--paper)) 50%); }
 @media (max-width: 860px) {
+  .rspanel { width: 94vw; }
   .rsbody { grid-template-columns: minmax(0, 1fr); padding: 0 16px 16px; }
   .rsside { display: none; }
   .rsstage { padding: 16px 14px 48px; }
@@ -474,7 +476,7 @@ body:has(.rsback) .livenotice { display: none; } /* recall has the screen; the l
 .cempty { margin: 0; color: var(--muted); font-size: 14.5px; }
 .cwritten { display: flex; flex-direction: column; align-items: flex-start; font-size: 14.5px; margin-top: -8px; } .cwritten button { min-height: var(--tap); text-align: left; }
 .caladd { display: flex; flex-direction: column; gap: 9px; padding: 12px; border-radius: var(--r-card); background: var(--paper); }
-.caladd :is(input:not([type="checkbox"]), select) { min-width: 0; min-height: var(--tap); border: 1px solid color-mix(in srgb, var(--ink) 28%, var(--paper)); border-radius: var(--r-control); background: var(--paper); color: var(--ink); font: 15px var(--display); padding: 8px 11px; }
+.caladd :is(input:not([type="checkbox"]), select) { min-width: 0; height: var(--tap); border: 1px solid color-mix(in srgb, var(--ink) 28%, var(--paper)); border-radius: var(--r-control); background: var(--paper); color: var(--ink); font: 15px var(--display); padding: 8px 11px; }
 .caladd input::placeholder { color: var(--muted); opacity: 1; }
 .caladd .btn, .caladd .linkbtn { min-height: var(--tap); }
 .crowin { display: flex; gap: 8px; flex-wrap: wrap; }
