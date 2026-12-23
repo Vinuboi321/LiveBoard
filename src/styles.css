@@ -60,6 +60,7 @@ button:disabled { cursor: default; opacity: .6; }
   header.top .syncstate { position: absolute; left: 50%; top: calc(100% - 5px); translate: -50% 0; max-width: calc(100vw - 32px); padding-block: 1px; background: var(--paper); }
   body:has(.mapview, .shelf) .syncstate { visibility: hidden; }
 }
+@media (max-width: 350px) { header.top .syncstate { padding-inline: 5px; font-size: 10px; } }
 .iconbtn { border: 1px solid var(--line); background: var(--paper); border-radius: 50%; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; }
 .iconbtn svg { width: 18px; height: 18px; }
 /* fingers: the header's buttons keep their size and take a 44px tap, with room between them so no two share it */
