@@ -28,6 +28,7 @@ twelve of them in 33 themes, light and dark, for contrast. "Fixed" means fixed i
    a file at a time.*
 8. **Small print is too small.** 9px to 10.5px type appears in about 80 rules, mostly uppercase mono labels.
 9. **Two notices land in the same corner.** A pop quiz overlaps a live lesson when the lesson's text wraps; on a phone every notice shares one spot.
+   *Fixed: one tray (`src/notices.ts`) stacks them by urgency, one at a time on a phone.*
 10. **`src/styles.css` was 3,600 lines in the order things were built** (now split, see Workstreams)**.** One component can be styled in three places (the home top
     line in four), and 90 `!important`s hold it together.
 11. **Emoji stand in for icons** on Review's tiles, beside drawn icons everywhere else.

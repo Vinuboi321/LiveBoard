@@ -7,6 +7,8 @@ import { $, agoLong, esc, toast } from "../util";
 import { myWeek, points, POINTS, weekStart, watchPages, type Tally } from "./progress";
 import { mates, practiceMates, PRACTICE_ME, type CrewInfo, type Link, type Mates } from "./mates";
 import { hasIcon, ic } from "../icons";
+import { seenFor } from "../notices";
+import { hillsideSVG, stemSVG } from "../gardenArt";
 import { qrSvg } from "./qr";
 import { initial, lobby, playDuel, type DuelEnd } from "./duel";
 import { playVsGame, raceChart } from "./vsgame";
@@ -53,6 +55,8 @@ const OLD_ICONS: Record<string, string> = { "🏆": "trophy", "⚔️": "swords"
 const feedIcon = (e: string) => (hasIcon(e) ? e : OLD_ICONS[e] || "sparkle");
 /** A steady colour for a person, from their id. */
 function colorOf(id: string) { let h = 0; for (const c of id) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; return COLORS[Math.abs(h) % COLORS.length]; }
+/** A challenge carries only a name, so their colour comes from who that is among your people. */
+const nameColor = (name: string) => { const m = (list || []).find(x => x.name === name); return m ? colorOf(m.userId) : "var(--cobalt)"; };
 let sessionReady = false;
 const fmt = (n: number) => n.toLocaleString();
 
@@ -160,7 +164,7 @@ function render() {
         </div>
         <div class="frpanel" role="tabpanel">${tab === "board" ? boardTab(w) : tab === "duels" ? duelsTab() : crewTab()}</div>`}
       </div>
-      <aside class="frfeed"><h3>Activity</h3>${crew.feed.length ? `<ol>${crew.feed.slice(0, 16).map(e => `<li><span class="fe" aria-hidden="true">${ic(feedIcon(e.emoji))}</span><span>${esc(e.text)}<small>${agoLong(e.at)}</small></span></li>`).join("")}</ol>` : `<p class="frnone">Finished pages, games and your crew show up here.</p>`}
+      <aside class="frfeed">${page ? "" : yourPages(w)}<h3>Activity</h3>${crew.feed.length ? `<ol>${crew.feed.slice(0, 16).map(e => `<li><span class="fe" aria-hidden="true">${ic(feedIcon(e.emoji))}</span><span>${esc(e.text)}<small>${agoLong(e.at)}</small></span></li>`).join("")}</ol>` : `<p class="frnone">Finished pages, games and your crew show up here.</p>`}
         <p class="frfine">Your goal and this feed are kept on this device. Your crew, classmates and games go through your account.</p></aside>
     </div></section>`;
   wire(el);
@@ -184,9 +188,9 @@ function countUp(root: HTMLElement) {
 function meCard(w: ReturnType<typeof myWeek>) {
   const g = crew.goal, pct = Math.round((100 * w.pages) / g), hit = w.pages >= g;
   const tile = (m: Metric, icon: string, n: number, label: string, pts: number) =>
-    `<button class="frtile" data-m="${m}" data-metric-go="${m}" title="Rank the leaderboard by ${label}"><i aria-hidden="true">${ic(icon)}</i><b data-count="${n}">${n}</b><span>${label}</span><em>+${pts} each</em></button>`;
+    `<button class="frtile" data-m="${m}" data-metric-go="${m}" title="Rank the leaderboard by ${label}"><i aria-hidden="true">${ic(icon)}</i><span><b data-count="${n}">${n}</b> ${label}</span><em>+${pts} each</em></button>`;
   return `<div class="frme ${hit ? "hit" : ""}" data-pages="${w.pages}">
-    <div class="frmering">${ring(pct, hit ? "var(--good)" : "var(--cobalt)", "", 112)}<span class="frmeval"><span><b data-count="${w.pages}">${w.pages}</b><small>of <span class="frgoaln">${g}</span><br>pages</small></span></span><span class="frmedal" aria-hidden="true">${ic("trophy")}</span></div>
+    <div class="frmering">${ring(pct, hit ? "var(--good)" : "var(--cobalt)", "", 104)}<span class="frmeval"><span><b data-count="${w.pages}">${w.pages}</b><small>of <span class="frgoaln">${g}</span><br> pages</small></span></span><span class="frmedal" aria-hidden="true">${ic("trophy")}</span></div>
     <div class="frmestats">
       <div class="frmetop">
         <div class="frpts"><b data-count="${w.points}">${fmt(w.points)}</b><span>points this week<span class="frhitnote"> · goal hit!</span></span></div>
@@ -194,12 +198,15 @@ function meCard(w: ReturnType<typeof myWeek>) {
       </div>
       ${nudge(w)}
       <div class="frtiles">${tile("pages", "page", w.pages, w.pages === 1 ? "page done" : "pages done", POINTS.page)}${tile("markers", "pin", w.markers, w.markers === 1 ? "marker placed" : "markers placed", POINTS.marker)}${tile("mastered", "check", w.mastered, "mastered", POINTS.mastered)}</div>
-    </div>
-    <div class="frgoing"><h4>Pages in progress</h4>
+    </div></div>`;
+}
+/** Your own pages: the ones you're partway through, then the ones finished this week. */
+function yourPages(w: ReturnType<typeof myWeek>) {
+  return `<div class="frgoing"><h3>Your pages</h3>
       ${w.going.length ? w.going.map(goingPage).join("")
         : `<p class="frnone">${w.pages ? "Every page you worked on this week is finished." : "Write a page or place markers, and it shows up here as you go."}</p>`}
       ${finishedPages(w, 4)}
-    </div></div>`;
+    </div>`;
 }
 /** A page you're partway through: how far, and what's left to finish it. */
 const goingPage = (g: ReturnType<typeof myWeek>["going"][number]) => `<button class="frpage" ${openNoteFn ? `data-open="${g.n.id}"` : "disabled"} title="${openNoteFn ? "Open this page" : ""}">
@@ -267,11 +274,11 @@ function boardTab(w: Tally) {
   const top = Math.max(1, goalLine, ...rs.map(value));
   const podium = rs.length >= 3 ? rs.slice(0, 3) : [];
   const rest = podium.length ? rs.slice(3) : rs;
+  // the top three as plants: taller the more they've done, with a leaf for each finished page
   const pod = (r: Row, place: number) => `<div class="frpod p${place} ${r.me ? "me" : ""}" style="--c:${r.color};--i:${3 - place}" data-v="${value(r)}">
-      ${place === 1 && value(r) ? `<span class="frcrown" aria-hidden="true">${ic("crown")}</span>` : ""}<button class="frpwhob" data-profile="${r.key}" title="See ${r.me ? "your" : `${esc(r.name)}'s`} week and markers">${av(r, "frpav")}
-      <b class="frpname">${esc(r.name)}${r.me && r.name !== "You" ? " <small>(you)</small>" : ""}</b></button>
-      <span class="frpval"><b data-count="${value(r)}">${fmt(value(r))}</b> ${UNIT[metric]}</span>${duelBtn(r)}
-      <div class="frped"><span>${place}</span></div></div>`;
+      <button class="frpwhob" data-profile="${r.key}" title="See ${r.me ? "your" : `${esc(r.name)}'s`} week and markers"><span class="frpval"><b data-count="${value(r)}">${fmt(value(r))}</b> ${UNIT[metric]}</span>
+      <span class="frpbloom">${av(r, "frpav")}<i class="frplaceno">${place}</i></span>${stemSVG(34 + 78 * (value(r) / top), r.t.pages, place === 2 ? -6 : 6)}
+      <b class="frpname">${esc(r.name)}${r.me && r.name !== "You" ? " <small>(you)</small>" : ""}</b></button>${duelBtn(r)}</div>`;
   return `<div class="frmetric" role="group" aria-label="Rank by">${METRICS.map(([k, l, e]) => `<button data-metric="${k}" aria-pressed="${metric === k}">${ic(e)} ${l}</button>`).join("")}</div>
     ${podium.length ? `<div class="frpodium" aria-label="Top three this week">${pod(podium[1], 2)}${pod(podium[0], 1)}${pod(podium[2], 3)}</div>` : ""}
     ${rest.length ? `<div class="frboard" aria-label="This week">${rest.map((r, k) => { const i = k + (podium.length ? 3 : 0); return `<div class="frbar ${r.me ? "me" : ""}" style="--c:${r.color};--d:${k * 60}ms" data-row="${r.key}" data-v="${value(r)}">
@@ -281,7 +288,7 @@ function boardTab(w: Tally) {
       <span class="frtrack"><i style="width:${Math.max(2, (100 * value(r)) / top)}%"></i>${goalLine ? `<u style="left:${(100 * goalLine) / top}%" title="Your goal"></u>` : ""}</span>
       <b>${fmt(value(r))}</b>${duelBtn(r) || "<span></span>"}</div>`; }).join("")}</div>` : ""}
     ${rs.length === 1 ? `<div class="frhint">It's just you so far. <button class="linkbtn" data-invite>Add a friend</button> or <button class="linkbtn" data-tab="duels">find classmates</button> to race this week.</div>` : ""}
-    ${rs.length > 1 ? `<p class="frtip">Tap anyone to see their week up close${list?.some(m => m.sharesMap) ? ", and the markers they've placed lately" : ""}.</p>` : ""}
+    ${rs.length > 1 ? `<p class="frtip">${podium.length ? "Each leaf is a finished page. " : ""}Tap anyone to see their week up close${list?.some(m => m.sharesMap) ? ", and the markers they've placed lately" : ""}.</p>` : ""}
     <p class="frfine">Points: ${POINTS.page} a finished page, ${POINTS.marker} a marker placed, ${POINTS.mastered} a marker mastered. Your crew's numbers come from all their notes; classmates' from the course they linked to the class.</p>`;
 }
 
@@ -395,7 +402,7 @@ function duelsTab() {
     ${yourTurn.length ? `<h4 class="frh">Your turn</h4><div class="frchs">${yourTurn.map(c => chCard(c, "turn")).join("")}</div>` : ""}
     <h4 class="frh">Your crew and classmates</h4>
     ${list.length ? [...byClass].map(([cls, ms]) => `<div class="frclass"><span class="frclassname">${esc(cls)}</span><div class="frmates">${ms.map(m => `<div class="frmate">
-        <span class="frmav">${initial(m.name)}</span><div class="frmwho"><button class="frnmb" data-profile="m-${m.userId}" title="See ${esc(m.name)}'s week and markers"><b>${esc(m.name)}</b></button>${counts(m)}</div>
+        <span class="frmav" style="--c:${colorOf(m.userId)}">${initial(m.name)}</span><div class="frmwho"><button class="frnmb" data-profile="m-${m.userId}" title="See ${esc(m.name)}'s week and markers"><b>${esc(m.name)}</b></button>${counts(m)}</div>
         <div class="frmbtns"><button class="btn small" data-challenge="${m.userId}" data-mode="async" title="Same questions, one after the other">${ic("target")} Beat my score</button><button class="btn small primary" data-challenge="${m.userId}" data-mode="live" title="Play at the same time">${ic("bolt")} Live 1v1</button></div></div>`).join("")}</div></div>`).join("")
       : `<div class="frempty small"><h3>No one to play yet</h3><p>Games are for your crew and the people in your classes. Add a friend with your link, or join a class from <b>Classes</b>.</p><div class="row"><button class="btn primary" data-invite>${ic("userPlus")} Add a friend</button><button class="btn" data-practice>Practice against a sample classmate</button></div></div>`}
     ${waiting.length ? `<h4 class="frh">Waiting on them</h4><div class="frchs">${waiting.map(c => chCard(c, "wait")).join("")}</div>` : ""}
@@ -426,7 +433,7 @@ function needPro() {
   return false;
 }
 function chCard(c: Challenge, as: "turn" | "wait" | "done") {
-  const n = c.questions.length, head = `<span class="frmav sm">${initial(c.them)}<i class="frgi" title="${esc(gname(c))}">${ic(GAME_INFO[c.game].icon)}</i></span>`;
+  const n = c.questions.length, head = `<span class="frmav sm" style="--c:${nameColor(c.them)}">${initial(c.them)}<i class="frgi" title="${esc(gname(c))}">${ic(GAME_INFO[c.game].icon)}</i></span>`;
   const what = `${esc(gname(c))}${c.title ? ` · ${esc(c.title)}` : ""}${c.game === "quiz" ? ` · ${n} questions` : ""}`;
   if (as === "turn") {
     const live = c.live && !c.mine && c.theirScore === null && fresh(c);
@@ -450,7 +457,7 @@ function composeView(v: Extract<View, { kind: "compose" }>) {
   const info = GAME_INFO[v.game], quiz = v.game === "quiz";
   return `<div class="frcompose">
     <button class="linkbtn back frcback" data-cancel-compose>${ic("back")} Back</button>
-    <div class="frcwho"><span class="frmav big">${initial(v.mate.name)}</span><div><span class="frkick">${esc(info.name)}</span><h3>Challenge ${esc(v.mate.name)}</h3><small>${esc(v.mate.className)}</small></div></div>
+    <div class="frcwho"><span class="frmav big" style="--c:${colorOf(v.mate.userId)}">${initial(v.mate.name)}</span><div><span class="frkick">${esc(info.name)}</span><h3>Challenge ${esc(v.mate.name)}</h3><small>${esc(v.mate.className)}</small></div></div>
     <div class="frgames" role="radiogroup" aria-label="Game">${CHALLENGE_GAMES.map(k => `<button role="radio" aria-checked="${v.game === k}" data-game="${k}" class="g-${k}"><span aria-hidden="true">${ic(GAME_INFO[k].icon)}</span><b>${esc(GAME_INFO[k].name)}</b><small>${esc(GAME_INFO[k].blurb)}</small></button>`).join("")}</div>
     <div class="frmodes" role="radiogroup" aria-label="How you'll play">
       <button role="radio" aria-checked="${v.live}" data-live="1"><span aria-hidden="true">${ic("bolt")}</span><b>Live 1v1</b><small>${quiz ? "Play at the same moment. You see when they answer, and the lead swings question by question." : "Play at the same moment and watch their score climb. Three right in a row hits their game; theirs hit yours."}</small></button>
@@ -490,7 +497,7 @@ function crewTab() {
   const practice = src.practice ? `<div class="frpractice"><span aria-hidden="true">${ic("users")}</span><div><b>Practice crew.</b> These friends are samples, so you can see how a crew works. ${syncConfigured() ? "Sign in to add your real friends." : "With an account, you could add real friends."}</div></div>` : "";
   const old = n ? `<div class="frlegacy"><span aria-hidden="true">${ic("restore")}</span><div><b>${n} friend${n === 1 ? "" : "s"} from the old crew</b> ${n === 1 ? "is" : "are"} still saved on this device, with numbers typed in by hand. Crews now show each friend's own notes, so nobody can change anyone else's numbers.</div><button class="btn small" data-clearold>Clear</button></div>` : "";
   const err = loadErr ? `<div class="frerr">${esc(loadErr)}</div>` : "";
-  if (!cm.length) return `${practice}${err}<div class="frempty"><div class="frempty-art" aria-hidden="true">${["users", "page", "trophy", "swords"].map((x, i) => `<span style="--i:${i}">${ic(x)}</span>`).join("")}</div><h3>Study's better with a crew</h3><p>Send a friend your link, or let them scan your code. Once they join, you'll see each other's finished pages and markers every week, race to your goals and challenge each other to games.</p><div class="row"><button class="btn primary big" data-invite>${ic("userPlus")} Add a friend</button></div></div>${old}`;
+  if (!cm.length) return `${practice}${err}<div class="frempty"><h3>Study's better with a crew</h3><p>Send a friend your link, or let them scan your code. Once they join, you'll see each other's finished pages and markers every week, race to your goals and challenge each other to games.</p><div class="row"><button class="btn primary big" data-invite>${ic("userPlus")} Add a friend</button></div><div class="frempty-art" aria-hidden="true">${hillsideSVG()}</div></div>${old}`;
   return `${practice}${err}<div class="frcrewhead"><div><h3>Your crew <b>${cm.length}</b></h3><p>Friends who joined with your link, and crews you joined. Everyone's week comes from their own notes and markers.</p></div><button class="btn primary" data-invite>${ic("userPlus")} Add a friend</button></div>
     <div class="frcards">${cm.map(crewCard).join("")}<button class="fradd" data-invite><span aria-hidden="true">${ic("userPlus")}</span><b>Add a friend</b><small>Share a link or QR code</small></button></div>${old}`;
 }
@@ -929,11 +936,9 @@ function notice(c: Challenge) {
   el.id = "duelnotice"; el.className = "duelnotice" + (c.live ? " live" : "");
   el.setAttribute("role", "status");
   el.innerHTML = `<span class="frmav">${initial(c.them)}</span><div><b>${esc(c.them)} ${c.live ? `wants to play ${esc(gname(c))} live` : `challenged you to ${esc(gname(c))}`}</b><small>${esc(c.title || gname(c))} · ${c.game === "quiz" ? `${c.questions.length} questions` : esc(GAME_INFO[c.game].blurb)}</small></div>
-    <button class="btn small primary" data-go>${c.live ? `${ic("bolt")} Join` : "Play"}</button><button class="iconbtn" data-x aria-label="Dismiss">${ic("x")}</button>`;
+    <button class="btn small primary" data-go>${c.live ? `${ic("bolt")} Join` : "Play"}</button><button class="lnx" data-x aria-label="Dismiss">×</button>`;
   document.body.appendChild(el);
   el.querySelector<HTMLButtonElement>("[data-go]")!.onclick = () => { el.remove(); openFriends({ tab: "duels", play: c.id }); };
   el.querySelector<HTMLButtonElement>("[data-x]")!.onclick = () => el.remove();
-  const life = c.live ? 60_000 : 15_000;
-  setTimeout(() => el.isConnected && el.classList.add("out"), life);
-  setTimeout(() => el.remove(), life + 600);
+  seenFor(el, c.live ? 60_000 : 15_000, () => { el.classList.add("out"); setTimeout(() => el.remove(), 600); });
 }

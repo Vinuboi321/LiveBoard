@@ -307,7 +307,6 @@ html.cramming { overflow: hidden; }
 /* on the one-line layout the calendar chip is just its icon and the countdown (the title is in its tooltip and panel) */
 @media (min-width: 1281px) { .calchip .calwhat { display: none; } }
 @media (max-width: 1280px) { .calchip .calwhat { max-width: 16ch; } }
-body:has(.rsback) .livenotice { display: none; } /* recall has the screen; the lesson notice waits */
 
 /* the sheet: the question on a card, in front of its course's hill, and the run of questions beside it */
 .rsback { --hc: var(--g6); padding: 0; place-items: stretch start; }
@@ -507,7 +506,6 @@ body:has(.rsback) .livenotice { display: none; } /* recall has the screen; the l
   .cday .cdots { display: flex; }
 }
 @media (max-height: 520px) and (min-width: 561px) { .cshead { flex-wrap: nowrap; } .cshead #calClose { order: 2; } .cshead::after { display: none; } .cwk { flex-basis: 20%; min-height: 0; } }
-body:has(.rsback) .quiznotice { display: none; }
 .rscard.quizcard .pill { letter-spacing: .06em; }
 .quizdone .qerr { color: var(--bad); }
 .bquiz { grid-column: 1 / -1; }
@@ -828,9 +826,9 @@ body:has(.fcback) .focuscue { display: none; }
 }
 .driftchip[data-state="undone"] { padding: 10px 18px; color: var(--drift-text); }
 .driftchip[data-state="undone"]::before { background: transparent; box-shadow: none; border: 1px solid currentColor; }
-/* one stack at the bottom: while the chip is up, toasts and notices that sit at the bottom rise above it instead of
+/* one stack at the bottom: while the chip is up, a toast rises above it (the notices do too, in people.css) instead of
    landing behind it (the chip is 50px tall, plus a 12px gap) */
-body:has(.driftchip) :is(#toast, .pagedone, .livenotice) { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px); }
+body:has(.driftchip) :is(#toast, .pagedone) { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px); }
 
 .sessiondone:has(.driftstrip) { max-height: calc(100dvh - 86px - env(safe-area-inset-bottom)); overflow-y: auto; }
 .driftstrip {
