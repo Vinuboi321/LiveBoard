@@ -565,7 +565,7 @@ body:has(.rsback) .quiznotice { display: none; }
 @media (prefers-reduced-motion: reduce) { .rring, .rotunda { animation: none; } }
 @media print { .rotunda, .fsback { display: none !important; } }
 
-.fspanel { --fc: var(--g5); }
+.fspanel { --fc: var(--g5); width: min(1260px, 100%); }
 .fsbody { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 26px 30px; }
 .fsacts { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; } .fsacts .btn { min-height: var(--tap); }
 .fsfind { display: flex; align-items: center; gap: var(--s-2); height: var(--tap); padding: 0 14px; border-radius: var(--r-round); border: 1px solid color-mix(in srgb, var(--ink) 28%, var(--paper)); background: var(--paper); color: var(--muted); }

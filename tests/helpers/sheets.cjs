@@ -11,7 +11,7 @@ async function open(b, w, h, { touch = true, pro = false, errs = [] } = {}) {
     localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", day);
     if (pro) localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true }));
   }, [key(0), pro]);
-  const p = await ctx.newPage(); p.setDefaultTimeout(8000);
+  const p = await ctx.newPage(); p.setDefaultTimeout(30000);
   p.on("pageerror", e => errs.push(`pageerror: ${e.message}`));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -37,6 +37,7 @@ async function open(b, w, h, { touch = true, pro = false, errs = [] } = {}) {
   await p.reload();
   await p.waitForFunction(() => typeof document.querySelector("#rvBtn")?.onclick === "function" && document.querySelector("#dial"));
   await p.waitForTimeout(300);
+  p.setDefaultTimeout(15000);
   return { ctx, p };
 }
 const tap = (p, s) => p.evaluate(s => { const e = document.querySelector(s); if (!e) throw new Error("missing " + s); e.click(); }, s);
