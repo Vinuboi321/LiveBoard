@@ -35,7 +35,7 @@ export function seenFor(el: HTMLElement, ms: number, gone: () => void) {
   let left = ms;
   const t = setInterval(() => {
     if (!el.isConnected) { clearInterval(t); return; }
-    if (document.hidden || !el.offsetParent) return;
+    if (document.hidden || !el.offsetParent || getComputedStyle(el).visibility === "hidden") return;
     if ((left -= 500) <= 0) { clearInterval(t); gone(); }
   }, 500);
 }

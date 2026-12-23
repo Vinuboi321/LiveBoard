@@ -96,6 +96,8 @@ const small = (p, sel) => p.evaluate(sel => {
     await ctx.close();
   };
   await Promise.all([["Chromium", chromium], ["WebKit", webkit]].map(async ([name, kind]) => {
+    // CI installs Chromium only; WebKit runs wherever it's installed (npx playwright install webkit)
+    if (name === "WebKit" && !require("fs").existsSync(kind.executablePath())) return console.log("(skipping WebKit: it isn't installed here)");
     const b = await kind.launch();
     await Promise.all([[1280, 800], [375, 667], [667, 375]].map(([w, h]) => run(name, b, w, h)));
     await b.close();
