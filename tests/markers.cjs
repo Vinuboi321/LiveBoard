@@ -197,6 +197,36 @@ const words = p => p.evaluate(() => { const out = [], w = document.createTreeWal
     await ctx.close();
   }
 
+  /* ----- the card's ••• button and its resize corner, side by side on a phone; the status chip's seal ----- */
+  for (const [what, opts] of [["a phone", { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }], ["a computer", {}]]) {
+    const { ctx, p } = await open(b, grid, opts), phone = !!opts.hasTouch;
+    for (const id of ["question-0", "question-2"]) { // mastered has Close out beside the button too
+      await p.evaluate(id => document.querySelector(`#editor .pin[data-pin="${id}"]`).click(), id); await p.waitForSelector(".mws #mMore"); await p.waitForTimeout(400);
+      const seal = await p.evaluate(() => { const r = e => document.querySelector(e).getBoundingClientRect(), s = r("#mMast svg.seal"), i = r("#mMast .wsseal"); return { w: s.width, off: Math.hypot(s.left + s.width / 2 - i.left - i.width / 2, s.top + s.height / 2 - i.top - i.height / 2) }; });
+      ok(seal.w >= 16 && seal.off < 1, `on ${what}, the status chip's seal is full size and in its place (${id}: ${seal.w.toFixed(1)}px, ${seal.off.toFixed(1)}px off)`);
+      const hit = await p.evaluate(phone => { const r = document.querySelector("#mMore").getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, w = phone ? Math.max(44, r.width) : r.width, h = phone ? Math.max(44, r.height) : r.height, miss = [];
+        for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) { const px = x + (w - 2) * (i / 8 - .5), py = y + (h - 2) * (j / 8 - .5), e = document.elementFromPoint(px, py); if (!e?.closest("#mMore")) miss.push(e?.className || "nothing"); }
+        return { x, y, miss: miss.length, by: [...new Set(miss)].join() }; }, phone);
+      ok(!hit.miss, `on ${what}, nothing covers any of the ••• button${phone ? ", 44 by 44" : ""} (${id}${hit.miss ? `: ${hit.miss} of 81 points under ${hit.by}` : ""})`);
+      await (phone ? p.touchscreen.tap(hit.x, hit.y) : p.mouse.click(hit.x, hit.y));
+      ok(await p.waitForSelector("#mMenu:not([hidden])", { timeout: 2000 }).then(() => true, () => false), `on ${what}, a tap on its centre opens the menu (${id})`);
+      await p.click("#mMore"); // the open menu can reach up over the ×
+      await p.click("#mClose"); await p.waitForSelector(".mws", { state: "detached" });
+    }
+    if (phone) {
+      await p.evaluate(() => document.querySelector('#editor .pin[data-pin="question-0"]').click()); await p.waitForSelector(".mws"); await p.waitForTimeout(400);
+      const box = () => p.evaluate(() => { const r = document.querySelector(".mws").getBoundingClientRect(); return { r: r.right, b: r.bottom, h: r.height }; });
+      const cdp = await ctx.newCDPSession(p);
+      for (const [name, dx, dy, up] of [["corner", 18, 18, 1], ["bottom edge", 190, 6, -1]]) {
+        const c = await box(), x = c.r - dx, y = c.b - dy, touch = (type, k) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: y - k * up }] });
+        await touch("touchStart", 0); for (let k = 10; k <= 60; k += 10) await touch("touchMove", k); await touch("touchEnd", 0);
+        await p.waitForFunction(() => !document.querySelector(".mws").classList.contains("resizing"), null, { timeout: 4000 });
+        const after = await box(); ok(Math.abs(c.h - after.h - 60 * up) <= 3, `a finger still resizes the card from its ${name} (${Math.round(c.h)} to ${Math.round(after.h)})`);
+      }
+    }
+    await ctx.close();
+  }
+
   /* ----- a crowded note ----- */
   {
     const markers = [], html = Array.from({ length: 64 }, (_, i) => "<p>" + Array.from({ length: 5 }, (_, j) => { const m = marker(`k${i}-${j}`, TYPES[(i + j) % 7], (i + j) % 4, `idea ${j + 1} of part ${i + 1}`); markers.push(m); return `Then ${span(m)}`; }).join(", ") + ".</p>").join("");
