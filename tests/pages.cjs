@@ -105,13 +105,16 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   marker = await db("markers", markerId);
   ok(marker.pages?.length === 2, "the marker now lists both pages");
 
-  /* ----- the learning map: a page's markers hang off the star they came from ----- */
+  /* ----- the learning map: a page grows as its own plant ----- */
   await p.keyboard.press("Escape"); await p.waitForTimeout(300);
   await p.evaluate(() => { location.hash = ""; });
   await p.waitForSelector("#dial");
   await p.waitForTimeout(600);
-  const sky = await p.evaluate(id => ({ tether: document.querySelectorAll(".sky .tether").length, page: !!document.querySelector(`.sky .con.page[data-parent="${id}"]`), key: /pages/.test(document.querySelector(".sky .skykey")?.textContent || "") }), markerId);
-  ok(sky.tether >= 1 && sky.page && sky.key, `the map draws a page's markers tethered to the marker it came from (${JSON.stringify(sky)})`);
+  await p.click("#mapOpen"); await p.waitForSelector("#mapView .mapmark");
+  ok(!!(await p.$(`#mapView .mapmark[data-m="${markerId}"]`)), "the learning map has the marker the pages came from");
+  const grown = await p.evaluate(id => { const n = document.querySelector(`#mapView .mapnote[data-note="${id}"] .mapnote-hit`); n?.click(); return !!n; }, pageId);
+  ok(grown && /^A page from /.test(await p.textContent("#mapSum")), `and the page has a plant of its own, which says where it came from (${await p.textContent("#mapSum")})`);
+  await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await p.waitForSelector("#mapView", { state: "detached" });
 
   /* ----- phone width ----- */
   await p.evaluate(id => { location.hash = "#note-" + id; }, pageId);

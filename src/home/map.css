@@ -1,273 +1,160 @@
-/* Learning map. Camera geometry and the 22px hit radius live in map.ts. */
+/* The learning map: an ink garden (docs/markers-map-plan.md). Where things stand is worked out in mapModel.ts; this file is
+   the look. The seals are the ones from the page (editor/markers.css), coloured here for a garden: an open one keeps its
+   type's colour, a learned or closed-out one takes its course's. */
 
-@property --k { syntax: "<number>"; inherits: true; initial-value: 1; }
-@property --x { syntax: "<number>"; inherits: true; initial-value: 0; }
-@property --y { syntax: "<number>"; inherits: true; initial-value: 0; }
+.mapview, .mapmini {
+  --sky-top: color-mix(in srgb, var(--cobalt) 9%, var(--paper));
+  --sky-low: color-mix(in srgb, var(--g2) 9%, var(--paper));
+  --sun: color-mix(in oklab, var(--g3) 62%, var(--paper));
+  --hill: 34%;
+}
+:root[data-theme="dark"] :is(.mapview, .mapmini) { --sky-top: var(--desk); --sky-low: color-mix(in srgb, var(--cobalt) 22%, var(--desk)); --sun: color-mix(in oklab, var(--cobalt) 34%, var(--desk)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.mapview, .mapmini) { --sky-top: var(--desk); --sky-low: color-mix(in srgb, var(--cobalt) 22%, var(--desk)); --sun: color-mix(in oklab, var(--cobalt) 34%, var(--desk)); } }
 
-.mapview {
-  --map-sky: color-mix(in srgb, var(--paper) 94%, var(--cobalt));
-  --map-ink: var(--ink);
-  --map-dim: color-mix(in srgb, var(--ink) 82%, var(--paper));
-  --map-faint: color-mix(in srgb, var(--ink) 16%, transparent);
-  --map-open: color-mix(in srgb, var(--t-reminder) 62%, var(--ink));
-  --map-settled: color-mix(in srgb, var(--good) 70%, var(--ink));
-  --map-trail: color-mix(in srgb, var(--cobalt) 50%, var(--ink));
-  --map-shadow: 0 2px 5px rgb(18 20 57 / .08), 0 7px 22px rgb(18 20 57 / .07);
-}
-/* ---------- the stage ---------- */
-.mapstage { position: relative; min-height: 300px; height: 100%; border-radius: 22px; overflow: hidden; border: 1px solid var(--line); isolation: isolate;
-  color: var(--map-ink);
-  background:
-    radial-gradient(circle at 12px 12px, var(--map-faint) .8px, transparent 1px) 0 0 / 32px 32px,
-    radial-gradient(ellipse at top left, color-mix(in srgb, var(--g6) 13%, transparent), transparent 56%),
-    radial-gradient(ellipse at bottom right, color-mix(in srgb, var(--g4) 16%, transparent), transparent 56%),
-    var(--map-sky);
-}
-.mapcanvas { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* ---------- the frame ---------- */
+.mapview { padding: 0; gap: 0; overflow: clip; background: linear-gradient(var(--sky-top), var(--sky-low) 80%); }
+.maphead { position: relative; z-index: 3; flex: none; width: 100%; max-width: none; min-height: 78px; margin: 0; align-items: center; justify-content: flex-start; gap: 14px;
+  padding: 12px max(20px, env(safe-area-inset-right, 0px)) 8px max(24px, env(safe-area-inset-left, 0px)); }
+.mapview[data-bar] .maphead { padding-block: 6px 2px; }
+.mapname { flex: 0 1 auto; min-width: 0; }
+.maphead h2 { font: 700 var(--fs-h1)/1.1 var(--display); letter-spacing: -.025em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.maphead p { margin: 4px 0 0; font: 500 var(--fs-control)/1.3 var(--display); color: color-mix(in srgb, var(--muted) 60%, var(--ink)); }
+.mapslot { position: relative; flex: 1 1 0; min-width: 0; min-height: var(--tap); display: flex; align-items: center; justify-content: center; }
+.mapview[data-bar] .mapslot { height: 76px; }
+.mapback, .mapclose, .mapzoom button { min-height: var(--tap); font: 600 var(--fs-control) var(--display); color: var(--ink); cursor: pointer; }
+.mapback, .mapclose { border: 1px solid var(--line); border-radius: var(--r-round); background: var(--paper); }
+.mapclose { flex: none; justify-content: center; justify-self: end; padding: 0 18px; }
+.mapback { display: inline-flex; align-items: center; gap: 6px; padding: 0 18px 0 12px; }
+.mapback svg { width: 16px; height: 16px; }
+.mapzoom { flex: none; display: flex; border: 1px solid var(--line); border-radius: var(--r-round); background: var(--paper); overflow: hidden; }
+.mapzoom button { width: var(--tap); border: 0; padding: 0; background: none; display: grid; place-items: center; font-size: 19px; }
+.mapzoom button + button { border-left: 1px solid var(--line); }
+.mapzoom svg { width: 15px; height: 15px; }
+.mapzoom button:focus-visible { outline-offset: -4px; border-radius: var(--r-round); }
+@media (hover: hover) { :is(.mapback, .mapclose):hover { border-color: color-mix(in srgb, var(--cobalt) 55%, var(--line)); } .mapzoom button:hover { background: color-mix(in srgb, var(--cobalt) 10%, var(--paper)); } }
+.mapsafe { position: absolute; visibility: hidden; pointer-events: none; padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+.mapsr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.mapcanvas { position: relative; flex: 1 1 auto; min-height: 0; overflow: clip; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .mapcanvas[data-drag] { cursor: grabbing; }
-.mapworld { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0;
-  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) scale(var(--k)); }
-.mapworld.glide { transition: --x .54s cubic-bezier(.22, .85, .24, 1), --y .54s cubic-bezier(.22, .85, .24, 1), --k .54s cubic-bezier(.22, .85, .24, 1); }
+/* what scrolls away does it behind the title, not against a hard edge */
+:is(.mapcanvas[data-tall], .mapview[data-level="note"] .mapcanvas) { -webkit-mask-image: linear-gradient(transparent, #000 14px); mask-image: linear-gradient(transparent, #000 14px); }
+.mapworld { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.mapworld.glide { transition: transform .5s cubic-bezier(.3, .75, .2, 1); will-change: transform; }
 
-/* lines: links, page tethers and the look-at-next trail */
-.maplines { position: absolute; overflow: visible; pointer-events: none; }
-.maplines path { fill: none; stroke-linecap: round; stroke-linejoin: round; } /* strokes divide by --k so they stay screen-sized */
-.maplink { stroke: var(--map-faint); stroke-width: calc(1px / var(--k)); transition: stroke .2s; }
-.maplink.on { stroke: var(--map-dim); stroke-width: calc(1.4px / var(--k)); }
-.maptether { stroke: var(--map-dim); stroke-width: calc(1px / var(--k)); stroke-dasharray: calc(2px / var(--k)) calc(4px / var(--k)); }
-.maptrail {
-  stroke: var(--map-trail);
-  stroke-width: calc(2px / var(--k));
-  stroke-dasharray: calc(4px / var(--k)) calc(6px / var(--k));
-  animation: map-walk 1.6s linear infinite;
+/* ---------- the ground ---------- */
+.mapground { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.mapsun { fill: var(--sun); }
+/* A course can be any colour at all. For the ground only its lightness is reined in, so a white course is still a hill on a
+   light page and a black one still a hill on a dark one, and the names on it can be read. */
+.mapground path, .mapcourse { --soil: var(--c); }
+@supports (color: light-dark(oklch(from red min(l, .5) c h), red)) {
+  .mapground path, .mapcourse { --soil: light-dark(oklch(from var(--c) clamp(.52, l, .8) c h), oklch(from var(--c) clamp(.4, l, .68) c h)); }
 }
-@keyframes map-walk { to { stroke-dashoffset: calc(-10px / var(--k)); } }
-.mapworld[data-focus] .maptrail { opacity: .18; animation: none; }
-.mapcanvas[data-drag] .maptrail { animation-play-state: paused; }
+.maphill { fill: color-mix(in oklab, var(--soil) var(--hill), var(--paper)); }
+.mapfar { fill: color-mix(in oklab, var(--soil) 15%, var(--paper)); opacity: .55; }
+.maphill-label { position: absolute; transform: translate(-50%, -50%); padding: 0 3px; font: italic 500 clamp(13px, var(--name, 14px) * 1.25, 16px)/1.3 var(--serif); color: color-mix(in oklab, var(--soil) 26%, var(--ink)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 
-/* course regions */
-.mapregion { position: absolute; border-radius: 50%; pointer-events: none; transition: opacity .3s;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 18%, transparent), color-mix(in srgb, var(--c) 6%, transparent) 95%, color-mix(in srgb, var(--c) 13%, transparent));
-  box-shadow: inset 0 0 0 calc(1px / var(--k)) color-mix(in srgb, var(--c) 48%, transparent); }
-.mapregion-label {
-  position: absolute; left: 50%; top: 0; transform-origin: 0 0;
-  transform: scale(calc(1 / var(--k))) translate(-50%, -50%);
-  max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  font: 700 14px/1.2 var(--display); color: var(--ink);
-  background: var(--paper); border-radius: 99px; padding: 5px 12px;
-  border: 1px solid color-mix(in srgb, var(--c) 42%, var(--paper));
-  box-shadow: var(--map-shadow);
-}
-.mapregion-label::before {
-  content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%;
-  background: var(--c); margin-right: 8px; vertical-align: 1px;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent);
-}
-.mapworld[data-pick] .mapregion:not(.picked), .mapworld[data-focus] .mapregion { opacity: .35; }
+/* ---------- a plant ---------- */
+.mapnote { position: absolute; width: 0; height: 0; transition: opacity .25s; }
+.mapnote-hit { position: absolute; border: 0; padding: 0; background: none; border-radius: 14px; cursor: inherit; }
+.mapnote-hit:focus-visible { outline: 2.5px solid var(--ink); outline-offset: -3px; }
+.mapnote-name { position: absolute; top: 12px; font: 650 var(--name, 14px)/1.14 var(--display); letter-spacing: -.015em; text-align: center; text-wrap: balance; color: var(--ink); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; pointer-events: none; }
+.mapstalk { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.mapstalk path, .mapempty :is(.mapstem, .maptwig) { fill: none; stroke: color-mix(in oklab, var(--soil) 42%, var(--ink)); stroke-linecap: round; }
+.mapgrow { position: absolute; left: 0; top: 0; pointer-events: none; }
 
-/* note clusters: a faint disc, with a rim whose arc is the share already settled */
-.mapnote { position: absolute; border-radius: 50%; transition: opacity .3s; }
-.mapnote::before {
-  content: ""; position: absolute; inset: 0; border-radius: inherit;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 23%, var(--paper)), color-mix(in srgb, var(--paper) 82%, transparent) 76%, transparent);
+.mapmark { position: absolute; display: block; border: 0; padding: 0; background: none; cursor: inherit; }
+.mapmark[data-state="settled"] { --tc: var(--c); }
+.mapmark, .mapseed {
+  --dye: color-mix(in oklab, var(--tc) 90%, var(--cobalt));
+  --rim: color-mix(in oklab, var(--dye) 62%, var(--ink));
+  --deep: color-mix(in oklab, var(--dye) 58%, var(--ink));
 }
-.mapnote:has([data-state="open"])::before {
-  box-shadow: inset 0 0 calc(9px / var(--k)) color-mix(in srgb, var(--c) 36%, transparent);
+/* the page's own seal colours, a shade stronger: here they stand on hills and in front of a sun, not on a white sheet */
+@supports (color: light-dark(oklch(from red min(l, .5) c h), red)) {
+  .mapmark, .mapseed {
+    --rim: light-dark(oklch(from var(--dye) min(l, .48) c h), oklch(from var(--dye) max(l, .78) c h));
+    --deep: light-dark(oklch(from var(--dye) min(l, .48) c h), oklch(from var(--dye) max(l, .78) c h));
+  }
 }
-.mapnote::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: conic-gradient(var(--map-settled) calc(var(--done) * 1%), var(--map-faint) 0);
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2.6px / var(--k)), #000 calc(100% - 2px / var(--k)));
-}
-.mapnote.dim { opacity: .16; }
-.mapnote.on::before {
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 21%, var(--paper)), transparent 68%, color-mix(in srgb, var(--paper) 55%, transparent));
-}
-.mapnote.on::after { mask: radial-gradient(farthest-side, transparent calc(100% - 5px / var(--k)), #000 calc(100% - 4px / var(--k))); }
-@media (hover: hover) {
-  .mapnote:not(.on):has(.mapnote-hit:hover)::before { background: var(--paper); }
-}
-.mapnote-hit { position: absolute; left: 50%; top: 50%; width: max(100%, calc(44px / var(--k))); aspect-ratio: 1; transform: translate(-50%, -50%);
-  border: 0; padding: 0; margin: 0; border-radius: 50%; background: transparent; cursor: zoom-in; z-index: 1; }
-.mapnote.on .mapnote-hit { cursor: default; }
-.mapnote-hit:focus-visible { outline: calc(2.5px / var(--k)) solid var(--map-ink); outline-offset: calc(3px / var(--k)); }
-.mapnote-label { position: absolute; left: 50%; top: 100%; transform-origin: 0 0; transform: scale(calc(1 / var(--k))) translate(-50%, 7px); pointer-events: none;
-  max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 500 12.5px/1.25 var(--display); color: var(--map-dim);
-  opacity: clamp(0, calc((var(--nr) * var(--k) - 44) / 14), 1); transition: color .2s; }
-.mapnote.on .mapnote-label { color: var(--map-ink); opacity: 1; font-weight: 650; }
-.mapnote-marks { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.mapnote.on .mapnote-marks { pointer-events: auto; }
+.mapmark .wsseal { position: absolute; inset: calc((1 - var(--s, 1)) * 50%); width: auto; height: auto; transition: transform .16s; }
+.mapmark[data-closed] .wsseal { transform: scale(.86); }
+.mapmark[data-closed] .sl-out { stroke: color-mix(in oklab, var(--rim) 62%, var(--paper)); stroke-width: 1.7; }
+.mapno { position: absolute; left: calc(100% + 2px); top: -2px; transform: translate(-50%, -50%); min-width: 20px; height: 20px; border-radius: 10px; background: var(--ink); color: var(--paper); font: 700 12px/20px var(--display); text-align: center; }
+[data-small] .mapnote:not(.on) .mapno, .mapmini .mapno { left: calc(100% + 7px); top: -4px; transform: translate(-50%, -50%) scale(.85); }
 
-/* A dense overview needs points of light. Reserve glyphs for the active
-   cluster and its list, so zooming never animates hundreds of masks. */
-.mapmark, .mapitem {
-  --dye: color-mix(in srgb, var(--tc) 80%, var(--cobalt));
-  --rim: color-mix(in srgb, var(--dye) 65%, var(--ink));
-  --symbol: color-mix(in srgb, var(--dye) 36%, var(--ink));
-}
-.mapmark {
-  position: absolute; width: max(calc(var(--mr) * 2px), calc(2px / var(--k))); aspect-ratio: 1;
-  transform: translate(-50%, -50%); border: 0; padding: 0; margin: 0; border-radius: 50%;
-  cursor: pointer; background: var(--rim); transition: transform .18s, opacity .2s;
-}
-.mapnote:not(.on) .mapmark[data-state="settled"] { opacity: .52; background: var(--map-settled); }
-.mapnote.on .mapmark, .mapside .mapitem i {
-  background: var(--paper);
-  box-shadow: 0 0 0 2px var(--rim), 0 0 0 4px var(--paper), 0 3px 14px color-mix(in srgb, var(--dye) 42%, transparent);
-}
-.mapnote.on .mapmark { box-shadow: 0 0 0 calc(2px / var(--k)) var(--rim), 0 0 0 calc(4px / var(--k)) var(--paper), 0 0 calc(20px / var(--k)) var(--dye); }
-.mapnote.on .mapmark[data-mastery="1"], .mapside .mapitem[data-mastery="1"] i {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--dye) 42%, var(--paper)) 50%, var(--paper) 50%);
-}
-.mapnote.on .mapmark[data-mastery="2"], .mapside .mapitem[data-mastery="2"] i {
-  --symbol: var(--paper); background: var(--rim);
-}
-.mapnote.on .mapmark[data-state="settled"] {
-  --rim: color-mix(in srgb, var(--ink) 48%, var(--dye));
-  box-shadow: 0 0 0 calc(1px / var(--k)) var(--rim);
-}
-.mapnote.on .mapmark[data-due]:not(:focus-visible) { outline: calc(2px / var(--k)) dashed var(--map-open); outline-offset: calc(5px / var(--k)); }
-.mapnote.on .mapmark::after, .mapitem i::after {
-  content: ""; position: absolute; inset: 12%; background: var(--symbol);
-  mask: var(--glyph) center / contain no-repeat; pointer-events: none;
-}
-/* Match the inline symbols in editor/markers.css. */
-:is(.mapnote.on .mapmark, .mapitem)[data-type="note"] {
-  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M1 11l1-4 6-6 3 3-6 6zm2-2 1-.3L3.3 8z'/></svg>");
-}
-:is(.mapnote.on .mapmark, .mapitem)[data-type="question"] {
-  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' d='M3.4 3.6C4 0 10 1 8.6 4.5 8 6 6 5.7 6 7.2M6 10v.1'/></svg>");
-}
-:is(.mapnote.on .mapmark, .mapitem)[data-type="explain"] {
-  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M6 0Q7 5 12 6Q7 7 6 12Q5 7 0 6Q5 5 6 0'/></svg>");
-}
-:is(.mapnote.on .mapmark, .mapitem)[data-type="math"] {
-  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M2 1h8v2H5l3 3-3 3h5v2H2V9l3-3-3-3z'/></svg>");
-}
-:is(.mapnote.on .mapmark, .mapitem)[data-type="visual"] {
-  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><circle cx='8' cy='3' r='1.7'/><path d='M0 10l4-7 3 5 2-2 3 4z'/></svg>");
-}
-:is(.mapnote.on .mapmark, .mapitem)[data-type="link"] {
-  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path fill='none' stroke='black' stroke-width='2.2' d='M2 10l8-8M3 2h7v7'/></svg>");
-}
-:is(.mapnote.on .mapmark, .mapitem)[data-type="reminder"] {
-  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M1 9Q3 7 3 5Q3 2 5 2V1H7V2Q9 2 9 5Q9 7 11 9ZM4.5 10h3a1.5 1.5 0 0 1-3 0'/></svg>");
-}
+/* ---------- what to look at next ---------- */
+.mapbubble { border: 0; background: var(--ink); color: var(--paper); border-radius: 16px; padding: 10px 16px 12px; cursor: pointer; text-align: center; }
+.mapbubble small { display: block; margin-bottom: 3px; font: 600 var(--fs-label)/1.25 var(--display); color: color-mix(in srgb, var(--paper) 82%, var(--ink)); overflow: hidden; text-overflow: ellipsis; }
+.mapbubble b { font: 500 var(--fs-h3)/1.3 var(--serif); text-wrap: balance; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.mapbubble:focus-visible { outline: 2.5px solid var(--cobalt); outline-offset: 3px; }
+.mapworld > .mapbubble { position: absolute; z-index: 2; width: min(270px, 100vw - 24px); transform: scale(var(--ik, 1)) translate(-50%, -100%); transform-origin: 0 0; box-shadow: 0 10px 30px rgb(20 16 50 / .2); }
+.mapworld > .mapbubble::after { content: ""; position: absolute; left: calc(50% + var(--tail, 0px)); bottom: -6px; width: 14px; height: 14px; margin-left: -7px; border-radius: 3px; background: inherit; transform: rotate(45deg); }
+.maptail { position: absolute; width: 4px; margin-left: -2px; border-radius: 0 0 4px 4px; background: var(--ink); }
+.mapslot > .mapbubble { min-width: 0; max-width: min(560px, 100%); min-height: var(--tap); padding: 7px 16px 9px; text-align: left; }
+.mapslot > .mapbubble small { white-space: nowrap; margin: 0; }
+.mapslot > .mapbubble b { font-size: 16px; -webkit-line-clamp: 2; }
+.mapview[data-level="note"] :is(.mapbubble, .maptail) { visibility: hidden; }
+.mapview[data-level="note"] .mapslot .mapbubble { width: 0; padding: 0; margin: 0; flex: 0 1 0; min-width: 0; }
 
-.mapnote.on .mapmark[data-closed] {
-  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path fill='none' stroke='black' stroke-width='2.2' d='M1 6l3 3 7-7'/></svg>");
-}
-.mapnote:not(.on) .mapmark[data-due] {
-  outline: clamp(0px, calc(2px - 1px / var(--k)), 1px) solid var(--map-open);
-  outline-offset: calc(2px / var(--k));
-}
-.mapmark[data-next] { z-index: 1; }
-.mapmark[data-next]::before {
-  content: attr(data-next); position: absolute; left: 50%; top: 50%; transform-origin: 0 0;
-  transform: scale(calc(1 / var(--k))) translate(-50%, -50%); pointer-events: none;
-  width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
-  font: 700 11px/1 var(--mono); color: var(--paper); background: var(--map-trail);
-  box-shadow: 0 0 0 2px var(--paper), var(--map-shadow);
-}
-.mapnote.on .mapmark[data-next]::before { left: 100%; top: 0; z-index: 1; }
-/* on the whole map a cluster shows one badge for all its trail stars ("1·2"), so two never sit on top of each other */
-.mapnote:not(.on) .mapmark[data-next]::before { content: attr(data-next-all); width: auto; min-width: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 99px; }
-.mapnote:not(.on) .mapmark[data-next-all=""]::before { display: none; }
+/* ---------- a note, opened up ---------- */
+.mapworld[data-focus] .mapnote:not(.on) { opacity: .13; }
+.mapworld[data-focus] .maphill-label { opacity: 0; }
+.mapworld .maphill-label { transition: opacity .2s; }
+.mapnote.on { z-index: 1; }
+.mapnote.on .mapnote-hit { visibility: hidden; }
+.mapnote.on .mapno { transform: translate(-50%, -50%) scale(var(--ik, 1)); }
+.mapnote.on .mapnote-name { left: 0 !important; width: min(420px, 100vw - 32px) !important; font-size: 21px; line-height: 1.15; -webkit-line-clamp: 2; transform: scale(var(--ik, 1)) translateX(-50%); transform-origin: 0 0; }
+.mapnote.on .mapmark { cursor: pointer; pointer-events: auto; }
+.mapnote.on .mapmark:focus-visible { outline: none; }
+.mapnote.on .mapmark:focus-visible .wsseal { outline: calc(2.5px * var(--ik, 1)) solid var(--ink); outline-offset: calc(3px * var(--ik, 1)); border-radius: 30%; }
+@media (hover: hover) { .mapnote.on .mapmark:hover .wsseal { transform: scale(1.1); } .mapnote.on .mapmark:hover .mapwords { border-color: var(--rim); } }
+.mapwords { position: absolute; top: 50%; width: max-content; max-width: var(--words); box-sizing: border-box; padding: 2px 8px 3px; border-radius: 9px; border: 1px solid transparent; background: color-mix(in srgb, var(--paper) 94%, transparent); color: var(--ink); text-align: left; animation: words-in .22s .3s backwards; }
+.mapwords[data-side="1"] { left: calc(100% + 5px * var(--ik, 1)); transform: scale(var(--ik, 1)) translateY(-50%); transform-origin: 0 0; }
+.mapwords[data-side="-1"] { right: calc(100% + 5px * var(--ik, 1)); transform: scale(var(--ik, 1)) translateY(-50%); transform-origin: 100% 0; }
+.mapwords b { font: 500 13.5px/1.16 var(--serif); overflow: hidden; display: -webkit-box; -webkit-line-clamp: var(--lines, 2); -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.mapwords small { display: block; font: 600 var(--fs-print)/1.2 var(--display); color: color-mix(in srgb, var(--muted) 55%, var(--ink)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@keyframes words-in { from { opacity: 0; } }
 
-.mapmark.hot, .mapmark:focus-visible { transform: translate(-50%, -50%) scale(1.18); opacity: 1; z-index: 2; }
-.mapmark:focus-visible { outline: calc(2px / var(--k)) solid var(--map-ink); outline-offset: calc(2px / var(--k)); }
-@media (hover: hover) { .mapnote.on .mapmark:hover { transform: translate(-50%, -50%) scale(1.14); opacity: 1; } }
+.maptip { position: absolute; z-index: 4; width: max-content; max-width: 260px; transform: translate(-50%, calc(-100% - 16px)); padding: 6px 11px 7px; border-radius: var(--r-control); background: var(--paper); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); pointer-events: none; }
+.maptip.below { transform: translate(-50%, 18px); }
+.maptip b { display: block; font: 500 13.5px/1.3 var(--serif); overflow-wrap: anywhere; }
+.maptip small { font: 500 12px/1.3 var(--display); color: color-mix(in srgb, var(--muted) 60%, var(--ink)); }
 
-/* ---------- controls on the stage ---------- */
-.mapzoom { position: absolute; right: 12px; bottom: 12px; z-index: 3; display: flex; flex-direction: column; border-radius: 14px; overflow: hidden;
-  background: color-mix(in srgb, var(--map-sky) 78%, transparent); border: 1px solid var(--map-faint); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-.mapzoom button { width: 44px; height: 44px; border: 0; background: none; color: var(--map-ink); font: 500 22px/1 var(--display); display: grid; place-items: center; }
-.mapzoom button + button { border-top: 1px solid var(--map-faint); }
-.mapzoom svg { width: 17px; height: 17px; }
-@media (hover: hover) { .mapzoom button:hover { background: var(--map-faint); } }
-.mapback { position: absolute; left: 12px; top: 12px; z-index: 3; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px 0 12px;
-  border: 1px solid var(--map-faint); border-radius: 99px; background: color-mix(in srgb, var(--map-sky) 78%, transparent); color: var(--map-ink); font: 600 13px var(--display);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-.mapback[hidden] { display: none; }
-.mapback svg { width: 15px; height: 15px; }
-@media (hover: hover) { .mapback:hover { background: color-mix(in srgb, var(--map-sky) 60%, #fff 10%); } }
-.mapzoom button:focus-visible, .mapback:focus-visible { outline: 2px solid var(--map-ink); outline-offset: -4px; }
-.maplegend { position: absolute; right: 14px; top: 14px; z-index: 2; display: flex; gap: 12px; pointer-events: none; font: 11px var(--mono); color: var(--map-dim); }
-.maplegend span { display: flex; align-items: center; gap: 5px; }
-.maplegend i { width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; }
-.maplegend .k-open { border: 2px solid var(--map-ink); box-shadow: 0 0 6px rgba(255, 255, 255, .6); }
-.maplegend .k-settled { background: var(--map-settled); width: 7px; height: 7px; }
-.maplegend .k-due { border: 1.5px solid var(--map-open); }
-.maplegend .k-trail { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed var(--map-trail); }
-.maphint { position: absolute; left: 16px; bottom: 14px; z-index: 2; margin: 0; pointer-events: none; font: 11px var(--mono); color: var(--map-dim); }
-.mapview[data-level="note"] .maphint { opacity: 0; }
-.maptip { position: absolute; z-index: 4; transform: translate(-50%, calc(-100% - 14px)); width: max-content; max-width: 250px; pointer-events: none;
-  background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-left: 3px solid var(--tc, var(--cobalt)); border-radius: 10px; padding: 6px 10px; box-shadow: var(--shadow); }
-.maptip.below { transform: translate(-50%, 16px); }
-.maptip b { display: block; font: 500 13px/1.35 var(--serif); }
-.maptip small { font: 10.5px var(--mono); color: var(--muted); }
-.mapsr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* ---------- nothing marked yet ---------- */
+.mapempty { position: relative; flex: 1 1 auto; min-height: 0; display: grid; justify-items: center; align-items: end; padding: 0 24px max(28px, env(safe-area-inset-bottom, 0px)); text-align: center; overflow: hidden; }
+.mapempty .mapground { width: 100%; height: calc(100% - 112px); }
+.mapempty path { --c: var(--g4); --soil: var(--g4); }
+.mapempty > div { position: relative; max-width: 380px; }
+.mapempty h3 { margin: 0; font: 700 var(--fs-h2)/1.2 var(--display); letter-spacing: -.02em; }
+.mapempty p { margin: 6px 0 14px; text-wrap: balance; font: 500 var(--fs-body)/1.4 var(--display); color: var(--ink); }
+.mapempty .btn { min-height: var(--tap); }
 
-/* ---------- the side column ---------- */
-.mapview .mapclose { min-height: 44px; padding-top: 0; padding-bottom: 0; }
-.mapside .mcourse { min-height: 44px; }
-.mapside .mcc em { font-style: normal; font-weight: 600; color: var(--ink); }
-.mapside .mdone button { min-height: 44px; }
-.mapquiet { margin: 0; font: 13px/1.45 var(--display); color: var(--muted); }
-.mapnext { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.mapnext-item, .mapitem { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; width: 100%; min-height: 44px; border: 0; background: none; border-radius: 12px; padding: 7px 8px; text-align: left; color: var(--ink); transition: background .15s; }
-@media (hover: hover) { .mapnext-item:hover, .mapitem:hover { background: var(--desk); } }
-.mapnext-item i { width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center; font: 700 10.5px/1 var(--mono); font-style: normal; color: var(--paper); background: var(--map-trail); }
-.mapnext-item span, .mapitem span { min-width: 0; font: 13px/1.35 var(--serif); overflow-wrap: anywhere; }
-.mapnext-item small, .mapitem small { display: block; margin-top: 2px; font: 10.5px/1.3 var(--mono); color: var(--muted); }
-.mapnext-why { font-style: normal; color: var(--ink); }
-.mapnotehead { display: flex; flex-direction: column; gap: 6px; }
-.mapnotehead small { display: flex; align-items: center; gap: 6px; font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.mapnotehead small i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
-.mapside .mapnotehead h3 { margin: 0; font: 700 21px/1.15 var(--display); letter-spacing: -.015em; text-transform: none; color: var(--ink); }
-.mapnotehead p { margin: 0; font: 11.5px var(--mono); color: var(--muted); }
-.mapsplit { display: flex; gap: 2px; height: 7px; border-radius: 99px; overflow: hidden; background: var(--line); }
-.mapsplit u { text-decoration: none; }
-.mapsplit u.open { background: var(--mark); }
-.mapsplit u.settled { background: var(--good); }
-.mapitems { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
-.mapside .mapitem i { position: relative; width: 18px; height: 18px; margin: 2px; border-radius: 50%; }
-.mapside .mapitem[data-state="settled"] i { box-shadow: 0 0 0 1px var(--rim); }
-.mapitem[data-state="settled"] span { color: var(--map-dim); }
-.mapview .mapside, .mapzoom, .mapback { box-shadow: var(--map-shadow); }
-.mapview .mapside { --muted: var(--map-dim); gap: 12px; }
-.mapview .mapside > h3 { color: var(--ink); font: 700 16px var(--display); letter-spacing: -.015em; text-transform: none; }
-.mapside .mring { width: 110px; height: 110px; }
-.mapside .mring::before { background: conic-gradient(var(--cobalt), var(--g7) calc(var(--p) * 1%), var(--line) 0); }
-.mapnext li { position: relative; }
-.mapnext li:not(:last-child)::before {
-  content: ""; position: absolute; left: 17px; top: 29px; bottom: -9px;
-  border-left: 2px dotted color-mix(in srgb, var(--map-trail) 45%, transparent); pointer-events: none;
-}
-.mapnext-item i { z-index: 1; box-shadow: 0 0 0 3px var(--paper); }
-.mapnext-why { font-weight: 600; color: var(--map-trail); }
-.mapnotehead { padding: 14px; border-radius: 15px; background: color-mix(in srgb, var(--c) 11%, var(--paper)); }
-.mapsplit { margin: 6px 0 2px; }
-.mapsplit u.settled { background: var(--map-settled); }
-.mapside[data-panel="note"] > :is(.mapnotehead, .mapitems) { animation: map-reveal .32s ease-out; }
-@keyframes map-reveal { from { opacity: 0; transform: translateY(6px); } }
-.maplegend, .maphint { padding: 6px 10px; border-radius: 99px; background: color-mix(in srgb, var(--paper) 88%, transparent); }
-.mapnext-item:focus-visible, .mapitem:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 1px; }
+/* ---------- growing, and a breath of wind ---------- */
+.growing .mapgrow { animation: map-grow .55s calc(min(var(--i), 24) * 16ms) cubic-bezier(.2, .85, .25, 1.12) backwards; }
+.growing .mapnote-name { animation: words-in .3s calc(min(var(--i), 24) * 16ms + .15s) backwards; }
+.growing .mapbubble { animation: words-in .3s .45s backwards; }
+@keyframes map-grow { from { transform: scale(.55, 0); } }
+.mapworld:not(.growing, [data-focus]) .next .mapgrow { animation: map-sway 7s ease-in-out infinite alternate; }
+@keyframes map-sway { from { transform: rotate(-.5deg); } to { transform: rotate(.5deg); } }
+@media (prefers-reduced-motion: reduce) { .mapview *, .mapmini * { animation: none !important; transition: none !important; } }
 
-/* ---------- phones and narrow windows: the stage on top, the column under it ---------- */
-@media (max-width: 900px) {
-  .mapstage { flex: none; height: 62vh; height: 62dvh; min-height: 320px; }
+/* ---------- the small garden on the home page ---------- */
+.mapmini { position: relative; height: 270px; margin: 0 0 18px; overflow: hidden; border-radius: 22px; border: 1px solid var(--line); background: linear-gradient(var(--sky-top), var(--sky-low) 80%); }
+
+/* ---------- smaller screens ---------- */
+@media (max-width: 760px) and (min-height: 480px) {
+  .maphead { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 10px; padding: 10px max(14px, env(safe-area-inset-right, 0px)) 6px max(18px, env(safe-area-inset-left, 0px)); }
+  .maphead h2 { font-size: 22px; } .maphead p { font-size: var(--fs-label); margin-top: 2px; }
+  .mapname { grid-area: 1 / 1 / auto / span 2; } .mapclose { grid-area: 1 / 3; } .mapzoom { grid-area: 2 / 2 / auto / span 2; justify-self: end; } .mapslot { grid-area: 2 / 1; justify-content: flex-start; min-height: 0; }
+  .mapslot > .mapbubble { width: 100%; max-width: none; padding: 6px 14px 8px; } .mapview[data-bar] .mapslot { height: 90px; } .mapslot > .mapbubble b { font-size: var(--fs-body); -webkit-line-clamp: 3; }
 }
-@media (max-width: 640px) {
-  .mapcanvas { bottom: 30px; }
-  .mapregion-label { padding: 2px 7px; font-size: 11px; max-width: 140px; }
-  .mapmark[data-next]::before { width: 15px; height: 15px; font-size: 10px; }
-  .mapnote:not(.on) .mapmark[data-next]::before { width: auto; min-width: 15px; }
-  .maplegend { padding-inline: 6px; left: 6px; right: auto; top: auto; bottom: 8px; gap: 9px; font-size: 10px; }
-  .maphint { display: none; }
-  .mapview[data-level="note"] .maplegend, .mapview[data-level="course"] .maplegend { display: none; }
+@media (max-height: 479px) {
+  .maphead { min-height: 60px; padding-block: 4px 2px; gap: 10px; }
+  .maphead h2 { font-size: 19px; } .maphead p { font-size: 12px; margin-top: 1px; }
+  .mapname { flex: 0 0 172px; } .maphead p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mapclose { padding: 0 14px; }
+  .mapview[data-bar] .mapslot { height: 60px; } .mapslot > .mapbubble { padding: 4px 13px 5px; } .mapslot > .mapbubble b { font-size: var(--fs-control); line-height: 1.2; } .mapslot > .mapbubble small { font-size: 11.5px; }
+  .mapempty { justify-items: start; align-items: center; padding: 0 0 0 max(28px, env(safe-area-inset-left, 0px)); } .mapempty > div { max-width: 230px; } .mapempty .mapground { height: 100%; } .mapempty p { margin: 2px 0 8px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .mapworld.glide { transition: none; }
-  .mapview *, .mapview *::before, .mapview *::after { animation: none !important; transition: none !important; }
-}
+@media (forced-colors: active) { .mapmark { --rim: CanvasText; --deep: CanvasText; --dye: Highlight; --sealbg: Canvas; --sign: CanvasText; } .mapbubble, .mapno, .mapwords { border: 1px solid CanvasText; } }
