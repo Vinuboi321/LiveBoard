@@ -22,7 +22,7 @@ Done means
 - Both PRs are merged.
 - The sample is opened once at the end.
 
-## The map design (Claude)
+## The first map design (Claude), replaced by the ink garden below
 
 What a student uses the map for: seeing at a glance how much is learned, finding what is still shaky, and getting to
 it in one tap. The old map drew every marker as a star scattered along a constellation per note, which looked lovely
@@ -55,3 +55,42 @@ How it's built
   zooms are announced, and the side column lists the same markers as plain buttons.
 - Nothing to set up and no new way to make markers. The map never grades anything: "settled" is the student's own
   status, recall result or close-out.
+
+## The ink garden (the map today)
+
+Vinayak liked grouping a note's markers together but not how the clusters looked. Of three directions drawn as mockups
+they picked the ink garden, because it uses the same grouping and lets the shape say something.
+
+**Each note is a plant with its name at the foot, each course a hill, each marker its own seal.** Open markers are bright
+at the top in their own colours; learned ones turn into leaves in the course's colour; closed-out ones sit quietly at the
+bottom. So a tall plant is a note with a lot marked, and a bright one still needs work. The sun stands behind the note to
+look at next, with its question in a bubble, and numbers 2 to 5 mark the rest. The old side column is gone: the title row
+has the count, and a note opens in place with every marker's words beside its seal.
+
+Decisions
+- **A plant keeps its place.** Courses and notes stand in the order they were first marked, and the layout uses only which
+  notes exist, how many markers each has and the size of the screen. Learning, closing out or falling due changes the
+  colours and which seal is at the tip, never where a plant stands. The title row keeps its height for the same reason.
+- **One marker per note in the look-at-next five**, so each number stands on its own plant.
+- **One seal size for the whole garden**, so a taller plant always means more markers. Only a note with more than 20
+  markers may shrink its own seals or grow bushier.
+- **Rows.** All the courses share one ridge if there's room for every name (84px each). Otherwise a course gets a row to
+  itself, small courses share evenly when there are many, and a long course takes several rows. Rows that don't fit scroll,
+  starting at the sun. With several rows, or on a phone, the bubble moves into the title row.
+- **Any course colour works.** Only its lightness is reined in for the ground, so white and black courses still make hills
+  that names can be read on. Seals are a shade stronger than on the page, because they stand on hills and in front of a sun.
+- **Taps.** On the whole map a seal opens its marker only if it's at least 44px; a smaller one opens its plant first. Inside
+  a note every seal is at least 52px. A bushy plant straightens into one long stem, so each marker's words have room.
+- **Not drawn any more:** links between markers and the tether from a page to its marker. A page is its own plant and says
+  which note it came from when you open it.
+
+How it's built
+- `src/home/mapModel.ts`: what's open, what's next, the garden's layout, the zoom into a note, camera math and tap hits. No
+  DOM. `tests/map-model.cjs`.
+- `src/home/mapGarden.ts`: the markup for sky, hills and plants, shared by the full map and the small one on the home page.
+  The seals come from `src/editor/markerInk.ts`.
+- `src/home/map.ts`: opening and closing, camera, gestures, keyboard. The style hooks are listed at the top. `tests/map.cjs`.
+- `src/home/map.css`: the look.
+- Keyboard and screen readers: one tab stop. Left and right go note by note, up and down course by course, Enter opens a
+  note, arrows go through its markers in order, Escape goes back. Courses are labelled groups, and everything has a name.
+- Motion: plants grow in once, the one with the sun sways half a degree. With reduced motion nothing moves.

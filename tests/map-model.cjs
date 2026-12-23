@@ -1,7 +1,7 @@
 /* The learning map's logic (src/home/mapModel.ts), without a browser: which markers are open and which are settled,
-   the "look at next" walk, grouping by course and note, the packed layout (nothing overlaps, every marker inside its
-   note, every note inside its course, the same every time, fast at 600 markers), the camera math, tap hits and arrow-key
-   steps. Part of `npm test`. */
+   what to look at next, the order of courses, notes and markers, the garden's layout (every plant keeps its place when
+   markers change, long courses wrap onto more rows, no plant or name runs into another, fast at 600 markers), opening a
+   note up, the camera math and what a tap lands on. Part of `npm test`. */
 const assert = require("node:assert/strict");
 const Module = require("node:module");
 const { buildSync } = require("esbuild");
@@ -31,72 +31,99 @@ ok(M.urgency(mk("a", "n", "c", { type: "question", understanding: "unresolved" }
     mk("due1", "n2", "c", { due: true, dueAt: 5 }),
     mk("due0", "n2", "c", { due: true, dueAt: 1 }),
     mk("q", "n1", "c", { type: "question", understanding: "unresolved", mastery: 1 }),
-    mk("done", "n1", "c", { mastery: 2, due: true }),
-    mk("shut", "n3", "c", { closed: true })
+    mk("done", "n4", "c", { mastery: 2, due: true }),
+    mk("shut", "n3", "c", { closed: true }),
+    mk("fresh", "n5", "c")
   ];
-  const path = M.nextUp(ms, 5);
-  ok(!path.includes("done") && !path.includes("shut"), "settled markers are never on the next-up path");
-  ok(path[0] === "due0" && path[1] === "due1", "the most pressing come first, the earliest due before the later");
-  ok(path.indexOf("q") < path.indexOf("calm"), "the walk keeps a note's markers together after its most pressing one");
-  ok(M.nextUp(ms, 2).length === 2 && M.nextUp([], 5).length === 0, "the path is short, and empty when nothing is open");
-  ok(JSON.stringify(M.nextUp(ms)) === JSON.stringify(M.nextUp([...ms].reverse())), "the path doesn't depend on the order markers come in");
+  const next = M.nextUp(ms, 5);
+  ok(next.join() === "due0,q,fresh", `the most pressing come first, one to a note, never a settled one (${next})`);
+  ok(M.nextUp(ms, 2).length === 2 && M.nextUp([], 5).length === 0, "the list is short, and empty when nothing is open");
+  ok(JSON.stringify(M.nextUp(ms)) === JSON.stringify(M.nextUp([...ms].reverse())), "it doesn't depend on the order markers come in");
 }
 
-// one badge per cluster on the whole map
-{
-  const noteOf = id => ({ a: "n1", b: "n1", c: "n2", d: "n1", e: "n3" })[id];
-  const t = M.trailBadges(["a", "b", "d", "c", "e"], noteOf);
-  ok(t.get("a") === "1·2·3" && t.get("b") === null && t.get("d") === null, "a cluster's trail stars share one badge, on the first, reading 1·2·3");
-  ok(t.get("c") === "4" && t.get("e") === "5", "a cluster with one trail star keeps its own number");
-  ok(M.trailBadges([], noteOf).size === 0, "no trail, no badges");
-}
+const nt = (id, course, since, title = id) => [id, { id, title, course, since }];
 
 // grouping
 {
-  const notes = new Map([["n1", { id: "n1", title: "Cells", course: "bio" }], ["n2", { id: "n2", title: "Atoms", course: "chem" }], ["n3", { id: "n3", title: "Tissues", course: "bio" }]]);
-  const ms = [mk("a", "n1", "bio", { mastery: 2 }), mk("b", "n1", "bio"), mk("c", "n2", "chem"), mk("d", "n3", "bio"), mk("e", "n1", "bio", { due: true })];
+  const notes = new Map([nt("n1", "bio", 5), nt("n2", "chem", 1), nt("n3", "bio", 9)]);
+  const ms = [mk("a", "n1", "bio", { mastery: 2 }), mk("x", "n1", "bio", { closed: true }), mk("b", "n1", "bio"), mk("c", "n2", "chem"), mk("d", "n3", "bio"), mk("e", "n1", "bio", { due: true })];
   const g = M.group(ms, notes);
-  ok(g.map(c => c.id).join() === "bio,chem", "the biggest course comes first");
-  ok(g[0].notes.map(x => x.note.id).join() === "n1,n3", "and inside it the biggest note");
-  ok(g[0].notes[0].markers.map(m => m.id).join() === "e,b,a", "inside a note, open markers (most pressing first) come before settled ones");
+  ok(g.map(c => c.id).join() === "chem,bio" && g[1].notes.map(x => x.note.id).join() === "n1,n3", "courses and notes stand in the order they were first marked");
+  ok(g[1].notes[0].markers.map(m => m.id).join() === "e,b,a,x", "a plant runs from open (most pressing first) through learned to closed out");
 }
 
-// layout
-const big = (() => {
-  const ms = [], notes = new Map();
-  let k = 0;
-  for (let c = 0; c < 5; c++) for (let j = 0; j < 24; j++) {
-    const nid = `c${c}n${j}`; notes.set(nid, { id: nid, title: `Note ${c}.${j}`, course: `c${c}` });
-    const count = 1 + ((c * 7 + j * 3) % 9);
-    for (let i = 0; i < count; i++) ms.push(mk(`m${k++}`, nid, `c${c}`, { mastery: k % 3, due: k % 4 === 0, closed: k % 17 === 0, at: k, links: k % 11 === 0 ? [`m${k - 3}`] : undefined }));
+// names
+ok(M.nameLines("Limits", 80, 12) === 1 && M.nameLines("Cell membranes and transport", 80, 12) === 3 && M.nameLines("word ".repeat(40).trim(), 80, 12) === 3, "a name takes one to three lines");
+
+/* ---- the garden ---- */
+const STAGES = [[1280, 664], [834, 1050], [390, 640], [667, 255], [507, 1000]];
+const make = (courses, perCourse, count) => {
+  const ms = [], notes = new Map(); let k = 0;
+  for (let c = 0; c < courses; c++) for (let j = 0; j < perCourse(c); j++) {
+    const id = `c${c}n${j}`; notes.set(...nt(id, `c${c}`, c * 100 + j, ["Notes", "Photosynthesis", "Causes of the First World War", "Supercalifragilisticexpialidocious antidisestablishmentarianism"][(c + j) % 4]));
+    for (let i = 0, n = count(c, j); i < n; i++) ms.push(mk(`m${k++}`, id, `c${c}`, { mastery: k % 3, due: k % 4 === 0, closed: k % 17 === 0, at: k }));
   }
-  while (ms.length < 620) { const nid = "c0n0"; ms.push(mk(`m${k++}`, nid, "c0", { mastery: k % 3, at: k })); }
   return { ms, notes };
-})();
+};
+const SETS = {
+  "one marker": make(1, () => 1, () => 1), "one course": make(1, () => 6, (c, j) => 1 + j * 2), "three courses": make(3, () => 4, (c, j) => 2 + ((c + j) % 5) * 3),
+  "ten courses": make(10, c => 1 + c % 3, (c, j) => 1 + (c * j) % 9), "45 notes, 540 markers": make(3, () => 15, () => 12), "a note with 60 markers": make(2, () => 3, (c, j) => c + j ? 4 : 60),
+  "40 notes in one course": make(1, () => 40, (c, j) => 1 + j % 7)
+};
+const cross = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
+for (const [label, { ms, notes }] of Object.entries(SETS)) for (const [w, h] of STAGES) {
+  const g = M.garden(ms, notes, { w, h, bubble: 122 }), at = `${label} at ${w}×${h}`;
+  assert(g.plants.length === notes.size && g.plants.reduce((t, p) => t + p.markers.length, 0) === ms.length, `${at}: everything is planted`);
+  // the plant and the room for its name, as map.ts draws it
+  const box = g.plants.map(p => M.plantBox(p)), name = g.plants.map(p => ({ x: p.x - p.slot / 2, y: p.y + 12, w: p.slot, h: M.nameLines(p.title, p.slot - 2 * M.namePad(p.title), g.name) * g.name * 1.14 }));
+  g.plants.forEach((p, i) => {
+    assert(box[i].x >= -0.5 && box[i].x + box[i].w <= w + 0.5 && name[i].x >= -0.5 && name[i].x + name[i].w <= w + 0.5 && box[i].y >= -0.5 && name[i].y + name[i].h <= g.h, `${at}: ${p.id} is inside the garden`);
+    for (let j = 0; j < i; j++) assert(!cross(box[i], box[j]) && !cross(name[i], name[j]) && !cross(name[i], box[j]) && !cross(box[i], name[j]), `${at}: ${p.id} and ${g.plants[j].id} keep apart`);
+    const label = g.hills.find(x => x.row === p.row && x.course === p.course);
+    assert(name[i].y + name[i].h <= label.labelY - 7, `${at}: ${p.id}'s name clears its course's (${(label.labelY - 7 - name[i].y - name[i].h).toFixed(1)})`);
+  });
+  n++;
+}
 {
-  const t0 = process.hrtime.bigint();
-  const a = M.layout(big.ms, big.notes);
-  const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-  ok(ms < 400, `laying out ${big.ms.length} markers in ${big.notes.size} notes is quick (${ms.toFixed(0)} ms)`);
-  ok(a.marks.size === big.ms.length && a.notes.length === big.notes.size && a.courses.length === 5, "every marker, note and course has a place");
-  const overlap = (list, gap) => { for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (Math.hypot(list[i].x - list[j].x, list[i].y - list[j].y) < list[i].r + list[j].r + gap - 0.01) return [list[i].id, list[j].id]; return null; };
-  ok(!overlap(a.courses, 0), "no two courses overlap");
-  ok(a.courses.every(c => !overlap(c.notes, 0)), "no two notes in a course overlap");
-  ok(a.courses.every(c => c.notes.every(nn => Math.hypot(nn.x - c.x, nn.y - c.y) + nn.r <= c.r + 0.01)), "every note sits inside its course");
-  ok(a.notes.every(nn => nn.markers.every(id => { const s = a.marks.get(id); return Math.hypot(s.x - nn.x, s.y - nn.y) + s.r <= nn.r + 0.01; })), "every marker sits inside its note");
-  ok(a.notes.every(nn => { const d = nn.markers.map(id => a.marks.get(id)); for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++) if (Math.hypot(d[i].x - d[j].x, d[i].y - d[j].y) < 8) return false; return true; }), "markers in a note keep apart");
-  ok(a.notes.every(nn => { const o = nn.markers.filter(id => a.marks.get(id).open), s = nn.markers.filter(id => !a.marks.get(id).open); if (!o.length || !s.length) return true; const d = id => { const p = a.marks.get(id); return Math.hypot(p.x - nn.x, p.y - nn.y); }; return Math.max(...o.map(d)) <= Math.min(...s.map(d)) + 0.01; }), "open markers sit in a note's core, settled ones around them");
-  ok(a.notes.every(nn => nn.open + nn.settled === nn.markers.length), "each note counts its open and settled markers");
-  const b = a.bounds; ok(a.courses.every(c => c.x - c.r >= b.x - 0.01 && c.x + c.r <= b.x + b.w + 0.01 && c.y - c.r >= b.y - 0.01 && c.y + c.r <= b.y + b.h + 0.01), "the bounds hold the whole map");
-  ok(b.w / b.h < 3.2 && b.h / b.w < 3.2, `the map stays roughly screen-shaped (${b.w.toFixed(0)} × ${b.h.toFixed(0)})`);
-  const again = M.layout([...big.ms].reverse(), big.notes);
-  ok([...a.marks].every(([id, s]) => { const t = again.marks.get(id); return Math.abs(t.x - s.x) < 1e-6 && Math.abs(t.y - s.y) < 1e-6; }), "the layout is the same every time, whatever order the markers come in");
-  const tall = M.layout(big.ms, big.notes, undefined, 0.6), wide = M.layout(big.ms, big.notes, undefined, 1.8);
-  ok(tall.bounds.h > tall.bounds.w && wide.bounds.w > wide.bounds.h, `the map takes the screen's shape: tall on a phone (${tall.bounds.w.toFixed(0)} × ${tall.bounds.h.toFixed(0)}), wide on a laptop (${wide.bounds.w.toFixed(0)} × ${wide.bounds.h.toFixed(0)})`);
-  ok(!overlap(tall.courses, 0) && tall.courses.every(c => !overlap(c.notes, 0)), "and nothing overlaps either way");
-  const one = M.layout([mk("solo", "n", "c")], new Map([["n", { id: "n", title: "x", course: "c" }]]));
-  ok(one.marks.size === 1 && one.bounds.w > 0, "a single marker still gets a map");
-  ok(M.layout([], new Map()).notes.length === 0, "an empty map is empty, not broken");
+  const { ms, notes } = SETS["40 notes in one course"], g = M.garden(ms, notes, { w: 390, h: 640 });
+  ok(g.rows === 10 && g.tall && g.hills.length === 10, `a long course wraps onto more rows, and the garden scrolls (${g.rows})`);
+  const wide = M.garden(SETS["three courses"].ms, SETS["three courses"].notes, { w: 1280, h: 664, bubble: 122 });
+  ok(wide.rows === 1 && !wide.tall && wide.roomy && wide.hills.length === 3, "a few courses share one ridge, with room for the bubble in the sky");
+  const big = M.garden(SETS["a note with 60 markers"].ms, SETS["a note with 60 markers"].notes, { w: 1280, h: 664 });
+  ok(big.plants[0].q >= 12 && big.plants[1].q > big.plants[0].q, "60 markers shrink their own plant, not the rest");
+}
+// a plant keeps its place
+for (const [w, h] of STAGES) {
+  const { ms, notes } = SETS["45 notes, 540 markers"], place = g => JSON.stringify(g.plants.map(p => [p.id, p.x, p.y, p.q, p.h]));
+  const was = place(M.garden(ms, notes, { w, h }));
+  ok(place(M.garden(ms.map((m, i) => ({ ...m, mastery: (m.mastery + 1) % 3, closed: i % 5 === 0, due: !m.due })), notes, { w, h })) === was, `${w}×${h}: learning, closing out or falling due moves nothing`);
+  ok(place(M.garden([...ms].reverse(), new Map([...notes].reverse()), { w, h })) === was, `${w}×${h}: the layout is the same whatever order things come in`);
+}
+{
+  const { ms, notes } = SETS["three courses"], ids = g => g.plants.map(p => p.id).join();
+  const more = new Map([...notes, nt("late", "c1", 999)]);
+  const g = M.garden([...ms, mk("z", "late", "c1", { at: 999 })], more, { w: 1280, h: 664 });
+  ok(ids(g).replace(",late", "") === ids(M.garden(ms, notes, { w: 1280, h: 664 })) && g.courses[1].plants.at(-1).id === "late", "a newly marked note joins the end of its hill, and the order of the rest stays");
+}
+{
+  const big = make(5, () => 24, () => 5), t0 = process.hrtime.bigint();
+  M.garden(big.ms, big.notes, { w: 1280, h: 664 });
+  const t = Number(process.hrtime.bigint() - t0) / 1e6;
+  ok(t < 400, `laying out ${big.ms.length} markers in ${big.notes.size} notes is quick (${t.toFixed(0)} ms)`);
+  ok(M.garden([], new Map(), { w: 1280, h: 664 }).plants.length === 0, "an empty garden is empty, not broken");
+}
+
+// opening a note up
+for (const [w, h] of STAGES) for (const label of ["one marker", "three courses", "a note with 60 markers"]) {
+  const { ms, notes } = SETS[label], g = M.garden(ms, notes, { w, h });
+  for (const p of g.plants) {
+    const { view, plant, words } = M.openUp(p, w, h), s = plant.spots.map(q => ({ x: (p.x + q.x) * view.k + view.x, y: (p.y + q.y) * view.k + view.y }));
+    assert(plant.q * view.k >= 44 && words >= 70, `${label} at ${w}×${h}: every seal in ${p.id} is a finger wide`);
+    assert(s[0].y - 22 >= 0 && s[0].y < h, `${label} at ${w}×${h}: the marker to look at first is on screen`);
+    assert(s.every((a, i) => s.every((b, j) => i <= j || Math.hypot(a.x - b.x, a.y - b.y) >= 30)), `${label} at ${w}×${h}: seals keep apart`);
+    assert(s.every(a => a.x > 22 && a.x < w - 22), `${label} at ${w}×${h}: nothing hangs off the side`);
+  }
+  n++;
 }
 
 // camera
@@ -109,23 +136,18 @@ const big = (() => {
   ok(M.zoomAt(v, 1e6, 0, 0).k === M.MAX_K && M.zoomAt(v, 1e-9, 0, 0).k === M.MIN_K, "zoom stays within its limits");
   const lost = M.clampView({ k: 1, x: -5000, y: 9000 }, box, 1000, 600, 80);
   ok(box.x + box.w + lost.x >= 80 - 1e-9 && box.y + lost.y <= 600 - 80 + 1e-9, "panning can't lose the map off screen");
-  const s = M.fitSpot({ x: 100, y: 100, r: 50 }, 390, 400, 20);
-  ok(Math.abs(100 * s.k + s.x - 195) < 1e-6 && Math.abs(100 * s.k + s.y - 200) < 1e-6, "zooming to a note centres it");
 }
 
-// taps and arrow keys
+// what a tap lands on
 {
-  const notes = new Map([["n1", { id: "n1", title: "A", course: "c" }], ["n2", { id: "n2", title: "B", course: "c" }]]);
-  const ms = [mk("a", "n1", "c"), mk("b", "n1", "c"), mk("c", "n2", "c")];
-  const a = M.layout(ms, notes);
-  const pa = a.marks.get("a"), n2 = a.notes.find(x => x.id === "n2");
-  ok(M.hit(a, pa.x + 2, pa.y, 10, new Set(["a", "b"])).marker === "a", "a tap on a marker in the open note lands on that marker");
-  ok(!M.hit(a, pa.x, pa.y, 10, null).marker && M.hit(a, pa.x, pa.y, 10, null).note === "n1", "at the overview a tap lands on the note, not a marker");
-  ok(M.hit(a, n2.x, n2.y, 10, new Set(["a", "b"])).note === "n2", "a tap on another note lands on that note");
-  ok(!M.hit(a, 1e5, 1e5, 10, null).note, "a tap on empty space lands on nothing");
-  const pts = [{ id: "r", x: 10, y: 0 }, { id: "far", x: 50, y: 1 }, { id: "d", x: 0, y: 10 }, { id: "diag", x: 8, y: 30 }];
-  ok(M.step({ x: 0, y: 0 }, pts, "right") === "r" && M.step({ x: 0, y: 0 }, pts, "down") === "d", "arrow keys move to the nearest point that way");
-  ok(M.step({ x: 0, y: 0 }, pts, "left") === null && M.step({ x: 0, y: 0 }, pts, "up") === null, "and nowhere when nothing lies that way");
+  const { ms, notes } = SETS["three courses"], g = M.garden(ms, notes, { w: 1280, h: 664 });
+  const p = g.plants[1], o = g.plants[3], at = { x: p.x + p.spots[0].x, y: p.y + p.spots[0].y };
+  ok(M.hit(g, at.x + 2, at.y).marker === p.markers[0] && M.hit(g, at.x, at.y).note === p.id, "a tap on a seal finds the marker and its note");
+  ok(M.hit(g, p.x, p.y + 20).note === p.id && !M.hit(g, p.x, p.y + 20).marker, "a tap on a name finds the note");
+  ok(!M.hit(g, o.x, o.y - 20, 5, p).note, "with a note open, a tap elsewhere lands on nothing");
+  ok(!M.hit(g, 1e5, 1e5, 10).note, "a tap on empty sky lands on nothing");
+  const b = M.bubbleSpot(g, p, 270);
+  ok(b.x >= 0 && b.x + 270 <= 1280 && b.y <= b.tip.y, "the bubble hangs over its plant, inside the screen");
 }
 
 console.log(`PASS: ${n} map model checks.`);

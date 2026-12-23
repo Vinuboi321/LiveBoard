@@ -186,19 +186,21 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   ok(scoped, "the recall scope is chosen from the heading");
   await p.click("#scopeBtn"); await p.click(".scope button[data-s='due']");
   await p.click("#mapOpen"); await p.waitForSelector("#mapView .mapmark");
-  ok((await p.$$("#mapView .mapmark")).length >= 2 && /%/.test(await p.textContent(".mringin b")) && (await p.$$(".mcourse")).length >= 1, "the chart opens into the learning map with every marker and an overall summary");
-  await p.click(".mcourse");
-  ok((await p.$$("#mapView .mapregion.picked")).length >= 1, "tapping a course shows only its part of the map");
+  ok((await p.$$("#mapView .mapmark")).length >= 2 && /still open|all settled/.test(await p.textContent("#mapSum")) && (await p.$$("#mapView .mapcourse")).length >= 1, "the small garden opens into the learning map with every marker and a summary");
+  await p.waitForTimeout(700); // the map unfolding
+  await p.evaluate(() => document.querySelector("#mapView .mapnote-hit").click()); await p.waitForSelector("#mapView .mapnote.on", { state: "attached" });
+  ok(await p.isVisible("#mapBack") && (await p.$$("#mapView .mapnote.on .mapwords")).length >= 1, "tapping a plant opens its note's markers to read");
   await p.keyboard.press("Escape"); // steps back to the whole map
   await p.keyboard.press("Escape");
   await p.waitForSelector("#mapView", { state: "detached" });
   ok(true, "Escape closes the map");
   await p.click("#mapOpen"); await p.waitForSelector("#mapView .mapmark");
   await p.waitForTimeout(900);
-  await p.click("#mapView .mapnote-hit", { force: true }); await p.waitForSelector("#mapView .mapnote.on");
+  await p.evaluate(() => document.querySelector("#mapView .mapnote-hit").click()); await p.waitForSelector("#mapView .mapnote.on", { state: "attached" });
+  await p.waitForTimeout(600); // walking up to it
   await p.click("#mapView .mapnote.on .mapmark", { force: true });
   await p.waitForSelector(".mws");
-  ok(!(await p.$("#mapView")), "a star on the map opens its marker in its note");
+  ok(!(await p.$("#mapView")), "a marker on the map opens its marker in its note");
 
   // The marker's Write box is a real writing space (it used to collapse to a sliver), and the count under it follows along.
   ok((await p.evaluate(() => document.querySelector("#wDraft")?.getBoundingClientRect().height || 0)) >= 150 || (await p.click('.wstabs [data-tab="write"]').then(() => p.evaluate(() => document.querySelector("#wDraft").getBoundingClientRect().height))) >= 150, "the Write box is tall enough to write in");
@@ -438,10 +440,12 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   ok(!/quokkaphase/.test(await p.textContent("#follow .fcards").catch(() => "")), "a closed-out marker leaves the home page's cards");
   await p.waitForTimeout(600);
   if (await p.$("#mapOpen")) {
-    await p.click("#mapOpen"); await p.waitForSelector("#mapView .mdone button");
-    ok((await p.$$("#mapView .mapmark[data-closed]")).length === 1 && /quokkaphase/.test(await p.textContent(".mdone")), "it is kept in the learning map as a milestone");
+    await p.click("#mapOpen"); await p.waitForSelector("#mapView .mapmark[data-closed]");
+    ok((await p.$$("#mapView .mapmark[data-closed]")).length === 1 && /quokkaphase.*closed out/.test(await p.getAttribute("#mapView .mapmark[data-closed]", "aria-label")), "it is kept in the learning map, quietly");
     await p.waitForTimeout(700); // the map unfolding out of the chart
-    await p.click(".mdone button"); await p.waitForSelector(".mws #mReopen");
+    await p.evaluate(() => document.querySelector("#mapView .mapmark[data-closed]").closest(".mapnote").querySelector(".mapnote-hit").click());
+    await p.waitForTimeout(600); // walking up to its plant
+    await p.click("#mapView .mapmark[data-closed]"); await p.waitForSelector(".mws #mReopen");
     await p.click("#mReopen");
     await p.waitForFunction(() => !document.querySelector("#editor .pin.closed"));
     ok(!(await p.$(".closedout")) && !!(await p.$("#mFinish")), "a closed-out marker can be reopened from the map");

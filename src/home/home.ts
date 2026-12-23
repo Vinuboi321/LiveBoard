@@ -7,8 +7,8 @@ import type { QuizItem } from "../sync";
 import { setPendingOpen, TYPE_INFO } from "../editor/markerBox";
 import { aiHealth, askMarker } from "../ai";
 import { compareAnswer, fingerprint, forecast, gradeMarker, isDue, recallable, recallText, studiedOn, upcomingExams } from "../study";
-import { renderSky } from "./sky";
 import { closeMap, openMap } from "./map";
+import { renderGardenPreview } from "./mapGarden";
 import { pulse, recolor, startBezel, stopBezel } from "./bezel";
 import { openCram } from "./cram";
 import { onTheme } from "../theme";
@@ -324,8 +324,8 @@ function renderFollow() {
     return;
   }
   el.innerHTML = `<div class="followhead"><h2>Recent markers</h2><span>${all.length} marker${all.length === 1 ? "" : "s"}</span>
-      ${all.filter(m => !m.detachedAt).length >= 2 ? `<button class="mapopen" id="mapOpen" title="See every marker and how you're doing overall">Open your map<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ""}</div>
-    <div class="sky" id="sky"></div>
+      <button class="mapopen" id="mapOpen" title="See every marker and how you're doing overall">Open your map<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+    <div class="mapmini" id="sky"></div>
     <div class="fcards">${recent.map(m => {
       const n = note(m.noteId);
       const saved = m.thread.filter(t => t.role !== "user").length + (m.draft?.trim() ? 1 : 0);
@@ -371,10 +371,10 @@ function renderFollow() {
     b.addEventListener("blur", () => hidePeek());
   });
   const sky = $("#sky")!;
-  renderSky(sky, openMarker);
-  // the chart is a doorway: tap its background (or the button) and it opens into the full learning map
-  const showMap = () => openMap({ from: sky.hidden ? null : sky, openMarker, streak: streak() });
-  sky.addEventListener("click", e => { if (!(e.target as Element).closest(".star")) showMap(); });
+  renderGardenPreview(sky);
+  // the small garden is a doorway: tap it (or the button) and it opens into the full learning map
+  const showMap = () => openMap({ from: sky.hidden ? null : sky, openMarker });
+  sky.onclick = showMap;
   const mo = $("#mapOpen");
   if (mo) mo.onclick = showMap;
 }
