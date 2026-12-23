@@ -85,14 +85,20 @@ export function wireFormatBar(bar: HTMLElement, editor: () => Editor | null, pic
   const showPop = (on: boolean) => { pop.hidden = !on; more.setAttribute("aria-expanded", String(on)); };
   // a tap on a touch screen has no hover: the tool's name shows for a moment instead
   let tipT = 0;
-  const flashTip = (b: HTMLElement) => { if (matchMedia("(hover: hover)").matches) return; bar.querySelectorAll(".tipnow").forEach(x => x.classList.remove("tipnow")); b.classList.add("tipnow"); clearTimeout(tipT); tipT = window.setTimeout(() => b.classList.remove("tipnow"), 1100); };
+  // the bar is one row that scrolls sideways where it doesn't fit, which would clip what hangs under it: names and
+  // colours are placed on the screen instead, under the tool they belong to
+  const under = (b: Element, w = 0) => { const r = b.getBoundingClientRect(); bar.style.setProperty("--tip-x", `${Math.round(Math.max(8 + w / 2, Math.min(innerWidth - 8 - w / 2, r.left + r.width / 2)))}px`); bar.style.setProperty("--tip-y", `${Math.round(r.bottom)}px`); };
+  bar.addEventListener("pointerover", e => { const b = (e.target as Element).closest("[data-tip]"); if (b) under(b, 150); });
+  bar.addEventListener("scroll", () => { showPop(false); bar.classList.toggle("runson", bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 4); }, { passive: true });
+  new ResizeObserver(() => bar.classList.toggle("runson", bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 4)).observe(bar);
+  const flashTip = (b: HTMLElement) => { under(b, 150); if (matchMedia("(hover: hover)").matches) return; bar.querySelectorAll(".tipnow").forEach(x => x.classList.remove("tipnow")); b.classList.add("tipnow"); clearTimeout(tipT); tipT = window.setTimeout(() => b.classList.remove("tipnow"), 1100); };
   bar.addEventListener("mousedown", e => { if (!(e.target as Element).closest("select")) e.preventDefault(); }); // keep the text selection
   bar.addEventListener("click", e => {
     const ed = editor();
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
     if (!b || !ed) return;
     flashTip(b);
-    if (b === more) { showPop(pop.hidden); return; }
+    if (b === more) { under(b, 190); showPop(pop.hidden); return; }
     if (b.dataset.hl !== undefined) {
       showPop(false);
       if (!b.dataset.hl) ed.chain().focus().unsetHighlight().run();

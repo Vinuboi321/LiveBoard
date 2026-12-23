@@ -59,9 +59,9 @@ Nothing is split between agents right now. Merged on December 22, 2026; start ne
 - The Pro screen keeps the free launch, Stripe checkout and referrals (`plan.ts`, `billing.ts`, `referral.ts`) inside a
   page per tab (`pro.ts`, `PITCH`). On a phone the offer comes before the preview (`tests/billing.cjs` checks it).
 - Settings → Parents shows only when a parent is already linked or asking, so the student can stop it. Keep that.
-- **The visual pass**: the end of `src/home/home.css` ("Visual pass") and of `src/friends/friends.css` ("your week, tidied").
-  Folders on the dial are solid, the edge tabs step aside while you read the markers under the dial, and the top line still
-  tucks away small and faint (deliberate; `tests/regressions.cjs` checks it) with larger small print. Edit those rules in place; don't add another layer that overrides them.
+- **The top line on home** tucks away small and faint on purpose (`tests/regressions.cjs` checks it). One block in
+  `src/home/home.css` ("the top line, tucked") sets how small, how faint and how big its print is: edit it there, don't
+  add another that overrides it. Folders on the dial are solid, and the edge tabs step aside while you read the markers under the dial.
 - **Shared measurements** (layers, corners, lift, scrims, spacing, type, motion) are in `src/tokens.css`, and what uses which is in
   `docs/design-system-plan.md`. Anything pinned to the window takes a `--z-*` layer; `tests/layers.cjs` fails on a bare number.
 - `--p` is registered as a plain number (`src/pro/pro.css`), so `--p: 33%` is silently dropped. Use another name for a
