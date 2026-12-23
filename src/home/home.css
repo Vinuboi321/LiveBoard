@@ -93,10 +93,8 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 .ebars b { color: var(--ink); text-align: right; }
 /* A note's memory fingerprint: one dot per marker, filled by how well it's known */
 .fp { display: flex; flex-wrap: wrap; align-items: center; gap: .3em; margin-top: .15em; }
-.fp i { width: .62em; height: .62em; min-width: 5px; min-height: 5px; border-radius: 50%; border: .13em solid var(--tc); box-sizing: border-box; }
-.fp i[data-mastery="1"] { background: linear-gradient(90deg, var(--tc) 50%, transparent 50%); }
-.fp i[data-mastery="2"] { background: var(--tc); }
-.fp i.due { box-shadow: 0 0 0 .14em color-mix(in srgb, var(--mark) 75%, transparent); }
+.fp i { width: 1em; height: 1em; min-width: 10px; min-height: 10px; }
+.fp i.due { border-radius: 50%; box-shadow: 0 0 0 .16em color-mix(in srgb, var(--mark) 55%, transparent); }
 .fp em { font: normal .7em var(--mono); color: var(--muted); }
 .info .fp { font-size: 15px; justify-content: center; margin: 0; }
 .folder.small .fp, .folder.mini .fp { display: none; }
@@ -109,7 +107,8 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 .note { font: 11px var(--mono); color: var(--muted); margin-top: 6px; }
 
 /* ---------- Dial ---------- */
-#dial { position: relative; width: var(--size); height: var(--size); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; flex: 0 0 auto; --hc: var(--g5); transition: --hc .5s; }
+/* The dial is a layer of its own (z-index 6): whatever its cards use inside stays inside. */
+#dial { position: relative; z-index: 6; width: var(--size); height: var(--size); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; flex: 0 0 auto; --hc: var(--g5); transition: --hc .5s; }
 #dial.enter .folder { animation: itemin .6s cubic-bezier(.2, .9, .3, 1.2) backwards; animation-delay: calc(var(--i) * 55ms + 40ms); }
 @keyframes itemin { from { opacity: 0; scale: .45; } }
 #dial.intro3d { transform-style: preserve-3d; transform: perspective(1500px) rotateX(var(--rx)) rotateY(var(--ry)); animation: dialrise 2.8s cubic-bezier(.3, .05, .2, 1) both; }
@@ -127,7 +126,7 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 #dial.intro3d .dialgrid { display: block; animation: gridfade 2.8s ease-in-out both; }
 @keyframes gridfade { 0% { opacity: 0; } 22% { opacity: .75; } 62% { opacity: .5; } 100% { opacity: 0; } }
 /* Opening a note: its card drops into the hub and the view follows it in (see diveInto). */
-#dial.diving { pointer-events: none; }
+#dial.diving { pointer-events: none; z-index: var(--z-peek); }
 #dial.diving .hub { transition: none; }
 #dial.diving .info, #dial.diving .hubacts, #dial.diving .hubticks { opacity: 0; transition: opacity .2s .12s; }
 #dial.diving .hub { animation: hubopen .4s .18s ease-in forwards; }
@@ -192,7 +191,10 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6.5px)); }
 .hubticks::after { background: repeating-conic-gradient(from -.6deg, color-mix(in srgb, var(--ink) 55%, transparent) 0 1.2deg, transparent 1.2deg 30deg);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 11px), #000 calc(100% - 10.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 11px), #000 calc(100% - 10.5px)); }
-.dialglow { position: absolute; inset: -16%; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--hc) 8%, transparent), transparent 74%); }
+.dialglow { position: absolute; inset: 1%; border-radius: 50%; pointer-events: none; background: linear-gradient(var(--sun), color-mix(in srgb, var(--sun) 0%, transparent) 92%);
+  --sun: color-mix(in srgb, var(--g3) 34%, transparent); } /* the learning map's sun, risen behind the dial */
+:root[data-theme="dark"] .dialglow { --sun: color-mix(in srgb, var(--cobalt) 26%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dialglow { --sun: color-mix(in srgb, var(--cobalt) 26%, transparent); } }
 .hubprog { position: absolute; inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px); transform: rotate(-90deg); pointer-events: none; opacity: 0; transition: opacity .3s; }
 .hubprog circle { fill: none; stroke: var(--ink); stroke-width: 3.2; stroke-linecap: round; transition: stroke-dashoffset .5s cubic-bezier(.2, .8, .2, 1); }
 #dial.recall .hubprog { opacity: 1; }
@@ -200,19 +202,18 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 #dial.recall:not(.tiny) .hub { width: max(calc(var(--hub) * 1.16), min(360px, var(--size))); height: max(calc(var(--hub) * 1.16), min(360px, var(--size))); }
 #dial.recall .hubacts { display: none; }
 .hubacts { display: flex; gap: 8px; justify-content: center; }
-.hbtn { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; padding: 0; font: 500 10px var(--mono); color: var(--muted); width: 62px; white-space: nowrap; }
-.hbtn svg { width: 42px; height: 42px; padding: 10px; border-radius: 50%; background: var(--hb); color: #fff; box-shadow: 0 6px 14px color-mix(in srgb, var(--hb) 45%, transparent); transition: transform .15s; }
+.hbtn { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; padding: 0; font: 600 12px var(--display); color: var(--muted); width: 68px; white-space: nowrap; }
+.hbtn svg { width: 44px; height: 44px; padding: 11px; border-radius: 50%; background: var(--hb); color: #fff; box-shadow: 0 6px 14px color-mix(in srgb, var(--hb) 45%, transparent); transition: transform .15s; }
 @media (hover: hover) { .hbtn:hover svg { transform: translateY(-2px) scale(1.06); } }
 @media (hover: hover) { .hbtn:hover { color: var(--ink); } }
 .hbtn[data-act="import"] { --hb: var(--g1); }
 .hbtn[data-act="blank"] { --hb: var(--g5); }
 #dial.tight .hbtn span { display: none; }
 #dial.tight .hbtn { width: auto; }
-#dial.tight .hbtn svg { width: 38px; height: 38px; padding: 9px; }
 #dial.tight .hub { gap: 8px; padding-top: 0; }
 #dial.tight .hub .stats, #dial.tight .hub .fp { display: none; }
 .info { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; max-width: min(64%, 250px); }
-#infoSlot:empty { display: none; }
+#infoSlot:empty { display: none; } #infoSlot .htitle { font: 700 19px/1.15 var(--display); }
 #infoSlot .info { max-width: min(360px, 100%); width: 100%; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px; box-shadow: var(--shadow); --hc: var(--g5); }
 .infoin { display: flex; flex-direction: column; align-items: center; gap: 7px; animation: pop .38s cubic-bezier(.2, .9, .3, 1.3); width: 100%; }
 .infoin.flip { animation: flipin .5s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 40%; }
@@ -266,18 +267,17 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 .follow { width: min(1180px, 100%); margin-top: 26px; padding-top: 26px; border-top: 1px solid var(--line); }
 .followhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .followhead h2 { margin: 0; font: 700 clamp(22px, 2.6vw, 30px)/1.1 var(--display); letter-spacing: -.02em; }
-.followhead span { font: 12.5px var(--mono); color: var(--muted); }
-.followempty { color: var(--muted); margin: 0; }
+.followhead span { font: 500 13px var(--display); color: var(--muted); }
+.followempty { max-width: 460px; color: var(--muted); } .followempty p { margin: 0 0 16px; font-size: 15.5px; line-height: 1.5; }
+.inksteps { display: flex; flex-wrap: wrap; gap: 12px 26px; margin: 0; padding: 0; list-style: none; font: 600 14px var(--display); color: var(--ink); } .inksteps li { display: flex; align-items: center; gap: 9px; } .inksteps .homeseal { width: 26px; height: 26px; }
 .fcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
 .fcard { display: flex; flex-direction: column; gap: 10px; text-align: left; background: var(--paper); border: 1.5px solid var(--line); border-radius: 18px; padding: 18px 20px; min-width: 0; transition: border-color .15s, transform .15s; }
 @media (hover: hover) { .fcard:hover { border-color: var(--tc); transform: translateY(-2px); } }
-.fpath { display: flex; align-items: center; gap: 10px; font: 12px var(--mono); color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fdot { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--tc); flex: 0 0 auto; box-shadow: 0 0 0 4px color-mix(in srgb, var(--tc) 18%, transparent); }
-.fdot[data-mastery="1"] { background: linear-gradient(90deg, var(--tc) 50%, transparent 50%); }
-.fdot[data-mastery="2"] { background: var(--tc); }
-.ftext { font: 600 clamp(16px, 1.6vw, 19px)/1.35 var(--display); color: var(--ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.ftext em { font-weight: 500; color: var(--muted); }
-.fmeta { font: 12px var(--mono); color: var(--muted); margin-top: auto; }
+.fpath { display: flex; align-items: center; gap: 9px; font: 500 13px var(--display); color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.homeseal { display: block; width: 1.6em; height: 1.6em; flex: 0 0 auto; }
+.ftext { font: 400 clamp(17px, 1.5vw, 19px)/1.55 var(--serif); color: var(--ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ftext em { color: var(--muted); }
+.fmeta { font: 500 12.5px var(--display); color: var(--muted); margin-top: auto; }
 .fmeta b { color: var(--tc); font-weight: 500; }
 @media (max-width: 640px) {
   .streakchip small, .lbwrap.later { display: none; }
@@ -380,19 +380,18 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 @keyframes peekinb { from { opacity: 0; transform: perspective(900px) rotateX(16deg) translateY(-12px) scale(.94); } }
 .fpeek::after { content: ""; position: absolute; left: calc(var(--ax, 50%) - 8px); bottom: -8px; width: 14px; height: 14px; background: var(--paper); border: 1.5px solid color-mix(in srgb, var(--tc) 55%, var(--line)); border-top: 0; border-left: 0; transform: rotate(45deg); border-radius: 0 0 4px 0; }
 .fpeek.below::after { bottom: auto; top: -8px; transform: rotate(225deg); }
-.fpeek .ptop { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.fpeek .ptype { display: inline-flex; align-items: center; gap: 6px; color: var(--tc); }
-.fpeek .ptype i { width: 8px; height: 8px; border-radius: 50%; background: var(--tc); }
+.fpeek .ptop { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font: 600 13px var(--display); color: var(--muted); }
+.fpeek .ptype { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); }
+.fpeek .ptype i { width: 18px; height: 18px; }
 .fpeek .pmast { display: inline-flex; align-items: center; gap: 5px; }
-.fpeek .pmast i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--tc); box-sizing: border-box; }
-.fpeek .pmast[data-mastery="1"] i { background: linear-gradient(90deg, var(--tc) 50%, transparent 50%); } .fpeek .pmast[data-mastery="2"] i { background: var(--tc); }
-.fpeek .pwhen { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.fpeek .pmast i { display: none; }
+.fpeek .pwhen { margin-left: auto; font-weight: 500; }
 .fpeek blockquote { margin: 0; padding: 1px 0 1px 12px; border-left: 3px solid var(--tc); font: 500 16px/1.42 var(--serif); color: var(--ink); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .fpeek .pin2 { background: var(--desk); border-radius: 12px; padding: 9px 12px 10px; }
-.fpeek .pin2 small { display: block; font: 600 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+.fpeek .pin2 small { display: block; font: 600 12px var(--display); color: var(--muted); margin-bottom: 3px; }
 .fpeek .pin2 p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .fpeek .pin2.empty p { color: var(--muted); font-style: italic; }
-.fpeek .pfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 11px var(--mono); color: var(--muted); }
+.fpeek .pfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 500 12.5px var(--display); color: var(--muted); }
 .fpeek .pfoot span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fpeek .pfoot b { display: inline-flex; align-items: center; gap: 5px; color: var(--tc); font: 700 13px var(--display); white-space: nowrap; }
 .fpeek .pfoot svg { width: 14px; height: 14px; transition: transform .2s cubic-bezier(.2, .8, .2, 1.4); }
@@ -458,14 +457,12 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 .whub { position: absolute; inset: 84px; border-radius: 50%; background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12% 11%; z-index: 1; }
 .wname { font: 700 clamp(20px, 4.4vw, 28px) var(--display); letter-spacing: -.02em; color: var(--ink); }
 .wblurb { color: var(--muted); font-size: 14px; line-height: 1.35; max-width: 22ch; }
-.wgo { margin-top: 8px; border-radius: 99px; padding: 9px 22px; white-space: nowrap; }
 .wjoin { font-size: 12px; color: var(--muted); }
 .wpoints { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 14px; padding: 0; min-height: 34px; }
 .wpoints li { border: 1px solid var(--line); border-radius: 99px; background: var(--paper); color: var(--ink); padding: 6px 12px; font-size: 13px; }
 .wfoot { display: flex; gap: 14px; justify-content: center; align-items: center; margin: 0; }
 @media (max-width: 480px) { .wopt { width: 88px; height: 58px; margin: -29px 0 0 -44px; font-size: 12px; } .whub { inset: 70px; } .wblurb { font-size: 12.5px; } .wdial { --wr: calc(var(--size) / 2 - 29px); } }
 @media (prefers-reduced-motion: reduce) { .wring, .wopt, .wdial, .welcome { transition: none; } }
-.lbpop.calpop { width: 300px; max-width: calc(100vw - 24px); }
 @media (max-width: 1280px) { .mside { flex-wrap: wrap; justify-content: center; } }
 /* On a phone a chip can sit anywhere along its row, so its panel can't hang from it without running off the screen:
    it opens centred on the screen instead. */
@@ -473,24 +470,49 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
   .morning .lbpop { position: fixed; left: 12px; right: 12px; top: 50%; width: auto; max-width: none; max-height: 82dvh; overflow: auto; transform: translateY(-50%); z-index: 60; }
   .mside.right .lbpop, .mside.left .lbpop { left: 12px; right: 12px; transform: translateY(-50%); }
 }
-/* an open panel on the top line sits above the dial, whose cards otherwise draw over it */
-.morning:has(.lbpop:not([hidden])) { position: relative; z-index: 620; }
-/* and above the Recall and Crew tabs at the screen's edges, which a tall one (the streak's, with a restore) reaches on a phone */
-body:has(.morning .lbpop:not([hidden])) :is(.rslip, .rotunda, .crewtab) { z-index: 610; }
 
-/* ---------- dial-first home ----------
+
+/* ---------- the top line, tucked ----------
    The dial is the screen. The top line (greeting, recall, streak, calendar, exams, classes) is drawn small and faint
    and pulled up tight, and what's under the dial likewise. Each comes up to full size when you go to it: point at it,
    tab into it, open one of its panels, or scroll toward it (home.ts adds wake-top / wake-bottom). The top line keeps
-   the same room in the layout either way and grows over the empty space above the dial, so nothing jumps. */
-.morning { --tuck: .74; transform-origin: 50% 0; margin-bottom: calc(var(--mh, 90px) * (var(--tuck) - 1)); transition: transform .34s cubic-bezier(.2, .9, .3, 1), opacity .3s; position: relative; z-index: 5; }
-.dialwrap:not(.wake-top) .morning:not(:focus-within):not(:has(.lbpop:not([hidden]))) { transform: scale(var(--tuck)); opacity: .72; } /* .72, not lower: its text has to stay readable (4.5:1) while tucked */
+   the same room in the layout either way and grows over the empty space above the dial, so nothing jumps.
+   This is the only place that says how small, how faint and how big its print is; the parts themselves are at the top. */
+.morning { --tuck: .78; transform-origin: 50% 0; margin-bottom: calc(var(--mh, 90px) * (var(--tuck) - 1)); transition: transform .34s cubic-bezier(.2, .9, .3, 1), opacity .3s; position: relative; z-index: 5; }
+.dialwrap:not(.wake-top) .morning:not(:focus-within):not(:has(.lbpop:not([hidden]))) { transform: scale(var(--tuck)); opacity: .78; } /* no fainter: its text has to stay readable (4.5:1) while tucked */
+.morning:has(.lbpop:not([hidden])) { z-index: calc(var(--z-tab) + 1); } /* an open panel is over the dial, and over the Recall and Crew tabs a tall one reaches on a phone */
+.morning .chip small { font-size: 13px; } .morning .chip b { font-size: 16px; } .mline { font-size: 16.5px; }
+/* the marker rail under the greeting: what you marked and still don't know, one tap back into each */
+.mrail { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 8px; max-width: 760px; }
+.mrail .rlabel { font: 600 13.5px var(--sans, system-ui); color: var(--muted); margin-right: 2px; } .mrail .rchip { font-size: 14.5px; }
 .spinrow, .follow { transform-origin: 50% 0; transition: transform .34s cubic-bezier(.2, .9, .3, 1), opacity .3s; }
 .dialwrap:not(.wake-bottom) .spinrow:not(:focus-within) { transform: scale(.84); opacity: .5; }
 .dialwrap:not(.wake-bottom) .follow:not(:focus-within) { transform: scale(.9); opacity: .38; }
 @media (hover: hover) {
   .dialwrap .morning:hover { transform: none !important; opacity: 1 !important; }
   .dialwrap .spinrow:hover, .dialwrap .follow:hover { transform: none !important; opacity: 1 !important; }
+}
+/* A phone has nothing to point with, so nothing is tucked, and it gets one swipeable line for "still unsure" and one for
+   streak, exams and classes (Classes is already in the header) instead of four short rows. */
+@media (max-width: 640px) {
+  .morning { --tuck: 1; flex-wrap: wrap; gap: 6px; }
+  .dialwrap:not(.wake-top) .morning:not(:focus-within):not(:has(.lbpop:not([hidden]))) { opacity: 1; }
+  .mline { font-size: 15px; } .mrail .rchip { font-size: 13px; } .mrail .rlabel, .morning .chip small { font-size: 12px; }
+  .mrail { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .mrail::-webkit-scrollbar { display: none; }
+  .mrail > * { flex: none; }
+  .mrail .rchip:nth-of-type(n+3):not(.map) { display: none; }
+  .morning .mside { flex: 0 1 auto; flex-wrap: wrap; justify-content: center; gap: 6px; min-width: 0; }
+  .morning #lbWrap:has(#lbJoin) { display: none; }
+  .morning .streakchip { padding-inline: 4px; }
+  .morning .mside.right button.chip { padding: 5px 10px 5px 8px; }
+  .morning .chip small { max-width: 74px; overflow: hidden; text-overflow: ellipsis; }
+}
+/* a phone on its side: the greeting shares its line with what's due, so the dial starts sooner */
+@media (max-height: 480px) and (min-width: 641px) {
+  .morning { --tuck: .8; gap: 2px 14px; } .morning .mhead { display: contents; } .morning .greet { font-size: 20px; order: -3; } .morning .msub { order: -2; }
+  .streakchip small, .morning #lbWrap:has(#lbJoin) { display: none; } .morning .chip small { max-width: 74px; overflow: hidden; text-overflow: ellipsis; }
+  .morning .mrail { order: 3; width: 100%; max-width: 100%; margin-top: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; justify-content: safe center; } .morning .mrail > * { flex: none; }
 }
 @media (prefers-reduced-motion: reduce) { .morning, .spinrow, .follow { transition: none; } }
 
@@ -519,11 +541,11 @@ body:has(.morning .lbpop:not([hidden])) :is(.rslip, .rotunda, .crewtab) { z-inde
 .fedit fieldset { border: 0; padding: 0; margin: 12px 0 0; }
 .fedit legend { font-size: 13px; color: var(--muted); margin-bottom: 6px; padding: 0; }
 .fe-swatches, .fe-bgs, .fe-icons { display: flex; flex-wrap: wrap; gap: 7px; }
-.fe-sw { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--paper); background: var(--c); box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0; position: relative; }
+.fe-sw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--paper); background: var(--c); box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0; position: relative; }
 .fe-sw[aria-checked="true"], .fe-custom.on { box-shadow: 0 0 0 2px var(--ink); }
-.fe-custom { background: conic-gradient(#FF5D8F, #FFD23F, #2EC4B6, #3A86FF, #8338EC, #FF5D8F); overflow: hidden; }
+.fe-custom { background: conic-gradient(#FF5D8F, #FFD23F, #2EC4B6, #3A86FF, #8338EC, #FF5D8F); }
 .fe-custom.on { background: var(--c); }
-.fe-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
+.fe-custom input { position: absolute; inset: -9px; opacity: 0; width: 48px; height: 48px; cursor: pointer; border: 0; padding: 0; }
 .fe-bg { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 99px; padding: 4px 11px 4px 4px; font: 600 12px var(--display); cursor: pointer; }
 .fe-bg[aria-checked="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .fe-bgchip { width: 22px; height: 22px; border-radius: 50%; --fc: var(--c); --ft: #fff; background-color: var(--c); }
@@ -541,7 +563,7 @@ body:has(.morning .lbpop:not([hidden])) :is(.rslip, .rotunda, .crewtab) { z-inde
 
 /* the empty folder at the end of the ring, past "In the past": one tap makes a folder of your own */
 .folder.addf { height: calc(var(--W) * .9); }
-.folder.addf .addbtn { width: 100%; height: 100%; border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4em; color: var(--muted); cursor: pointer; font: 600 1.25em var(--display); transition: color .2s, transform .25s cubic-bezier(.2, .9, .3, 1.3); }
+.folder.addf .addbtn { width: 100%; height: 100%; border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); cursor: pointer; font: 600 12px/1.15 var(--display); white-space: nowrap; transition: color .2s, transform .25s cubic-bezier(.2, .9, .3, 1.3); }
 .folder.addf svg { width: 78%; overflow: visible; }
 .folder.addf .addshape { fill: color-mix(in srgb, var(--paper) 55%, transparent); stroke: currentColor; stroke-width: 2.2; stroke-dasharray: 5 4.5; }
 .folder.addf .addplus { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
@@ -583,10 +605,6 @@ body:has(.morning .lbpop:not([hidden])) :is(.rslip, .rotunda, .crewtab) { z-inde
 @media (hover: hover) { .fscard:hover .fsf .file { transform: translate(calc(var(--k) * .7em), calc(-1.6em - var(--k) * 2em)) rotateX(calc(9deg + var(--k) * 7deg)) rotate(calc(var(--k) * 1.1deg)); } }
 .fscard:focus-visible .fsf .file, .fsf.open .file { transform: translate(calc(var(--k) * .7em), calc(-1.6em - var(--k) * 2em)) rotateX(calc(9deg + var(--k) * 7deg)) rotate(calc(var(--k) * 1.1deg)); }
 
-/* the marker rail under the greeting: what you marked and still don't know, one tap back into each */
-.mrail { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 8px; max-width: 760px; }
-.mrail .rlabel { font: 600 12px var(--sans, system-ui); color: var(--muted); margin-right: 2px; }
-@media (max-width: 600px) { .mrail .rchip:nth-of-type(n+3):not(.map) { display: none; } }
 /* The study crew's tab on the right edge of home (src/home/home.ts renderCrewTab), the mirror of Recall on the left. */
 .crewtab { position: fixed; right: 0; top: calc(50% + 112px); /* just under the course ring (.rotunda) */ z-index: var(--z-tab); display: flex; flex-direction: column; align-items: center; gap: 10px; width: 50px; padding: 12px 4px 14px 0; border: 0; border-radius: 18px 0 0 18px; color: #fff; background: linear-gradient(180deg, var(--g4), var(--g5)); box-shadow: -6px 10px 26px -10px color-mix(in srgb, var(--g5) 70%, transparent), inset 2px 0 0 rgba(255, 255, 255, .18); cursor: pointer; transition: width .3s cubic-bezier(.2, .9, .3, 1.3), translate .3s; animation: crewin .5s .3s cubic-bezier(.2, .9, .3, 1.2) backwards; }
 .crewtab::before { content: ""; position: absolute; right: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 3px 0 0 3px; background: rgba(255, 255, 255, .35); }
@@ -614,11 +632,27 @@ body:has(.morning .lbpop:not([hidden])) :is(.rslip, .rotunda, .crewtab) { z-inde
 @media (max-width: 640px) { .crewtab { top: auto; bottom: calc(30% + 84px); } } /* the course ring sits lower there */
 @media (max-width: 520px) { .crewtab { width: 38px; gap: 8px; } .ct-ring { width: 28px; height: 28px; } .ct-ring b { font-size: 12px; } .ct-avs { display: none; } .ct-bubble { white-space: normal; width: max-content; max-width: calc(100vw - 72px); } }
 @media print { .crewtab { display: none !important; } }
+/* The latest-marker pin on the dial (home.ts, markerPin): the marker's own seal on a stem of ink, the way it grows in the
+   learning map, with its words on a small flag. home.ts places the flag (--lx, --ly) so it is always on the screen. */
+.mpin { position: absolute; left: 50%; top: 50%; z-index: 30; width: 0; height: 0; padding: 0; border: 0; background: none; cursor: pointer; transform: translate(var(--px, 0px), var(--py, 0px)); transform-style: preserve-3d; }
+.mpstem { position: absolute; left: 0; bottom: 0; width: 44px; height: var(--len, 110px); margin-left: -22px; transform: rotate(var(--pa)); transform-origin: 50% 100%; transform-style: preserve-3d; } /* it turns with the dial every frame, so no easing that would make it lag behind */
+.mpneedle { position: absolute; left: 50%; top: 34px; bottom: 0; width: 3px; margin-left: -1.5px; border-radius: 2px; background: color-mix(in oklab, var(--pc) 45%, var(--ink)); }
+.mphead { position: absolute; left: 0; top: 0; width: 44px; height: 44px; padding: 4px; transform: rotate(calc(var(--pa) * -1)); border-radius: 50%; }
+.mplabel { position: absolute; left: 0; top: 0; display: grid; gap: 2px; width: max-content; max-width: 190px; padding: 7px 11px 8px; border-radius: 12px; text-align: left; transform: translate(var(--lx, 0px), var(--ly, 0px));
+  background: var(--paper); border: 1px solid var(--line); box-shadow: 0 10px 22px -14px rgb(0 0 0 / .5); transition: box-shadow .2s, border-color .2s; }
+.mplabel small { font: 600 11px/1.2 var(--display); color: var(--muted); }
+.mplabel b { font: 500 13.5px/1.3 var(--serif); color: var(--ink); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mpin:focus-visible { outline: none; } .mpin:focus-visible .mphead { outline: 2px solid var(--cobalt); outline-offset: 1px; }
+@media (hover: hover) { .mpin:hover .mpstem { transform: rotate(calc(var(--pa) + 6deg)) scale(1.04); transition: transform .25s cubic-bezier(.3, 1.4, .5, 1); } .mpin:hover .mplabel { border-color: var(--pc); } }
+.mpin:active .mpstem { transform: rotate(var(--pa)) scale(.97); }
+@media (max-width: 600px) { .mplabel { padding: 6px 9px 7px; } .mplabel b { font-size: 12.5px; } }
+@media (prefers-reduced-motion: reduce) { .mpin:hover .mpstem { transition: none; } }
+
 /* the opening swing: a tall tower rises straight up out of the very middle of the dial, then walks out to the hub's
    rim and leans over into place */
 #dial.intro3d .mpin { animation: mpinwalk 2.8s cubic-bezier(.45, .05, .25, 1) both; }
 #dial.intro3d .mpstem { animation: mpinstand 2.8s cubic-bezier(.3, .05, .2, 1) both; }
-#dial.intro3d .mpshadow, #dial.intro3d .mplabel { animation: fadein .7s 2.2s ease-out both; }
+#dial.intro3d .mplabel { animation: fadein .7s 2.2s ease-out both; }
 @keyframes mpinwalk { 0%, 50% { transform: translate(0px, 0px); } 88%, 100% { transform: translate(var(--px), var(--py)); } }
 @keyframes mpinstand {
   0% { transform: rotateX(-46deg) scaleY(0); }
@@ -627,18 +661,7 @@ body:has(.morning .lbpop:not([hidden])) :is(.rslip, .rotunda, .crewtab) { z-inde
   82% { transform: rotateX(-24deg) rotate(calc(var(--pa) * .75)) scaleY(1.08); }
   100% { transform: rotate(var(--pa)); }
 }
-@media (prefers-reduced-motion: reduce) { #dial.intro3d .mpstem, #dial.intro3d .mpshadow, #dial.intro3d .mplabel { animation: none; } }
-
-/* ---------- Visual pass: clearer home, calmer edges ---------- */
-/* The top line still tucks away small and faint so the dial has the screen, but its smallest print starts bigger, so it
-   can be read before you point at it. */
-.morning { --tuck: .78; }
-.dialwrap:not(.wake-top) .morning:not(:focus-within):not(:has(.lbpop:not([hidden]))) { opacity: .78; }
-.morning .chip small, .streakchip small { font-size: 13px; }
-.morning .chip b { font-size: 16px; }
-.mrail .rlabel { font-size: 13.5px; }
-.mrail .rchip { font-size: 14.5px; }
-.mline { font-size: 16.5px; }
+@media (prefers-reduced-motion: reduce) { #dial.intro3d .mpstem, #dial.intro3d .mplabel { animation: none; } }
 
 /* Recent markers: the course path ends in an ellipsis, and "Open marker" keeps to one line at the card's right */
 .fpath > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -658,13 +681,6 @@ body:has(.morning .lbpop:not([hidden])) :is(.rslip, .rotunda, .crewtab) { z-inde
   .crewtab.hello { width: 42px; }
   .rslip-bubble, .ct-bubble { max-width: calc(100vw - 132px); text-align: left; line-height: 1.35; }
   body:has(.rslip.hello) .crewtab .ct-bubble { opacity: 0; }
-  /* one swipeable line each for "still unsure" and for streak, exams and classes, instead of four short rows */
-  .morning { --tuck: 1; } /* nothing to point with, so it isn't tucked here */
-  .dialwrap:not(.wake-top) .morning:not(:focus-within):not(:has(.lbpop:not([hidden]))) { opacity: 1; }
-  .mrail .rlabel, .morning .chip small { font-size: 12px; } .mrail .rchip { font-size: 13px; } .mline { font-size: 15px; }
-  .mrail { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
-  .mrail::-webkit-scrollbar { display: none; }
-  .mrail > * { flex: none; }
 }
 /* while the dial rises in 3D, the drifting symbols stay behind the cards */
 #dial.intro3d .bezel { transform: translateZ(-40px); }
@@ -672,15 +688,6 @@ body:has(.morning .lbpop:not([hidden])) :is(.rslip, .rotunda, .crewtab) { z-inde
 .folder.addf .addbtn > span { opacity: 0; transition: opacity .2s; }
 .folder.addf.open .addbtn > span, .folder.addf .addbtn:focus-visible > span { opacity: 1; }
 @media (hover: hover) { .folder.addf .addbtn:hover > span { opacity: 1; } }
-/* a phone's streak, next date and next exam sit on one line; Classes is already in the header */
-@media (max-width: 640px) {
-  .morning { flex-wrap: wrap; gap: 6px; }
-  .morning .mside { flex: 0 1 auto; gap: 6px; min-width: 0; }
-  .morning #lbWrap:has(#lbJoin) { display: none; }
-  .morning .streakchip { padding-inline: 4px; }
-  .morning .mside.right button.chip { padding: 5px 10px 5px 8px; }
-  .morning .chip small { max-width: 74px; overflow: hidden; text-overflow: ellipsis; }
-}
 /* Where the page reaches the edge tabs (phones and tablets), they step aside while you read the markers under the dial;
    keyboard focus brings them back. */
 @media (max-width: 1320px) {
@@ -690,3 +697,27 @@ body:has(.morning .lbpop:not([hidden])) :is(.rslip, .rotunda, .crewtab) { z-inde
   body:has(.dialwrap.wake-bottom) .rotunda:not(:focus-visible) { opacity: 0; pointer-events: none; animation: none; }
 }
 @media (max-width: 1320px) and (prefers-reduced-motion: reduce) { .rslip, .crewtab, .rotunda { transition: none; } }
+
+/* ---------- a new student's dial (home.ts, bare): the first note waits where notes go, New folder stands to the side ---------- */
+.firstnote { position: absolute; z-index: 250; width: var(--W); height: calc(var(--W) * .74); translate: -50% -50%; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 3px; padding: calc(var(--W) * .08); text-align: left; cursor: pointer; color: var(--ink);
+  background: linear-gradient(var(--cobalt), var(--cobalt)) 0 0 / 100% 6px no-repeat, var(--paper); border: 1px solid color-mix(in srgb, var(--cobalt) 30%, var(--line)); border-radius: 12px; box-shadow: 0 16px 34px -10px color-mix(in srgb, var(--cobalt) 40%, transparent); transition: translate .25s cubic-bezier(.2, .9, .3, 1.3), box-shadow .2s; }
+.firstnote b { font: 700 clamp(14.5px, calc(var(--W) * .088), 21px)/1.15 var(--display); letter-spacing: -.01em; }
+.firstnote b, .firstnote small { white-space: nowrap; }
+.firstnote small { font: 500 clamp(12px, calc(var(--W) * .058), 14px)/1.2 var(--display); color: var(--muted); }
+/* a page not written yet, with one passage already marked */
+.fnlines { display: grid; gap: calc(var(--W) * .035); width: 100%; margin-bottom: auto; padding-top: 6px; } .fnlines i { height: calc(var(--W) * .03); min-height: 4px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 11%, var(--paper)); }
+.fnlines i:nth-child(2) { width: 64%; background: color-mix(in srgb, var(--mark) 55%, var(--paper)); } .fnlines i:nth-child(3) { width: 82%; }
+.firstnote:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+@media (hover: hover) { .firstnote:hover { translate: -50% calc(-50% - 5px); box-shadow: 0 22px 40px -10px color-mix(in srgb, var(--cobalt) 50%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .firstnote { transition: none; } }
+.bare .spinrow { visibility: hidden; } /* nothing to turn through yet */
+.bare .folder.addf .addbtn > span { opacity: 1; }
+.bare #dial.tight .hbtn { width: 68px; } .bare #dial.tight .hbtn span { display: block; }
+.bare .hbtn[data-act="blank"] svg { background: var(--ink); color: var(--paper); box-shadow: none; }
+.bare .info .note { font: 500 14px/1.45 var(--display); margin: 0; text-wrap: balance; }
+/* fingers: the edge tabs look slim and take a full-size tap */
+@media (pointer: coarse) {
+  :is(.rslip, .crewtab)::after { content: ""; position: absolute; inset: 0 -8px 0 0; } .crewtab::after { inset: 0 0 0 -8px; }
+  .fe-swatches { gap: 14px; padding: 7px 0; } .fe-sw::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
+  .followhead .mapopen { min-height: 44px; }
+}

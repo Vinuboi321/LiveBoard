@@ -4,7 +4,8 @@ import type { Course, Marker, Note } from "../types";
 import { $, agoLong, DAY, dayKey, esc, H, reducedMotion, toast, wrapDeg } from "../util";
 import { canListen, hush, listen, MIC, say, type Listening } from "../voice";
 import type { QuizItem } from "../sync";
-import { setPendingOpen, TYPE_INFO } from "../editor/markerBox";
+import { sealRow, setPendingOpen, TYPE_INFO } from "../editor/markerBox";
+import { inkState, inkVars, sealSVG } from "../editor/markerInk";
 import { aiHealth, askMarker } from "../ai";
 import { compareAnswer, fingerprint, forecast, gradeMarker, isDue, recallable, recallText, studiedOn, upcomingExams } from "../study";
 import { closeMap, openMap } from "./map";
@@ -106,8 +107,8 @@ const doneToday = () => state.meta.studyDays.includes(dayKey(Date.now()));
 export const dueCount = () => queue().length;
 
 /* ---------- the latest-marker pin ----------
-   The newest marker stands up out of the dial like a pin pushed into the hub: its foot is on the hub's rim and it leans
-   out to the upper left, past the ring, with the marker's words on a small flag. In the opening 3D swing it stands
+   The newest marker grows out of the dial the way it does in the learning map: its own seal on a stem of ink, its foot on
+   the hub's rim, leaning out to the upper left past the ring, with the marker's words on a small flag. In the opening 3D swing it stands
    straight up out of the hub and grows, then leans over into place. One tap opens that marker. */
 /** How long the first-look 3D swing takes (the CSS animations in home.css use the same length, 2.8s). */
 const INTRO_MS = 2800;
@@ -122,6 +123,33 @@ function placePin() {
   pin.style.setProperty("--pa", deg.toFixed(2) + "deg");
   pin.style.setProperty("--px", (Math.sin(a) * pinFoot).toFixed(1) + "px");
   pin.style.setProperty("--py", (-Math.cos(a) * pinFoot).toFixed(1) + "px");
+  if (!flag) return;
+  // The flag sits beside the seal, or above it where there's no room beside (phones, tablets), and never leaves the screen
+  // or goes under the Recall tab.
+  const reach = pinFoot + flag.len - 22, hx = flag.cx + Math.sin(a) * reach, hy = flag.cy - Math.cos(a) * reach;
+  const top = flag.beside ? hy - flag.h / 2 : hy - 28 - flag.lift - flag.h;
+  const lo = top < flag.tab.bottom + 6 && top + flag.h > flag.tab.top - 6 ? flag.tab.right + 8 : 8;
+  const left = Math.max(lo, Math.min(innerWidth - flag.w - 8, flag.beside ? hx - 26 - flag.w : hx + 20 - flag.w));
+  pin.style.setProperty("--lx", (left - flag.cx - Math.sin(a) * pinFoot).toFixed(1) + "px");
+  pin.style.setProperty("--ly", (top - flag.cy + Math.cos(a) * pinFoot).toFixed(1) + "px");
+}
+/** Everything the flag needs to know about the screen, read once per layout so turning the dial never measures. */
+let flag: { w: number; h: number; len: number; cx: number; cy: number; beside: boolean; lift: number; tab: { top: number; bottom: number; right: number } } | null = null;
+function measureFlag() {
+  const el = $("#mPin .mplabel"), dial = $("#dial"), st = $("#stage");
+  flag = null;
+  if (!el || !dial || !st || !G) return;
+  let x = 0, y = 0; // where the dial's middle is with the page at the top; offsets, so the opening swing doesn't count
+  for (let n: HTMLElement | null = dial; n && n !== st; n = n.offsetParent as HTMLElement | null) { x += n.offsetLeft; y += n.offsetTop; if (n.offsetParent && !st.contains(n.offsetParent)) break; }
+  const pos = getComputedStyle(st).position === "static" ? { left: 0, top: 0 } : st.getBoundingClientRect();
+  const slip = document.querySelector<HTMLElement>("#recallSlip"), sh = slip?.offsetHeight ?? 0;
+  const len = parseFloat($("#mPin")!.style.getPropertyValue("--len")) || 110, cx = pos.left + x + G.c, rest = PIN_DEG * Math.PI / 180;
+  el.style.maxWidth = "";
+  const beside = cx + Math.sin(rest) * (pinFoot + len - 22) - 26 - el.offsetWidth > (slip?.offsetWidth ?? 0) + 8;
+  if (!beside && items[0]) el.style.maxWidth = Math.max(126, Math.min(190, cx - items[0].W * 0.55 - 14)) + "px";
+  // above the seal, it also stays above the top of the newest note, so a narrow phone shows all of both
+  const lift = beside || !items[0] ? 0 : Math.max(0, radiusAt(items[0].W, 0, false) + items[0].W * 0.4 + 14 - Math.cos(rest) * (pinFoot + len - 22) - 28);
+  flag = { w: el.offsetWidth, h: el.offsetHeight, len, cx, cy: pos.top + y + G.c, beside, lift, tab: { top: innerHeight / 2 - sh / 2, bottom: innerHeight / 2 + sh / 2, right: slip?.offsetWidth ?? 0 } };
 }
 function latestMarker() {
   return liveMarkers().filter(m => !m.closedAt && !m.detachedAt && note(m.noteId) && !note(m.noteId)!.deleted).sort((a, b) => b.createdAt - a.createdAt)[0] || null;
@@ -131,9 +159,8 @@ function markerPin() {
   if (!m) return "";
   const n = note(m.noteId)!, text = (m.text || n.title || "Your latest marker").replace(/\s+/g, " ").trim();
   return `<button class="mpin" id="mPin" data-marker="${m.id}" data-mastery="${m.mastery}" style="--pa:${PIN_DEG}deg;--pc:${courseColor(n.courseId)}" aria-label="Latest marker: ${esc(text.slice(0, 80))}. Opens it in ${esc(n.title || "its note")}.">
-    <span class="mpshadow" aria-hidden="true"></span>
-    <span class="mpstem" aria-hidden="true"><i class="mpneedle"></i><i class="mphead"><i class="mpcore"></i></i><i class="mpfoot"></i>
-      <span class="mplabel"><small>Latest marker</small><b>${esc(text.length > 54 ? text.slice(0, 52) + "…" : text)}</b></span></span></button>`;
+    <span class="mpstem" aria-hidden="true"><i class="mpneedle"></i><i class="mphead homeseal" data-type="${m.type}" data-mastery="${m.mastery}">${sealSVG(m.type, inkState(m))}</i></span>
+    <span class="mplabel" aria-hidden="true"><small>Latest marker</small><b>${esc(text.length > 54 ? text.slice(0, 52) + "…" : text)}</b></span></button>`;
 }
 
 /* ---------- morning strip ---------- */
@@ -320,7 +347,9 @@ function renderFollow() {
   const all = liveMarkers().filter(m => !m.closedAt); // closed-out markers live in the map, not on the home page
   const recent = [...all].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6);
   if (!recent.length) {
-    el.innerHTML = `<div class="followhead"><h2>Recent markers</h2></div><p class="followempty">Markers you place will show up here.</p>`;
+    el.innerHTML = `<div class="followhead"><h2>Recent markers</h2></div><div class="followempty">
+      <p>Select any words in a note and place a marker. It fills with ink as you learn the point.</p>
+      <ol class="inksteps">${(["0", "1", "2"] as const).map((k, i) => `<li><i class="homeseal" data-type="explain" data-mastery="${k}">${sealSVG("explain", k)}</i>${["Unsure", "Getting it", "Mastered"][i]}</li>`).join("")}</ol></div>`;
     return;
   }
   el.innerHTML = `<div class="followhead"><h2>Recent markers</h2><span>${all.length} marker${all.length === 1 ? "" : "s"}</span>
@@ -330,8 +359,8 @@ function renderFollow() {
       const n = note(m.noteId);
       const saved = m.thread.filter(t => t.role !== "user").length + (m.draft?.trim() ? 1 : 0);
       return `<button class="fcard" data-m="${m.id}" data-type="${m.type}">
-        <span class="fpath"><i class="fdot" data-mastery="${m.mastery}"></i><span>${esc(courseName(n?.courseId))} / ${esc(n?.title || "")}</span></span>
-        <span class="ftext">${m.text ? esc(m.text.length > 140 ? m.text.slice(0, 140) + "…" : m.text) : `<em>A blank point · ${esc(TYPE_INFO[m.type].label.toLowerCase())}</em>`}</span>
+        <span class="fpath"><i class="homeseal" data-type="${m.type}" data-mastery="${m.mastery}">${sealSVG(m.type, inkState(m))}</i><span>${esc(courseName(n?.courseId))} / ${esc(n?.title || "")}</span></span>
+        <span class="ftext">${m.text ? `<span class="wsmark" style="${inkVars(m.type, inkState(m))}">${esc(m.text.length > 140 ? m.text.slice(0, 140) + "…" : m.text)}</span>` : `<em>A blank point · ${esc(TYPE_INFO[m.type].label.toLowerCase())}</em>`}</span>
         <span class="fmeta"><span>${saved ? `${saved} saved · ` : ""}${agoLong(m.updatedAt)}</span><b>Open marker ↗</b></span></button>`;
     }).join("")}</div>`;
   const openMarker = (id: string, swipe = false) => {
@@ -491,6 +520,11 @@ function placeItems(maxW: number) {
   time.forEach((f, i) => { if (i && time[i - 1].b !== f.b && !f.add) shift += each; f.ang += shift; });
 }
 
+/** Nothing on the dial yet but New folder: a new student's first screen. A blank first note waits where notes go, and
+ *  New folder stands to the side instead of taking the pointer. */
+const bare = () => !items.some(f => !f.add);
+const firstNoteHTML = () => bare() ? `<button class="firstnote" id="firstNote"><span class="fnlines" aria-hidden="true"><i></i><i></i><i></i></span><b>Your first note</b><small>Start writing</small></button>` : "";
+
 function itemHTML(f: Item, i: number) {
   if (f.custom) return mineHTML(f, i);
   if (f.add) return `<div class="folder addf" data-f="${i}" style="--i:${i}"><button class="addbtn" tabindex="-1" aria-label="New folder: make a folder of your own" title="New folder"><svg viewBox="0 0 64 52" aria-hidden="true"><path class="addshape" d="M4 10a5 5 0 0 1 5-5h14l5 6h27a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path class="addplus" d="M32 20v16M24 28h16"/></svg><span>New folder</span></button></div>`;
@@ -500,7 +534,7 @@ function itemHTML(f: Item, i: number) {
     return `<div class="folder loose" data-f="${i}" style="--fc:var(${fc[0]});--i:${i};--lz:${(1.25 - (i % 3) * 0.2).toFixed(2)}">
       <button class="file solo" data-n="${n.id}" tabindex="-1" style="--c:${courseColor(n.courseId)};--k:0" aria-label="${esc(courseName(n.courseId) + ", " + n.title)}">
         <span class="fc"><span class="dot" style="background:${courseColor(n.courseId)}"></span>${esc(courseName(n.courseId))}</span>
-        <span class="ft">${esc(n.title)}</span>${fingerprint(n.id, 10)}<span class="fm">${agoLong(n.openedAt)} · ${mc} marker${mc === 1 ? "" : "s"}</span>${hasDue(n.id) ? '<span class="md"></span>' : ""}</button></div>`;
+        <span class="ft">${esc(n.title)}</span>${sealRow(fingerprint(n.id, 6))}<span class="fm">${agoLong(n.openedAt)} · ${mc} marker${mc === 1 ? "" : "s"}</span>${hasDue(n.id) ? '<span class="md"></span>' : ""}</button></div>`;
   }
   const show = f.ns.slice(0, MAXFILES), m = show.length;
   const big = f.ns.length > MAXFILES;
@@ -552,9 +586,9 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
   if (quizWanted) { const id = quizWanted; quizWanted = null; setTimeout(() => { if (alive && !startQuiz(id)) toast("That quiz is already done."); }, 450); }
   layout();
   const prevRot = rot, prevTarget = target;
-  stage.innerHTML = `<div class="dialwrap"><div class="morning" id="morning"></div>
+  stage.innerHTML = `<div class="dialwrap${bare() ? " bare" : ""}"><div class="morning" id="morning"></div>
     <div id="dial" tabindex="0" role="group" aria-roledescription="dial" aria-label="Your notes, arranged by when you last opened them. Use the arrow keys to spin and Enter to open.">
-      <div class="dialgrid" aria-hidden="true"></div><div class="dialglow" aria-hidden="true"></div><div class="ringline" id="ringline"></div><div id="folders"></div>${markerPin()}
+      <div class="dialgrid" aria-hidden="true"></div><div class="dialglow" aria-hidden="true"></div><div class="ringline" id="ringline"></div><div id="folders"></div>${firstNoteHTML()}${markerPin()}
       <div class="hub" id="hub"><div class="hubring" id="hubring" aria-hidden="true"></div><div class="hubticks" id="hubticks" aria-hidden="true"></div><svg class="hubprog" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>
         <div class="info" id="info" aria-live="polite"></div>
         <div class="hubacts">
@@ -567,7 +601,8 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
   $("#folders")!.innerHTML = items.map(itemHTML).join("");
   $("#hub")!.querySelectorAll<HTMLButtonElement>(".hbtn").forEach(b => b.onclick = () => (b.dataset.act === "blank" ? h.newBlank() : h.importFile()));
   $("#mPin")?.addEventListener("click", e => { e.stopPropagation(); const m = state.markers.get((e.currentTarget as HTMLElement).dataset.marker!); if (m && note(m.noteId)) { setPendingOpen(m.id); h.openNote(m.noteId); } });
-  $("#mPin")?.addEventListener("pointerdown", e => e.stopPropagation()); // a tap on the pin isn't the start of a spin
+  ["#mPin", "#firstNote"].forEach(q => $(q)?.addEventListener("pointerdown", e => e.stopPropagation())); // a tap on these isn't the start of a spin
+  $("#firstNote")?.addEventListener("click", () => h.newBlank());
   renderMorning();
   renderFollow();
   // every folder by subject, outside time, from the right edge (rotunda.ts)
@@ -585,7 +620,7 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
   else {
     let k = items.findIndex(f => f.ns.some(n => n.id === focusNote));
     if (k < 0) k = 0;
-    target = items.length ? -items[k].ang : 0;
+    target = items.length && !bare() ? -items[k].ang : 0;
     rot = reducedMotion() || still ? target : target + 60;
     if (!reducedMotion() && !still) {
       const d = $("#dial")!;
@@ -602,7 +637,6 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
     if (pendingRecall) setTimeout(() => { if (alive) runPendingRecall(); }, 420);
   }
   lastDrawn = null;
-  if (!items.some(f => !f.add)) $("#info")!.innerHTML = `<div class="infoin"><span class="pill" style="background:var(--g5)">Start here</span><div class="htitle">${getRole() === "individual" ? "Import a file or start a blank page" : "Import a lecture or start a blank page"}</div></div>`;
   cancelAnimationFrame(raf);
   if (items.length) { draw(); lastDrawn = rot; } // placed before the first frame, so a morph from the note page lands on the card
   raf = requestAnimationFrame(loop);
@@ -670,7 +704,7 @@ export function destroyHome() {
 }
 
 const RISE = 0.34; // share of a fanned folder's height kept clear above the dial; the rest may rise over the tucked top line
-const TUCK = 0.74; // how small the top line is drawn while tucked away (home.css uses the same number as --tuck)
+const TUCK = 0.78; // how small the top line is drawn while tucked away (home.css uses the same number as --tuck)
 function sizeDial() {
   const st = $("#stage")!, dial = $("#dial");
   if (!dial) return;
@@ -696,6 +730,11 @@ function sizeDial() {
   // New folder tucks in behind whatever folder is last in time, half hidden, so it follows the dial as it grows
   const ai = items.findIndex(f => f.add), prev = ai > 0 ? items[ai - 1] : null;
   if (prev && !prev.custom) items[ai].ang = prev.ang + prev.span * 0.5 + items[ai].span * 0.12;
+  if (bare()) {
+    items[ai].ang = 215; // down to the left, clear of the hub and of both edge tabs
+    const first = $("#firstNote");
+    if (first) { first.style.setProperty("--W", maxW + "px"); first.style.left = c + "px"; first.style.top = c - radiusAt(maxW, 0, false) + "px"; }
+  }
   paintRing();
   // the latest-marker pin stands just outside the ring, up and to the left of the newest note (see markerPin)
   const pin = $("#mPin");
@@ -703,7 +742,6 @@ function sizeDial() {
     // its foot sits on the hub's rim and it leans out across the ring, so it's always growing out of the middle
     pinFoot = hub / 2 - 4;
     pin.style.setProperty("--len", Math.round(Math.max(110, (rF - hub / 2) + maxW * 0.34)) + "px");
-    placePin();
   }
   items.forEach((f, i) => {
     const el = G.els[i];
@@ -713,6 +751,8 @@ function sizeDial() {
   });
   placeInfo();
   dial.classList.toggle("tight", hub < 300);
+  measureFlag();
+  placePin();
   lastDrawn = null;
 }
 
@@ -777,8 +817,8 @@ function paint() {
   items.forEach((f, i) => {
     const el = G.els[i];
     if (!el) return;
-    const open = rk >= 0 ? i === rk : i === sel || i === hoverF;
-    const grow = f.loose ? (open ? 1.06 : 1) : open ? Math.min(rk >= 0 ? 1.3 : 9, Math.max(1.04, f.W < 150 ? 150 / f.W : 1)) : 1;
+    const open = rk >= 0 ? i === rk : (i === sel && !bare()) || i === hoverF;
+    const grow = f.add ? (open ? 1.15 : 1) : f.loose ? (open ? 1.06 : 1) : open ? Math.min(rk >= 0 ? 1.3 : 9, Math.max(1.04, f.W < 150 ? 150 / f.W : 1)) : 1;
     const sc = (0.92 + 0.08 * f.near) * grow;
     el.style.transform = `translate(${f.x}px,${f.y}px) translate(-50%,-50%)${face} rotate(${open ? 0 : f.tilt.toFixed(2)}deg) scale(${sc})`;
     el.style.zIndex = String(i === hoverF ? 400 : open ? 250 : Math.round(100 + f.near * 50) - (f.add ? 40 : 0)); // New folder stays behind the folder it tucks under
@@ -794,11 +834,12 @@ function loop() {
 }
 const snapFrom = (r: number) => {
   if (!items.length) return r;
+  if (bare()) return Math.round(r / 360) * 360; // nothing to turn to, so it swings back
   let bk = 0, bd = 999;
   items.forEach((f, k) => { const d = Math.abs(wrapDeg(f.ang + r)); if (d < bd) { bd = d; bk = k; } });
   return r - wrapDeg(items[bk].ang + r);
 };
-const goTo = (k: number) => { if (!items.length) return; k = ((k % items.length) + items.length) % items.length; target = rot - wrapDeg(items[k].ang + rot); };
+const goTo = (k: number) => { if (!items.length || bare()) return; k = ((k % items.length) + items.length) % items.length; target = rot - wrapDeg(items[k].ang + rot); };
 
 
 /** Dark text on light course colors (yellow, mint), white on dark ones, so labels stay readable. */
@@ -814,6 +855,13 @@ function updateInfo() {
   if (R) return;
   const el = $("#info"), fi = hoverF >= 0 ? hoverF : sel, f = items[fi];
   if (!el || !f) return;
+  if (f.add && hoverF < 0 && bare()) {
+    if (el.dataset.key === "bare") return;
+    el.dataset.key = "bare";
+    setHc("var(--cobalt)", el);
+    el.innerHTML = `<div class="infoin"><div class="htitle">Start with a note</div><div class="note">Write one, or import ${getRole() === "individual" ? "a file" : "a lecture"}. Then mark the words you want to keep.</div></div>`;
+    return;
+  }
   const n = hoverNote ? note(hoverNote) : f.loose ? f.ns[0] : null;
   const fc = fcOf(f);
   const key = n ? n.id : "f" + fi;
@@ -825,7 +873,7 @@ function updateInfo() {
     const ago = agoLong(n.openedAt), num = (ago.match(/^[\d.]+/) || [""])[0], lab = num ? ago.slice(num.length).trim() : "opened";
     setHc(courseColor(n.courseId), el);
     html = `<span class="pill" style="background:${courseColor(n.courseId)}" title="${esc(f.more ? "More recent" : f.label)}">${esc(courseName(n.courseId))}</span>
-      <div class="htitle">${esc(n.title)}</div>${fingerprint(n.id, 18)}
+      <div class="htitle">${esc(n.title)}</div>${sealRow(fingerprint(n.id, 12))}
       <div class="stats"><span class="stat"><b>${num || "Now"}</b>${esc(lab)}</span><span class="stat" title="${mastered} mastered"><b>${ms.length}</b>marker${ms.length === 1 ? "" : "s"}</span>${due ? `<span class="stat due"><b>${due}</b>to recall</span>` : ""}</div>
       <button class="openlink">Open note</button>`;
   } else if (f.add) {
@@ -881,7 +929,7 @@ function showPeek(card: HTMLElement, open: (id: string) => void, delay = 170) {
     const p = document.createElement("div");
     p.id = "fpeek"; p.className = "fpeek"; p.dataset.type = m.type;
     p.setAttribute("role", "button"); p.setAttribute("aria-label", "Open this marker");
-    p.innerHTML = `<div class="ptop"><span class="ptype"><i></i>${esc(TYPE_INFO[m.type].label)}</span><span class="pmast" data-mastery="${m.mastery}"><i></i>${["Unsure", "Getting it", "Mastered"][m.mastery]}</span><span class="pwhen">${when}</span></div>
+    p.innerHTML = `<div class="ptop"><span class="ptype"><i class="homeseal" data-type="${m.type}" data-mastery="${m.mastery}">${sealSVG(m.type, inkState(m))}</i>${esc(TYPE_INFO[m.type].label)}</span><span class="pmast" data-mastery="${m.mastery}"><i></i>${["Unsure", "Getting it", "Mastered"][m.mastery]}</span><span class="pwhen">${when}</span></div>
       ${m.text ? `<blockquote>${esc(m.text.length > 300 ? m.text.slice(0, 300) + "…" : m.text)}</blockquote>` : ""}
       ${inside ? `<div class="pin2"><small>${inside.tag}</small><p>${esc(inside.text.length > 230 ? inside.text.slice(0, 230) + "…" : inside.text)}</p></div>` : `<div class="pin2 empty"><p>Nothing saved yet.</p></div>`}
       <div class="pfoot"><span>${[kept.length ? `${kept.length} saved` : "", asked ? `${asked} asked` : "", links ? `${links} link${links > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") || esc(n?.title || "")}</span><b>Open marker<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5L12 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></b></div>`;
@@ -985,7 +1033,7 @@ function bindDial() {
     else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); goTo(sel - 1); }
     else if (e.key === "Home") { e.preventDefault(); goTo(0); }
     else if (e.key === "End") { e.preventDefault(); goTo(items.length - 1); }
-    else if (e.key === "Enter" && !R && items[sel]) { e.preventDefault(); if (items[sel].add) editFolder(null); else handlers?.openNote(items[sel].ns[0].id); }
+    else if (e.key === "Enter" && !R && items[sel]) { e.preventDefault(); if (bare()) handlers?.newBlank(); else if (items[sel].add) editFolder(null); else handlers?.openNote(items[sel].ns[0].id); }
   });
 }
 
@@ -1435,6 +1483,7 @@ function renderSlip(due: number, overdue: number) {
       startRecall();
     }, reducedMotion() ? 300 : 2100);
   }
+  measureFlag(); placePin(); // the latest marker's flag keeps clear of this tab
 }
 
 /** The sheet's outline at the start of its slide: the slip's own rectangle, so the slip seems to grow into it. */

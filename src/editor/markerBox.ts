@@ -27,7 +27,8 @@ export const TYPE_INFO: Record<MarkerType, { label: string; hint: string }> = {
 type Tab = "journey" | "write" | "ask" | "expand" | "calc" | "related" | "recall" | "format" | "draw" | "focus";
 /* Everything a marker can do sits on its tool arc, a slice of a dial like the home screen's: the tool in use turns to
    the middle, and the arc can be spun (scrolled or swiped) to reach the rest. */
-const TABS: [Tab, string][] = [["ask", "Ask"], ["write", "Write"], ["expand", "New page"], ["calc", "Calculate"], ["draw", "Draw"], ["format", "Format"], ["recall", "Quiz me"], ["related", "Link"], ["focus", "Focus"], ["journey", "Journey"]];
+// Ask opens in the middle of the arc, so the tools used most (Quiz me, Write, New page, Calculate) sit on both sides of it
+const TABS: [Tab, string][] = [["journey", "Journey"], ["focus", "Focus"], ["related", "Link"], ["recall", "Quiz me"], ["write", "Write"], ["ask", "Ask"], ["expand", "New page"], ["calc", "Calculate"], ["draw", "Draw"], ["format", "Format"]];
 const svgI = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const TOOL_ICON: Record<Tab, string> = {
   ask: svgI('<path d="M5 5h14a1 1 0 011 1v9a1 1 0 01-1 1h-7l-4 3.500V16H5a1 1 0 01-1-1V6a1 1 0 011-1z"/><path d="M10 9.200a2 2 0 113 1.700c-.7.400-1 .800-1 1.500"/><circle cx="12" cy="14" r=".6" fill="currentColor"/>'),
@@ -131,6 +132,9 @@ export function openBox(id: string, anchorEl?: Element | null, startTab?: Tab) {
   if (matchMedia("(pointer: fine)").matches) setTimeout(() => (ws?.querySelector<HTMLElement>("[data-autofocus]"))?.focus({ preventScroll: true }), 40);
 }
 
+/** A note's row of markers (fingerprint in study.ts) drawn as the seals on its page, each filled as far as it's learned. */
+export const sealRow = (html: string) => html.replace(/<i data-type="(\w+)" data-mastery="(\d)"([^>]*)><\/i>/g, (_, t, k, rest) => `<i data-type="${t}" data-mastery="${k}"${rest}>${sealSVG(t as MarkerType, k)}</i>`);
+
 /* ---------- the card: opens out of its marker, floats over the page, can be dragged by its header ---------- */
 const pinEl = (id: string) => pdfLayer()?.pinEl(id) || document.querySelector<HTMLElement>(`#editor .pin[data-pin="${CSS.escape(id)}"]`);
 let moved = false; // the student dragged the card; keep it where they put it
@@ -139,16 +143,18 @@ let moved = false; // the student dragged the card; keep it where they put it
     or above it. Same behavior at every screen size; never a sheet glued to an edge. */
 function placeCard(anchor: Element | null) {
   if (!ws) return;
-  const vw = innerWidth, vh = Math.round(visualViewport?.height || innerHeight), top0 = 64, gap = 14, edge = 12;
-  const minH = Math.min(260, vh - top0 - edge); // never taller than the visible screen (on-screen keyboards shrink it)
-  const W = Math.min(markerSize()?.width || 500, vw - edge * 2);
+  const vw = innerWidth, vh = Math.round(visualViewport?.height || innerHeight), gap = 14;
+  // a phone on its side has no height to share with the note: the card takes all of it, with its tools beside the passage
+  const low = vh < LOW, top0 = low ? 8 : 64, edge = low ? 8 : 12;
+  const minH = Math.min(low ? 900 : vw < 640 ? 470 : 260, vh - top0 - edge); // never taller than the visible screen (on-screen keyboards shrink it)
+  const W = Math.min(markerSize()?.width || (low ? 720 : 500), vw - edge * 2);
   let H = Math.min(markerSize()?.height || 680, vh - top0 - edge * 2);
   let left: number, top: number;
   let a = anchor?.getBoundingClientRect();
   if (a && W > vw - 2 * edge - 60) {
     // narrow screen: the card goes below or above the marker; make room by scrolling the marker up if needed
     const below = vh - a.bottom - gap - edge, above = a.top - gap - top0;
-    if (below < 300 && above < 300) {
+    if (!low && below < 470 && above < 470) {
       document.getElementById("stage")?.scrollBy({ top: a.top - (top0 + 70) });
       a = anchor!.getBoundingClientRect();
     }
@@ -171,15 +177,28 @@ function placeCard(anchor: Element | null) {
   H = Math.max(minH, Math.min(H, vh - top - edge));
   Object.assign(ws.style, { left: `${Math.round(left)}px`, top: `${Math.round(top)}px`, width: `${Math.round(W)}px`, height: `${Math.round(H)}px` });
   if (a) ws.style.transformOrigin = `${Math.round(a.left + a.width / 2 - left)}px ${Math.round(a.top + a.height / 2 - top)}px`;
+  shapeCard();
+}
+const LOW = 480; // a window this short (a phone on its side, or a keyboard up) gets the wide card
+/** The card's layout follows its own size: a low, wide card puts the passage and the tools side by side, and one low
+    enough to be mostly keyboard drops the arc, so there is always a place to write and the footer never leaves. */
+function shapeCard() {
+  if (!ws) return;
+  const h = ws.offsetHeight, w = ws.offsetWidth;
+  ws.classList.toggle("beside", h < 440 && w >= 540);
+  ws.classList.toggle("squat", h < 440 && w < 540);
+  ws.classList.toggle("tiny", h < 250);
 }
 function clampCard() {
   if (!ws) return;
   const r = ws.getBoundingClientRect();
   const width = Math.min(r.width, innerWidth - 16);
-  const height = Math.min(r.height, Math.max(100, (visualViewport?.height || innerHeight) - 72));
+  const room = visualViewport?.height || innerHeight, top0 = room < LOW ? 8 : 64;
+  const height = Math.min(r.height, Math.max(100, room - top0 - 8));
   Object.assign(ws.style, { width: `${width}px`, height: `${height}px`,
     left: `${Math.max(8, Math.min(r.left, innerWidth - width - 8))}px`,
-    top: `${Math.max(64, Math.min(r.top, (visualViewport?.height || innerHeight) - height - 8))}px` });
+    top: `${Math.max(top0, Math.min(r.top, room - height - 8))}px` });
+  shapeCard();
 }
 const onViewport = () => { if (!ws || !current) return; if (moved) clampCard(); else placeCard(pinEl(current.id)); };
 addEventListener("resize", onViewport);
@@ -352,7 +371,7 @@ function bindCommon() {
   // the card clips what sticks out of it, so the menu is never taller than the room above the footer, also while the card is resized
   const foot = menu.parentElement!;
   menuFit?.disconnect();
-  (menuFit = new ResizeObserver(() => { menu.style.maxHeight = `${foot.offsetTop - 14}px`; })).observe($("#wsBody", ws)!);
+  (menuFit = new ResizeObserver(() => { shapeCard(); menu.style.maxHeight = `${foot.offsetTop - 14}px`; })).observe($("#wsBody", ws)!);
   more.onclick = () => { menu.hidden = !menu.hidden; more.setAttribute("aria-expanded", String(!menu.hidden)); };
   // the trail: a marker on a page leads back to the marker the page was expanded from
   ws.querySelector<HTMLButtonElement>("[data-trail]")?.addEventListener("click", e => {
@@ -664,7 +683,7 @@ function spinArc(was: number | null) {
     nav.querySelectorAll<HTMLElement>("button").forEach(b => {
       const d = Math.max(-1.4, Math.min(1.4, (b.offsetLeft + b.offsetWidth / 2 - mid) / half));
       b.style.transform = `translateY(${(d * d * 13).toFixed(1)}px) rotate(${(d * 8).toFixed(1)}deg)`;
-      b.style.opacity = String(1 - Math.min(.55, Math.abs(d) * .42));
+      b.style.opacity = String(1 - Math.min(.2, Math.abs(d) * .16)); // still readable at the ends; the edges fade by themselves
     });
   };
   nav.addEventListener("scroll", () => requestAnimationFrame(bend), { passive: true });

@@ -55,6 +55,10 @@ button:disabled { cursor: default; opacity: .6; }
 .syncstate { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 3px 9px; }
 .iconbtn { border: 1px solid var(--line); background: var(--paper); border-radius: 50%; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; }
 .iconbtn svg { width: 18px; height: 18px; }
+/* fingers: the header's buttons keep their size and take a 44px tap, with room between them so no two share it */
+@media (pointer: coarse) {
+  header.top :is(button, .brand) { position: relative; flex: none; } header.top :is(button, .brand)::after { content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: max(100%, 44px); height: 44px; } header.top .brand { margin-right: 6px; }
+}
 .themebtn .moon { display: none; }
 :root[data-theme="dark"] .themebtn .sun { display: none; }
 :root[data-theme="dark"] .themebtn .moon { display: block; }
@@ -86,7 +90,7 @@ button:disabled { cursor: default; opacity: .6; }
 .ryou small { display: block; font: 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
 .shaky small { font: 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 /* names: a small label under the tool, with its shortcut, on hover (or for a moment after a tap) */
-.toolbar [data-tip]::after { content: attr(data-tip) "  " attr(data-keys); white-space: pre; position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%) translateY(-3px); z-index: 40; padding: 5px 9px; border-radius: 7px; background: #1f2430; color: #fff; font: 500 12px var(--sans, system-ui); opacity: 0; pointer-events: none; transition: opacity .12s, transform .12s; }
+.toolbar [data-tip]::after { content: attr(data-tip) "  " attr(data-keys); white-space: pre; position: fixed; top: calc(var(--tip-y, 0px) + 8px); left: var(--tip-x, 50%); transform: translateX(-50%) translateY(-3px); z-index: 40; padding: 5px 9px; border-radius: 7px; background: #1f2430; color: #fff; font: 500 12px var(--sans, system-ui); opacity: 0; pointer-events: none; transition: opacity .12s, transform .12s; }
 .tapzone { display: block; width: 100%; margin-top: 8px; min-height: 90px; border: 0; background: none; color: transparent; font: 12px var(--mono); text-align: center; border-radius: 10px; transition: color .2s; }
 
 .body { font: 17px/1.75 var(--serif); outline: none; min-height: 240px; }
@@ -143,7 +147,6 @@ button:disabled { cursor: default; opacity: .6; }
 .maphead p { margin: 4px 0 0; font: 12.5px var(--mono); color: var(--muted); }
 .mapclose { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--paper); border-radius: 99px; padding: 7px 8px 7px 14px; font: 600 13px var(--display); color: var(--ink); }
 .mapclose kbd { font: 10.5px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
-.mapbody { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; width: min(1480px, 100%); margin: 0 auto; }
 .sky.big { margin: 0; min-height: 300px; height: 100%; transform: perspective(1600px) rotateX(var(--sx, 0deg)) rotateY(var(--sy, 0deg)); transition: transform .3s ease-out; }
 .sky.big .con text { font-size: 12.5px; }
 .sky.big .con { animation: conin .7s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(var(--ci) * 45ms + .28s); }
@@ -151,43 +154,8 @@ button:disabled { cursor: default; opacity: .6; }
 .sky svg.pick .con { opacity: .14; } .sky svg.pick .con.picked { opacity: 1; } .sky svg.pick .con.picked text { opacity: 1; }
 .sky.big .skylabels span { font-size: 11px; bottom: 14px; }
 .sky.big .skykey { top: 14px; right: 18px; font-size: 11px; }
-.mapside { display: flex; flex-direction: column; gap: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 22px; padding: 20px 18px 16px; min-height: 0; overflow: auto; }
-.mapside h3 { margin: 4px 0 -4px; font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.mring { --p: 0; position: relative; width: 132px; height: 132px; margin: 0 auto; border-radius: 50%; background: conic-gradient(from -90deg, var(--g6), var(--g7) calc(var(--p) * 1%), color-mix(in srgb, var(--line) 70%, transparent) 0);
-  -webkit-mask: radial-gradient(farthest-side, transparent 80%, #000 82%); mask: radial-gradient(farthest-side, transparent 80%, #000 82%); }
-.mringin { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
-.mring { -webkit-mask: none; mask: none; background: none; }
-.mring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--g6), var(--g7) calc(var(--p) * 1%), color-mix(in srgb, var(--line) 70%, transparent) 0);
-  -webkit-mask: radial-gradient(farthest-side, transparent 80%, #000 82%); mask: radial-gradient(farthest-side, transparent 80%, #000 82%); }
-.mringin b { font: 700 32px/1 var(--display); letter-spacing: -.02em; }
-.mringin small { font: 11px var(--mono); color: var(--muted); }
-.mlegend { display: flex; justify-content: center; font: 11px var(--mono); color: var(--muted); }
-.mlegend span { display: flex; align-items: center; gap: 5px; }
-.mlegend b { color: var(--ink); font-weight: 600; }
-.mlegend i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--g6); box-sizing: border-box; }
-.mlegend i[data-mastery="1"] { background: linear-gradient(90deg, var(--g6) 50%, transparent 50%); }
-.mlegend i[data-mastery="2"] { background: var(--g6); }
-.mcourses { display: flex; flex-direction: column; gap: 2px; }
-.mcourse { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; align-items: center; border: 0; background: none; border-radius: 12px; padding: 8px 9px; text-align: left; transition: background .15s; }
-@media (hover: hover) { .mcourse:hover { background: var(--desk); } }
-.mcourse[aria-pressed="true"] { background: color-mix(in srgb, var(--c) 14%, var(--paper)); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--c) 60%, transparent) inset; }
-.mcn { font: 600 12px var(--mono); letter-spacing: .05em; text-transform: uppercase; display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mcn i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: 0 0 auto; }
-.mcc { font: 11px var(--mono); color: var(--muted); }
-.mcc em { font-style: normal; color: var(--mark); }
-.mbar { grid-column: 1 / -1; display: flex; gap: 2px; height: 6px; border-radius: 99px; overflow: hidden; }
-.mbar u { text-decoration: none; background: color-mix(in srgb, var(--c) 22%, var(--line)); }
-.mbar u[data-mastery="1"] { background: color-mix(in srgb, var(--c) 58%, var(--paper)); }
-.mbar u[data-mastery="2"] { background: var(--c); }
-.mstats { margin-top: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); text-align: center; }
-.mstats b { display: block; font: 700 22px/1.1 var(--display); font-variant-numeric: tabular-nums; }
-.mstats small { font: 10px/1.2 var(--mono); color: var(--muted); }
-.mapside > * { flex-shrink: 0; }
-.mlegend { gap: 10px; white-space: nowrap; font-size: 10.5px; }
 @media (max-width: 900px) {
-  .mapbody { display: flex; flex-direction: column; flex: 0 0 auto; }
   .sky.big { flex: none; height: 46vh; min-height: 300px; }
-  .mapside { overflow: visible; flex: none; }
 }
 
 /* ---------- The marker card, livelier ---------- */
@@ -328,7 +296,6 @@ body:has(.rsback) .rotunda, body:has(.calsheet) .rotunda, body:has(#shelf) .rotu
 .stage.sheeting .ptitle { font-size: clamp(18px, 1.9vw, 23px); margin: 2px 0 2px; }
 .stage.sheeting .originbar { margin: 0 0 8px; gap: 6px 10px; }
 .stage.sheeting .originback { flex: 0 1 auto; padding: 3px 10px; font-size: 12px; border-color: transparent; }
-.stage.sheeting .paperpick2 { border-color: transparent; }
 .stage.sheeting #hint, .stage.sheeting .sughint, .stage.sheeting .pulse { display: none; }
 .stage.sheeting .sheetx { top: 6px; right: 6px; opacity: .6; }
 .stage.sheeting .sheetx:focus-visible { opacity: 1; }
@@ -506,9 +473,10 @@ body:has(.rsback) .rotunda, body:has(.calsheet) .rotunda, body:has(#shelf) .rotu
   :root:is([data-role="student"], [data-role="individual"]) header.top .brandname { display: none; }
 }
 @media (max-width: 420px) {
-  :root:is([data-role="student"], [data-role="individual"]) header.top { gap: 5px; }
+  :root:is([data-role="student"], [data-role="individual"]) header.top { gap: 8px; }
   .rvbtn ~ .probtn { display: none !important; }
 }
+@media (max-width: 350px) { :root:is([data-role="student"], [data-role="individual"]) header.top { gap: 3px; padding-inline: 8px; } header.top .brand { margin: 0; } }
 .rvbtn:focus-visible, :is(.rvpop, .exsheet) :is(button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (hover: hover) {
   .rvbtn:hover, .rvpop button:not(:disabled):hover, .exsheet button:not(:disabled):hover { border-color: var(--cobalt); }

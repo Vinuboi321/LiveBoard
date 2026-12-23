@@ -5,7 +5,7 @@
    redraws the spans. Nothing here changes the size of a line: the seal is drawn over the pin's own 12px box. */
 
 /* ---------- colours, shared by the page and the card ---------- */
-.paper :is(.mk, .pin, .pdfhl), .mws, .mws .moremenu [data-type], .wsmark {
+.paper :is(.mk, .pin, .pdfhl, .rdot), .mws, .mws .moremenu [data-type], .wsmark, .fp i, .homeseal {
   --dye: color-mix(in oklab, var(--tc, var(--mark)) 90%, var(--cobalt)); /* the type's colour, leaning a little to the theme */
   --rim: color-mix(in oklab, var(--dye) 62%, var(--ink)); /* outlines and lines: at least 3:1 on any sheet */
   --deep: color-mix(in oklab, var(--dye) 58%, var(--ink)); /* a full seal, and the card's main button */
@@ -14,7 +14,7 @@
 /* Where the browser can, keep the full strength of the colour and only move its lightness: dark enough for a light sheet,
    light enough for a dark one (sheets set their own color-scheme, so Blueprint in a light app gets the dark side). */
 @supports (color: light-dark(oklch(from red min(l, .5) c h), red)) {
-  .paper :is(.mk, .pin, .pdfhl), .mws, .mws .moremenu [data-type], .wsmark {
+  .paper :is(.mk, .pin, .pdfhl, .rdot), .mws, .mws .moremenu [data-type], .wsmark, .fp i, .homeseal {
     --rim: light-dark(oklch(from var(--dye) min(l, var(--dark-to, .57)) c h), oklch(from var(--dye) max(l, .76) c h));
     --deep: light-dark(oklch(from var(--dye) min(l, var(--dark-to, .53)) c h), oklch(from var(--dye) max(l, .78) c h));
   }
@@ -64,9 +64,9 @@
 .sl-ink { fill: var(--level, var(--deep)); clip-path: inset(var(--dry, 100%) 0 0 0); transition: clip-path .55s cubic-bezier(.5, 0, .2, 1), fill .3s .1s; }
 .sl-sign { fill: none; stroke: var(--sign, var(--rim)); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .3s .1s, fill .3s .1s; }
 .sl-sign.solid { fill: var(--sign, var(--rim)); stroke: none; }
-:is(.pin, .wsseal)[data-mastery="0"] { --dry: 100%; --level: color-mix(in oklab, var(--dye) var(--half, 48%), var(--sealbg, var(--paper))); }
-:is(.pin, .wsseal)[data-mastery="1"] { --dry: 50%; --level: color-mix(in oklab, var(--dye) var(--half, 48%), var(--sealbg, var(--paper))); --sign: color-mix(in oklab, var(--dye) 30%, var(--ink)); }
-:is(.pin, .wsseal)[data-mastery="2"] { --dry: 0%; --level: var(--deep); --sign: var(--sealbg, var(--paper)); }
+:is(.pin, .wsseal, .rdot, .fp i, .homeseal)[data-mastery="0"] { --dry: 100%; --level: color-mix(in oklab, var(--dye) var(--half, 48%), var(--sealbg, var(--paper))); }
+:is(.pin, .wsseal, .rdot, .fp i, .homeseal)[data-mastery="1"] { --dry: 50%; --level: color-mix(in oklab, var(--dye) var(--half, 48%), var(--sealbg, var(--paper))); --sign: color-mix(in oklab, var(--dye) 30%, var(--ink)); }
+:is(.pin, .wsseal, .rdot, .fp i, .homeseal)[data-mastery="2"] { --dry: 0%; --level: var(--deep); --sign: var(--sealbg, var(--paper)); }
 
 .paper .pin { border: 0; background: none; box-shadow: none; animation: none; transition: none; }
 /* In the text the pin is a plain inline box, 18px long as it always was: a line can't break beside one, so a seal never
@@ -85,6 +85,8 @@
 /* a marker out on the page is the same seal, a little bigger, on a stem */
 .paper .pin.free { filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--dye) 35%, transparent)); }
 .paper .pin.free:not(.haspages)::after { background: var(--rim); top: calc(100% + 1px); opacity: 1; }
+
+.rdot.closed { --dry: 100%; --sign: var(--rim); }
 
 /* ---------- pointing at it, and having it open ---------- */
 @media (hover: hover) {
