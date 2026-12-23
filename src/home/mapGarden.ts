@@ -35,7 +35,7 @@ const inkOf = (m: MapMarker) => inkState({ mastery: m.mastery as 0 | 1 | 2, clos
 
 /** The sky, the sun and the hills, back to front. */
 export function ground(g: Garden, sunOn: Plant | null) {
-  const wide = g.rows === 1, r = sunOn ? (wide ? Math.min(235, g.rowH * 0.34, g.w * 0.4) : Math.min(sunOn.slot * 0.62, g.rowH * 0.42)) : Math.min(120, g.rowH * 0.24);
+  const wide = g.rows === 1, r = sunOn ? (wide ? Math.min(235, g.rowH * 0.34, g.w * 0.4) : Math.min(sunOn.slot * (g.rolls ? 0.85 : 0.62), g.rowH * 0.42)) : Math.min(120, g.rowH * 0.24);
   // with nothing left to look at, the sun is simply out
   const sun = sunOn ? `<circle class="mapsun" cx="${f(sunOn.x)}" cy="${f(sunOn.y - sunOn.h * 0.56)}" r="${f(r)}"/>` : `<circle class="mapsun" cx="${f(g.w * 0.82)}" cy="${f(g.rowH * 0.4)}" r="${f(r)}"/>`;
   const at = sunOn ? sunOn.row : 0;
