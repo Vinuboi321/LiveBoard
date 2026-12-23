@@ -185,7 +185,8 @@ const LOW = 480; // a window this short (a phone on its side, or a keyboard up) 
 function shapeCard() {
   if (!ws) return;
   const h = ws.offsetHeight, w = ws.offsetWidth;
-  ws.classList.toggle("beside", h < 440 && w >= 540);
+  const was = ws.classList.contains("beside");
+  if (ws.classList.toggle("beside", h < 440 && w >= 540) !== was) ws.querySelector(".toolarc")?.dispatchEvent(new Event("scroll")); // bend the arc to the new shape
   ws.classList.toggle("squat", h < 440 && w < 540);
   ws.classList.toggle("tiny", h < 250);
 }
@@ -470,7 +471,7 @@ function body(): string {
         ${aiOn === false ? `<div class="wsnote off">AI isn't available. You can still save a question and answer it yourself, or try “make this a list” or “remind me Friday”.</div>` : ""}
         <div class="tchips sugg ${items.length ? "compact" : ""}">${contextActions(m).map(s => `<button data-q="${esc(s)}">${esc(s)}</button>`).join("")}</div>
         <form id="aForm" class="askform">
-          <textarea id="mIn" data-autofocus rows="3" maxlength="600" placeholder="${m.text ? "Ask about this point, or tell the marker what to do…" : "Draft, outline, summarize, calculate…"}" ${busy ? "disabled" : ""}></textarea>
+          <textarea id="mIn" data-autofocus rows="3" maxlength="600" placeholder="${m.text ? "Ask, or tell the marker what to do…" : "Draft, outline, summarize, calculate…"}" ${busy ? "disabled" : ""}></textarea>
           ${aiOn === false ? `<textarea id="aSelf" rows="3" placeholder="Your answer or reasoning (optional)…"></textarea><button class="btn1" id="aGo">Save question + answer</button>` : `<button class="btn1" id="aGo" ${busy ? "disabled" : ""}>Ask <span class="arr">↵</span></button>`}
         </form>
         <details class="src"><summary>Read surrounding source</summary><p>${esc(ctx.before.slice(-500))} <mark>${esc(m.text || "[this point]")}</mark> ${esc(ctx.after.slice(0, 500))}</p></details>`;
@@ -679,10 +680,11 @@ function spinArc(was: number | null) {
   const nav = ws?.querySelector<HTMLElement>(".toolarc");
   if (!nav) return;
   const bend = () => {
+    const dip = ws?.classList.contains("beside") ? 6 : 13; // the low, wide card has less height to bend into
     const mid = nav.scrollLeft + nav.clientWidth / 2, half = Math.max(1, nav.clientWidth / 2);
     nav.querySelectorAll<HTMLElement>("button").forEach(b => {
       const d = Math.max(-1.4, Math.min(1.4, (b.offsetLeft + b.offsetWidth / 2 - mid) / half));
-      b.style.transform = `translateY(${(d * d * 13).toFixed(1)}px) rotate(${(d * 8).toFixed(1)}deg)`;
+      b.style.transform = `translateY(${(d * d * dip).toFixed(1)}px) rotate(${(d * 8).toFixed(1)}deg)`;
       b.style.opacity = String(1 - Math.min(.2, Math.abs(d) * .16)); // still readable at the ends; the edges fade by themselves
     });
   };
