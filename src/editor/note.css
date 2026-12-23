@@ -60,6 +60,11 @@
 @media (max-width: 720px) { .stream { left: -10px; padding-left: 20px; } .stream::before { border-width: 0 10px 8px 0; } }
 .ptop .tbtn.back { height: 40px; padding: 0 16px; font: 600 14.5px var(--display); }
 .ptop .coursesel { height: 36px; padding: 0 8px 0 12px; }
+/* fingers: the way back and the course keep their size and take a 44px tap (the course's covers its whole pill) */
+@media (pointer: coarse) {
+  .ptop :is(.stream, .tbtn, .cbtn)::after { content: ""; position: absolute; inset: 50% 0 auto; height: 44px; translate: 0 -50%; }
+  .ptop :is(.tbtn, .cbtn) { position: relative; } .ptop .cbtn::after { inset-inline: -24px -8px; }
+}
 .coursesel { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 99px; padding: 2px 6px 2px 10px; background: var(--paper); }
 .coursesel select { border: 0; background: transparent; font: 500 12px var(--mono); letter-spacing: .04em; padding: 3px 2px; max-width: 170px; }
 .coursesel input { border: 0; border-left: 1px solid var(--line); background: transparent; font: 12px var(--mono); width: 130px; padding: 3px 6px; outline: none; }
@@ -226,7 +231,7 @@
 .mws.beside > .wsgrab { grid-area: 1 / 1 / 2 / 3; height: 14px; z-index: 1; }
 .mws.beside > .wshead { grid-area: 2 / 1; padding: 0 6px 2px 18px; gap: 4px; } .mws.beside .eyebrow { gap: 7px; font-size: 14px; } .mws.beside #mCompare { flex: none; padding-inline: 4px; font-size: 13px; }
 .mws.beside > .wsanchor { grid-area: 3 / 1 / 5 / 2; border: 0; padding: 8px 14px 10px 18px; }
-.mws.beside > .wsfoot { grid-area: 5 / 1; padding: 6px 14px 12px 18px; }
+.mws.beside > .wsfoot { grid-area: 5 / 1; padding: 6px 14px 12px 18px; } .mws.beside .moremenu { left: 12px; right: auto; } /* its column is narrower than the menu, which opens over the other one */
 .mws.beside > .wstabs.toolarc { grid-area: 1 / 2 / 4 / 3; padding-block: 8px 0; border: 0; } .mws.beside .toolarc button { align-self: start; }
 .mws.beside > .wsbody { grid-area: 4 / 2 / 6 / 3; height: auto; min-height: 0; padding: 14px 18px 20px; }
 /* the box to ask in stays at the bottom of its column while the thread scrolls above it. Without AI, the answer you can write yourself and Save come up once there's a question. */
@@ -1213,12 +1218,15 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
   .paper:not(.sheeting *) .ptop { margin-bottom: 4px; }
   .paper:not(.sheeting *) .ptitle { margin: 4px 0 2px; font-size: 25px; }
   /* its markers sit at the end of the menu's line; the count in words is in the menu */
-  .paper:not(.sheeting *) .coursesel .cbtn { max-width: 104px; }
-  .paper:not(.sheeting *) .pulse:not(:has(.lostbtn)) { position: absolute; top: 56px; right: 16px; height: 44px; margin: 0; }
-  .paper:not(.sheeting *) .pulse:not(:has(.lostbtn)) .mcount { display: none; }
+  .paper:not(.sheeting *) .coursesel .cbtn { max-width: min(104px, 100vw - 292px); }
   .paper:not(.sheeting *) :is(.toolbar, .toolstack) { top: -8px; }
   .paper .toolbar { margin: 4px 0 8px; }
   .paper.sheeted:not(.paged, .sheeting *) .editorwrap { padding-top: 14px; }
+}
+/* (not on its side: the header is one line there, and the markers keep their own under the title) */
+@media (max-width: 720px) and (min-height: 481px), (max-width: 559px) {
+  .paper:not(.sheeting *) .pulse:not(:has(.lostbtn)) { position: absolute; top: 56px; right: 16px; height: 44px; margin: 0; }
+  .paper:not(.sheeting *) .pulse:not(:has(.lostbtn)) .mcount { display: none; }
 }
 /* undo and redo go to the far end, so the row starts with what's used most */
 @media (max-width: 720px) { .fbgroup:first-child { order: 1; border-left: 1px solid var(--line); } .fbgroup:first-child + .fbgroup { border-left: 0; } .toolbar::after, .toolbar .fbtools { order: 2; } }
@@ -1235,3 +1243,5 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
   .paper:not(.sheeting *) :is(.toolbar, .toolstack) { top: -8px; }
   .paper.sheeted:not(.paged, .sheeting *) .editorwrap { padding-top: 14px; }
 }
+/* and on the smallest of those the Marker button needs the room: Menu is its icon, and a long course name is cut shorter */
+@media (max-height: 480px) and (min-width: 560px) and (max-width: 640px) { .paper:not(.sheeting *) .orblabel { display: none; } .paper:not(.sheeting *) .coursesel .cbtn { max-width: calc(100vw - 498px); } }

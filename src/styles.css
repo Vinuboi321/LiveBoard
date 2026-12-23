@@ -52,12 +52,20 @@ button:disabled { cursor: default; opacity: .6; }
 .brand svg { width: 24px; height: 24px; color: var(--g1); }
 .today { font: 12px var(--mono); color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
 .spacer { flex: 1; }
-.syncstate { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 3px 9px; }
+.syncstate { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 3px 9px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* on anything narrower than a laptop the sync line hangs from the top line's edge: it never pushes Settings off the side, and
+   nothing moves when it comes and goes (it does on every save) */
+.top .syncstate { max-width: 24vw; }
+@media (max-width: 1100px) {
+  header.top .syncstate { position: absolute; left: 50%; top: calc(100% - 5px); translate: -50% 0; max-width: calc(100vw - 32px); padding-block: 1px; background: var(--paper); }
+  body:has(.mapview, .shelf) .syncstate { visibility: hidden; }
+}
+@media (max-width: 350px) { header.top .syncstate { padding-inline: 5px; font-size: 10px; } }
 .iconbtn { border: 1px solid var(--line); background: var(--paper); border-radius: 50%; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; }
 .iconbtn svg { width: 18px; height: 18px; }
 /* fingers: the header's buttons keep their size and take a 44px tap, with room between them so no two share it */
 @media (pointer: coarse) {
-  header.top :is(button, .brand) { position: relative; flex: none; } header.top :is(button, .brand)::after { content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: max(100%, 44px); height: 44px; } header.top .brand { margin-right: 6px; }
+  header.top :is(button, a) { position: relative; flex: none; } header.top :is(button, a)::after { content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: max(100%, 44px); height: 44px; } header.top .brand { margin-right: 10px; }
 }
 .themebtn .moon { display: none; }
 :root[data-theme="dark"] .themebtn .sun { display: none; }
@@ -477,7 +485,14 @@ body:has(.rsback) .rotunda, body:has(.calsheet) .rotunda, body:has(#shelf) .rotu
   .rvbtn ~ .probtn { display: none !important; }
 }
 @media (max-width: 350px) { :root:is([data-role="student"], [data-role="individual"]) header.top { gap: 3px; padding-inline: 8px; } header.top .brand { margin: 0; } }
-@media (max-width: 420px) { :root:is([data-role="student"], [data-role="individual"]) header.top:has(#feedbackBtn) { gap: 3px; } header.top:has(#feedbackBtn) .brand { margin: 0; } } /* a pilot build has one more button up here */
+/* a pilot build has one more button up here: it's smaller on a phone, and on the smallest, or while the Focus timer runs, it's in Settings only */
+@media (max-width: 430px) {
+  :root:is([data-role="student"], [data-role="individual"]) header.top:has(#feedbackBtn) { gap: 3px; } header.top:has(#feedbackBtn) .brand { margin: 0; }
+  header.top .feedbackbtn { padding: 0 8px; } header.top .feedbackbtn::before { content: none; }
+  header.top:has(#feedbackBtn) .probtn, header.top:has(.focusbtn.on) :is(.probtn, .feedbackbtn) { display: none; }
+  header.top:is(:has(#feedbackBtn), :has(.focusbtn.on)) .discussion-join { padding-inline: 5px; } header.top:has(.focusbtn.on) .brand { margin: 0; }
+}
+@media (max-width: 350px) { header.top .feedbackbtn { display: none; } }
 .rvbtn:focus-visible, :is(.rvpop, .exsheet) :is(button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (hover: hover) {
   .rvbtn:hover, .rvpop button:not(:disabled):hover, .exsheet button:not(:disabled):hover { border-color: var(--cobalt); }

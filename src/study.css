@@ -87,7 +87,15 @@
 .sdrow { display: flex; gap: 8px; }
 .sdgo, .sdno { min-height: var(--tap); border: 1.5px solid var(--line); background: none; color: var(--ink); border-radius: var(--r-card); padding: 8px 16px; font: 600 14px var(--display); }
 .sdgo { border-color: var(--cobalt); background: var(--cobalt); color: var(--oncobalt); font-weight: 700; }
-@media (max-width: 640px) { .focusbtn .fbt { display: none; } .focusbtn.on .fbt { display: inline; } .focusbtn { padding: 5px 7px; } }
+.focusbtn .fbt { white-space: nowrap; } .focusbtn .fbn:empty { display: none; }
+/* on a phone the button is the ring, and while a session runs the time alone, filling up behind it: the line has no room for
+   both. The words (a break, paused) are in the button's label; here a break is its colour and a pause a dashed edge. */
+@media (max-width: 640px) {
+  .focusbtn { padding: 5px 7px; } .focusbtn .fbt { display: none; } .focusbtn.on .fbt { display: inline; }
+  .focusbtn.on :is(.fring, .fbw, .fbn) { display: none; }
+  .focusbtn.on { --fill: var(--g7); min-height: 28px; padding: 5px; justify-content: center; background: linear-gradient(90deg, color-mix(in srgb, var(--fill) 26%, transparent) calc(var(--p) * 1%), color-mix(in srgb, var(--fill) 9%, transparent) 0); }
+  .focusbtn.on.brk { --fill: var(--g4); } .focusbtn.paused { border-style: dashed; border-color: var(--muted); }
+}
 
 /* ---------- Cram: a screen of its own for getting one course ready (src/home/cram.ts) ---------- */
 html.cramming { overflow: hidden; }
@@ -826,9 +834,6 @@ body:has(.fcback) .focuscue { display: none; }
 }
 .driftchip[data-state="undone"] { padding: 10px 18px; color: var(--drift-text); }
 .driftchip[data-state="undone"]::before { background: transparent; box-shadow: none; border: 1px solid currentColor; }
-/* one stack at the bottom: while the chip is up, a toast rises above it (the notices do too, in people.css) instead of
-   landing behind it (the chip is 50px tall, plus a 12px gap) */
-body:has(.driftchip) :is(#toast, .pagedone, .livenotice) { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px); }
 
 .sessiondone:has(.driftstrip) { max-height: calc(100dvh - 86px - env(safe-area-inset-bottom)); overflow-y: auto; }
 .driftstrip {

@@ -162,7 +162,7 @@ function chip() {
     const left = r.phaseEnd - (r.paused ?? now()), len = r.phaseEnd - r.phaseStart, n = placed(r.start).length;
     btn.style.setProperty("--p", (100 * clamp(1 - left / Math.max(1, len), 0, 1)).toFixed(1));
     btn.setAttribute("aria-label", `Focus: ${r.paused ? "paused, " : ""}${r.phase === "break" ? "break, " : ""}${clock(left)} left`);
-    $(".fbt", btn)!.textContent = r.paused ? `${clock(left)} · paused` : r.phase === "break" ? `Break ${clock(left)}` : clock(left);
+    $(".fbt", btn)!.innerHTML = `${r.phase === "break" && !r.paused ? `<span class="fbw">Break </span>` : ""}${clock(left)}${r.paused ? `<span class="fbw"> · paused</span>` : ""}`; // the words step aside on a phone
     $(".fbn", btn)!.textContent = n ? String(n) : "";
     btn.title = r.goal ? `Focus: ${r.goal}` : "Focus";
   } else {

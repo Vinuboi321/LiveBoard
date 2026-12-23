@@ -2,15 +2,16 @@
    block drops a Lost me here marker at the passage in view when attention left. Each signal fires at its threshold
    and not before; nothing in a break, while paused, outside Focus or with the option off; drifts close together merge
    and a passage is marked once; Undo removes the marker; the summary shows where, the exit ticket puts drift first;
-   nothing about drift goes into the synced profile. Part of `npm test`. */
-const { chromium } = require("playwright");
+   nothing about drift goes into the synced profile. The chip, the notices and a toast stack at the bottom without covering
+   one another, and the chip waits while a card or sheet is open. Part of `npm test`. ENGINE=webkit runs it in Safari's engine. */
+const pw = require("playwright");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
 const S = 1000, MIN = 60 * S;
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await pw[process.env.ENGINE || "chromium"].launch();
   for (const [w, h] of [[1280, 800], [390, 844]]) {
     const tag = `(${w}px)`;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", reducedMotion: "reduce" });
@@ -54,6 +55,7 @@ const S = 1000, MIN = 60 * S;
       await p.fill("#fMinsIn", String(mins));
       if (opts.cycles) { while (await p.textContent("#fRounds") !== "2") await p.click("#fRoundsDown"); }
       const on = await p.isChecked("#fDrift"); if (on !== (opts.drift !== false)) await p.click("#fDrift");
+      if (opts.open) await p.evaluate(() => document.querySelectorAll("#fQuiet:checked, #fHold:checked").forEach(e => e.click())); // the whole screen stays, and notices show
       await p.click("#fStart"); await p.waitForSelector(".fcback", { state: "detached" }); await settle();
     };
 
@@ -68,7 +70,7 @@ const S = 1000, MIN = 60 * S;
     await p.keyboard.press("Escape"); await p.waitForSelector(".fcback", { state: "detached" });
 
     // a regular marker placed during the session, before any drift
-    await startFocus(60);
+    await startFocus(60, { open: true });
     await readAt(3);
     await p.dblclick("#editor .ProseMirror > p:nth-child(3)", { position: { x: 30, y: 8 } }); await settle();
     await p.click(".floatbtn.place"); await p.waitForSelector(".mws"); await p.keyboard.press("Escape"); await settle();
@@ -85,17 +87,52 @@ const S = 1000, MIN = 60 * S;
     ok(await p.isVisible(".driftchip") && /Marked where you drifted/.test(await p.textContent(".driftchip")) && (await p.getAttribute(".driftchip", "role")) === "status", `coming back shows a quiet chip, announced politely ${tag}`);
     ok(!(await p.$(".mws:not(.closing)")) && !(await p.$("[role=dialog][aria-modal=true]")), `no modal opens ${tag}`);
     // one stack at the bottom: a toast, a page-done card or a lesson notice that shows while the chip is up sits above it
-    const stacked = await p.evaluate(() => {
+    // (the tray picks the notice up first, as it does in the app)
+    const stacked = await p.evaluate(async () => {
       const t = document.querySelector("#toast"); t.style.transition = "none"; t.textContent = "Saved"; t.classList.add("on");
       const pd = document.createElement("div"); pd.className = "pagedone"; pd.style.animation = "none"; pd.innerHTML = "<div><b>Page complete!</b><span>Notes</span></div>"; document.body.appendChild(pd);
+      const chip = document.querySelector(".driftchip").getBoundingClientRect(), r = [t, pd].map(e => e.getBoundingClientRect());
+      pd.remove(); t.classList.remove("on");
       const ln = document.createElement("aside"); ln.className = "livenotice"; ln.style.animation = "none"; ln.textContent = "Live now"; document.body.appendChild(ln);
-      const chip = document.querySelector(".driftchip").getBoundingClientRect();
-      const r = [t, pd, ln].map(e => e.getBoundingClientRect());
-      t.classList.remove("on"); t.style.transition = ""; pd.remove(); ln.remove();
-      return r.map(b => b.bottom <= chip.top + 1);
+      await new Promise(r => setTimeout(r, 0));
+      r.push(ln.getBoundingClientRect()); const trayed = ln.parentElement.id === "notices"; ln.remove(); t.style.transition = "";
+      return [...r.map(b => b.height > 0 && b.bottom <= chip.top + 1), trayed];
     });
-    await p.waitForTimeout(250);
+    await p.waitForTimeout(100);
     ok(stacked.every(Boolean), `a toast, a page-done card and a lesson notice sit above the chip, not behind it (${stacked}) ${tag}`);
+    // the notices move up for the chip once, as one, and a toast clears them both
+    for (const [vw, vh] of w > 600 ? [[w, h]] : [[375, 667], [667, 375], [w, h]]) {
+      await p.setViewportSize({ width: vw, height: vh }); await p.waitForTimeout(100);
+      const pile = await p.evaluate(async () => {
+        const add = (cls, b) => { const n = document.createElement("aside"); n.className = cls; n.style.animation = "none"; n.innerHTML = `<i></i><div class="lntext"><small>AP Biology</small><b>${b}</b><span>Ms. Rivera started it</span></div><button class="btn primary">Join</button><button class="lnx">×</button>`; document.body.appendChild(n); return n; };
+        const made = [add("updatebar", "A new version is ready"), add("livenotice quiznotice", "Membranes check"), add("livenotice", "How membranes choose")];
+        const t = document.querySelector("#toast"); t.style.transition = "none"; t.textContent = "Tap where the marker goes"; t.classList.add("on");
+        await new Promise(r => setTimeout(r, 0)); await new Promise(r => requestAnimationFrame(() => setTimeout(r, 60)));
+        const box = e => e.getBoundingClientRect(), chip = box(document.querySelector(".driftchip")), tray = box(document.querySelector("#notices")), live = made[2], L = box(live), T = box(t);
+        const out = { shows: getComputedStyle(live).visibility === "visible" && L.height > 0, chip: getComputedStyle(document.querySelector(".driftchip")).visibility === "visible", inTray: Math.round(L.top - tray.top), gap: Math.round(chip.top - tray.bottom), toast: made.every(n => { const r = box(n); return getComputedStyle(n).visibility !== "visible" || T.bottom <= r.top || T.right <= r.left; }), clear: T.bottom <= chip.top, top: Math.round(T.top) };
+        made.forEach(n => n.remove()); t.classList.remove("on"); t.style.transition = "";
+        return out;
+      });
+      ok(pile.shows && pile.chip && !pile.inTray && pile.gap >= 6 && pile.gap <= 24 && pile.toast && pile.clear && pile.top >= 0, `with the chip up the notices rise once, and a toast covers neither at ${vw}x${vh} ${JSON.stringify(pile)}`);
+    }
+
+    // an open card or sheet keeps its controls: the chip waits, with the time it had left, and Undo still works after
+    const chipShows = () => p.evaluate(() => { const c = document.querySelector(".driftchip"); return !!c && getComputedStyle(c).visibility === "visible"; });
+    const covered = sel => p.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".driftchip"); }).map(e => e.id || e.textContent.trim().slice(0, 20)), sel);
+    for (const [vw, vh] of w > 600 ? [[w, h]] : [[667, 375], [375, 667]]) {
+      await p.setViewportSize({ width: vw, height: vh }); await p.waitForTimeout(100);
+      await p.evaluate(id => document.querySelector(`#editor .pin[data-pin="${id}"]`).click(), regular[0].id); await p.waitForSelector(".mws"); await settle();
+      const c1 = await covered(".mws :is(button, textarea)"), s1 = await chipShows();
+      await p.clock.runFor(20 * S);
+      await p.keyboard.press("Escape"); await p.waitForSelector(".mws", { state: "detached" }); await settle();
+      ok(!s1 && !c1.length && await chipShows(), `the chip waits while a marker's card is open and comes back after at ${vw}x${vh} (${c1.join(", ") || "nothing covered"})`);
+      await p.evaluate(() => document.querySelector("#settingsBtn").click()); await p.waitForSelector("#sClose"); await settle();
+      const c2 = await covered(".sheet :is(button, input, select, label)"), s2 = await chipShows();
+      await p.clock.runFor(20 * S);
+      await p.evaluate(() => document.querySelector("#sClose").click()); await p.waitForSelector("#sClose", { state: "detached" }); await settle();
+      ok(!s2 && !c2.length && await chipShows(), `and while Settings is open at ${vw}x${vh} (${c2.join(", ") || "nothing covered"})`);
+    }
+    await p.setViewportSize({ width: w, height: h });
 
     // Undo
     await p.click(".driftchip .driftundo"); await settle();
@@ -109,6 +146,9 @@ const S = 1000, MIN = 60 * S;
     await hide(); await readAt(22); await p.clock.runFor(20 * S); await show();
     L = await lost();
     ok(L.length === 1 && /^Paragraph 12:/.test(L[0].text), `hidden for 20 s drops a marker where you were when it was hidden, not where you came back (${L.map(m => m.text.slice(0, 13))}) ${tag}`);
+
+    const up = await chipShows(); await p.clock.runFor(9 * S);
+    ok(up && !(await p.$(".driftchip")), `left alone, the chip goes after a few seconds ${tag}`);
 
     // merge: another slip within two minutes is the same drift
     await busy(30 * S); await readAt(25); await blur(); await p.clock.runFor(40 * S); await refocus();

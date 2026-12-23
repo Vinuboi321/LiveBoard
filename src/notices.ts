@@ -30,12 +30,12 @@ export function watchNotices() {
   new MutationObserver(list => list.forEach(m => m.addedNodes.forEach(take))).observe(document.body, { childList: true });
 }
 
-/** Runs `gone` once a notice has been on screen for `ms`. Time it spends waiting behind another one, or under a sheet, doesn't count. */
+/** Runs `gone` once `el` has been on screen for `ms`. Time it spends waiting behind another notice, or under a sheet, doesn't count. */
 export function seenFor(el: HTMLElement, ms: number, gone: () => void) {
   let left = ms;
   const t = setInterval(() => {
     if (!el.isConnected) { clearInterval(t); return; }
-    if (document.hidden || !el.offsetParent || getComputedStyle(el).visibility === "hidden") return;
+    if (document.hidden || !el.getClientRects().length || getComputedStyle(el).visibility === "hidden") return;
     if ((left -= 500) <= 0) { clearInterval(t); gone(); }
   }, 500);
 }
