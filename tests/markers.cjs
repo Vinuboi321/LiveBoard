@@ -227,6 +227,37 @@ const words = p => p.evaluate(() => { const out = [], w = document.createTreeWal
     await ctx.close();
   }
 
+  /* ----- a marker low on a phone's page: its card is short, and every type is still in reach of a finger ----- */
+  {
+    const { ctx, p } = await open(b, grid, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    const cdp = await ctx.newCDPSession(p);
+    await p.evaluate(() => { const e = document.querySelector('#editor .pin[data-pin="question-2"]'); scrollBy(0, e.getBoundingClientRect().top - 440); e.click(); });
+    await p.waitForSelector(".mws"); await p.waitForTimeout(400);
+    const card = await p.evaluate(() => { const r = document.querySelector(".mws").getBoundingClientRect(); return { top: r.top, h: r.height }; });
+    ok(card.top > 300 && card.h < 420, `the card of a marker low on the page is short (${Math.round(card.h)}px, from ${Math.round(card.top)})`);
+    /** Where a finger can press this menu item, swiping the menu if it has to. */
+    const reach = async sel => {
+      for (let i = 0; i < 6; i++) {
+        const at = await p.evaluate(sel => { const e = document.querySelector("#mMenu " + sel), r = e.getBoundingClientRect(), m = document.querySelector("#mMenu").getBoundingClientRect(), c = document.querySelector(".mws").getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+          return { x, y, hit: [r.top + 3, y, r.bottom - 3].every(v => e.contains(document.elementFromPoint(x, v))), up: y < m.top + m.height / 2, mid: (Math.max(m.top, c.top) + m.bottom) / 2 }; }, sel);
+        if (at.hit) return at;
+        const d = at.up ? 1 : -1, touch = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: at.x, y }] });
+        await touch("touchStart", at.mid - d * 60); for (let k = -40; k <= 60; k += 20) { await touch("touchMove", at.mid + d * k); await p.waitForTimeout(16); } await touch("touchEnd"); await p.waitForTimeout(250);
+      }
+      return null;
+    };
+    const missed = [];
+    for (const t of [...TYPES.filter(t => t !== "question"), "question"]) {
+      await p.tap("#mMore"); await p.waitForSelector("#mMenu:not([hidden])");
+      const at = await reach(`[data-t="${t}"]`);
+      if (at) await p.touchscreen.tap(at.x, at.y);
+      if (!at || !await p.waitForSelector(`.mws[data-type="${t}"]`, { timeout: 2000 }).then(() => true, () => false)) { missed.push(t); await p.tap("#mMore"); }
+    }
+    ok(!missed.length, `and a finger can pick every one of the seven types from its menu${missed.length ? ` (not ${missed.join(", ")})` : ""}`);
+    await p.tap("#mMore"); ok(!!await reach("#mDel"), "and reach Remove marker below them");
+    await ctx.close();
+  }
+
   /* ----- a crowded note ----- */
   {
     const markers = [], html = Array.from({ length: 64 }, (_, i) => "<p>" + Array.from({ length: 5 }, (_, j) => { const m = marker(`k${i}-${j}`, TYPES[(i + j) % 7], (i + j) % 4, `idea ${j + 1} of part ${i + 1}`); markers.push(m); return `Then ${span(m)}`; }).join(", ") + ".</p>").join("");

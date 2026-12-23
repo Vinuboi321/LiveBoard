@@ -334,6 +334,7 @@ function render() {
   }
 }
 
+let menuFit: ResizeObserver | null = null;
 function bindCommon() {
   if (!ws || !current) return;
   $("#mClose", ws)!.onclick = closeBox;
@@ -348,6 +349,10 @@ function bindCommon() {
     tab = TABS[j][0]; render(); ws?.querySelector<HTMLElement>(`[data-tab="${tab}"]`)?.focus();
   };
   const more = $("#mMore", ws)!, menu = $("#mMenu", ws)!;
+  // the card clips what sticks out of it, so the menu is never taller than the room above the footer, also while the card is resized
+  const foot = menu.parentElement!;
+  menuFit?.disconnect();
+  (menuFit = new ResizeObserver(() => { menu.style.maxHeight = `${foot.offsetTop - 14}px`; })).observe($("#wsBody", ws)!);
   more.onclick = () => { menu.hidden = !menu.hidden; more.setAttribute("aria-expanded", String(!menu.hidden)); };
   // the trail: a marker on a page leads back to the marker the page was expanded from
   ws.querySelector<HTMLButtonElement>("[data-trail]")?.addEventListener("click", e => {
