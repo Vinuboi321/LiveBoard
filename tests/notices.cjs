@@ -1,7 +1,7 @@
 /* Notices, and the people screens' own fixes, headless, in Chromium and WebKit: notices share one tray and never overlap;
    a phone shows one at a time, the most pressing first, and the next one when it's put away; they wait under a sheet;
    a toast clears them; in Settings a course's name can be read on a small phone; the DEV button stays off a sheet's
-   buttons. Part of `npm test`. */
+   buttons; and what a finger uses in Settings, Classes, Crew, Themes and Feedback is 44px. Part of `npm test`. */
 const { chromium, webkit } = require("playwright");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
@@ -41,6 +41,19 @@ const post = p => p.evaluate(() => {
 const showing = p => p.evaluate(() => [...document.querySelectorAll(".livenotice, .updatebar")].map(n => ({ n: n.className.split(" ").pop(), r: n.getBoundingClientRect(), v: getComputedStyle(n).visibility === "visible" }))
   .filter(x => x.v && x.r.height).map(x => ({ n: x.n, t: x.r.top, b: x.r.bottom, l: x.r.left, r: x.r.right })).sort((a, b) => a.t - b.t));
 
+/** What a finger can't reliably hit: anything tappable whose 44px middle belongs to something else. */
+const small = (p, sel) => p.evaluate(sel => {
+  const out = [];
+  for (const e of document.querySelectorAll(`${sel} :is(button, a.btn, label.btn, select, input:not([type=checkbox]):not([type=file]):not([type=color]))`)) {
+    if (e.disabled || e.closest("[inert]") || !e.getClientRects().length) continue;
+    e.scrollIntoView({ block: "center" });
+    const r = e.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const hit = (dx, dy) => { const x = document.elementFromPoint(cx + dx, cy + dy); return x && (x === e || e.contains(x) || x.closest("label")?.control === e); };
+    if (!((r.height >= 43.5 || (hit(0, -21) && hit(0, 21))) && (r.width >= 43.5 || (hit(-21, 0) && hit(21, 0))))) out.push(`${e.id || e.className || e.tagName} "${(e.textContent || "").trim().slice(0, 18)}" ${Math.round(r.width)}x${Math.round(r.height)}`);
+  }
+  return [...new Set(out)];
+}, sel);
+
 (async () => {
   const run = async (engine, b, w, h) => {
     const phone = w < 900, at = `(${engine} ${w}x${h})`, { ctx, p } = await open(b, w, h, phone);
@@ -64,10 +77,22 @@ const showing = p => p.evaluate(() => [...document.querySelectorAll(".livenotice
     const names = await p.$$eval("#classes .cname", es => es.map(e => ({ v: e.value, cut: e.scrollWidth > e.clientWidth })));
     ok(names.length >= 2 && names.every(n => !n.cut), `each course's name in Settings can be read in full ${at}: ${names.map(n => n.v + (n.cut ? " (cut)" : ""))}`);
     if (await p.$("#devSwitch")) ok(!(await p.isVisible("#devDot")), `the DEV button is off the sheet's buttons ${at}`);
+    if (phone) { const s = await small(p, ".sheet"); ok(!s.length, `everything in Settings has a 44px target ${at}` + (s.length ? ": " + s.join("; ") : "")); }
     await tap(p, "#sClose");
     ok((await showing(p)).length > 0, `and come back when it closes ${at}`);
     await p.evaluate(() => document.querySelectorAll("#notices > *").forEach(n => n.remove()));
 
+    /* ----- targets on the other people screens ----- */
+    if (phone) {
+      const check = async (name, sel) => { const s = await small(p, sel); ok(!s.length, `everything in ${name} has a 44px target ${at}` + (s.length ? ": " + s.join("; ") : "")); };
+      await tap(p, "#frBtn"); await p.waitForSelector(".frtabs"); await p.waitForTimeout(200); await check("Crew's leaderboard", "#friends");
+      await tap(p, '[data-tab="crew"]'); await check("Crew", "#friends");
+      await tap(p, '[data-profile^="m-"]'); await check("a profile", "#friends"); await tap(p, "[data-unprofile]");
+      await tap(p, '[data-tab="crew"]'); await tap(p, "[data-invite]"); await p.waitForTimeout(100); await check("the invite", "#friends"); await tap(p, ".frclose");
+      await tap(p, "#paletteBtn"); await p.waitForSelector(".themepop"); await check("Themes", ".themepop"); await p.keyboard.press("Escape");
+      await tap(p, "#settingsBtn"); await p.waitForSelector("#sFeedback"); await tap(p, "#sFeedback"); await p.waitForSelector("#fbForm"); await check("Feedback", "#feedbackSheet"); await tap(p, "#fbClose");
+      await p.evaluate(() => { location.hash = "#classes"; }); await p.waitForSelector("#bCode"); await check("Classes", ".binder-screen");
+    }
     await ctx.close();
   };
   await Promise.all([["Chromium", chromium], ["WebKit", webkit]].map(async ([name, kind]) => {

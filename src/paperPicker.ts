@@ -25,7 +25,7 @@ export function pickPaper(o: { title?: string; sub?: string; first?: Paper } = {
       <h2 id="npTitle">${o.title || "New note"}</h2>
       <p class="npsub">${o.sub || "Pick the paper. You can switch it later from the top of the page."}</p>
       <div class="npgrid" role="group" aria-label="Paper">
-        ${list.map(([k, l, d], i) => `<button type="button" class="npopt${o.first === k ? " same" : ""}" data-newpaper="${k}" style="--i:${i}"><span class="npsheet ${k}" aria-hidden="true"><i></i></span><b>${l}</b><small>${o.first === k ? "Same as the last page" : d}</small></button>`).join("")}
+        ${list.map(([k, l, d], i) => `<button type="button" class="npopt${o.first === k ? " same" : ""}" data-newpaper="${k}" style="--i:${i}"><span class="npsheet ${k}" aria-hidden="true"><i></i><u></u></span><b>${l}</b><small>${o.first === k ? "Same as the last page" : d}</small></button>`).join("")}
       </div>
     </div>`;
     const prev = document.activeElement as HTMLElement | null;
