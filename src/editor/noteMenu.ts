@@ -1,6 +1,6 @@
 import { courseName, markersOf } from "../store";
 import type { Note } from "../types";
-import { $, esc, toast } from "../util";
+import { $, esc, oneMenu, toast } from "../util";
 
 /* The note's "more" menu: an outline to jump around a long lecture, and ways to take the note out of LiveBoard
    (print or save as PDF, copy or download as Markdown), because notes you can't hand in or share aren't finished. */
@@ -106,6 +106,7 @@ export function bindNoteMenu(btn: HTMLElement, menu: HTMLElement, getNote: () =>
   // the header can re-wrap while the menu is open (a window resize, a rotation, fonts arriving): follow the button
   const watch = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (!menu.hidden) place(); }) : null;
   const open = () => {
+    oneMenu(close);
     draw(); menu.hidden = false; btn.setAttribute("aria-expanded", "true");
     place(); requestAnimationFrame(place);
     addEventListener("resize", place);

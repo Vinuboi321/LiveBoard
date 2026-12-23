@@ -43,7 +43,6 @@
 .searchbtn svg { width: 16px; height: 16px; }
 .searchbtn kbd { font: 11px var(--mono); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; color: var(--muted); }
 @media (hover: hover) { .searchbtn:hover { color: var(--ink); border-color: var(--cobalt); } }
-@media (max-width: 640px) { .searchbtn span, .searchbtn kbd { display: none; } .searchbtn { padding: 8px; } }
 /* Seals out of the note: the same marks, wherever a marker is listed (drawn by src/editor/markerInk.ts) */
 .qseal { --dye: color-mix(in oklab, var(--tc) 90%, var(--cobalt)); --rim: color-mix(in oklab, var(--dye) 62%, var(--ink)); --deep: color-mix(in oklab, var(--dye) 58%, var(--ink)); --half: color-mix(in oklab, var(--dye) 48%, var(--paper)); display: inline-block; flex: none; width: 20px; height: 20px; color: var(--rim); }
 @supports (color: light-dark(oklch(from red min(l, .5) c h), red)) { .qseal { --rim: light-dark(oklch(from var(--dye) min(l, .48) c h), oklch(from var(--dye) max(l, .78) c h)); --deep: var(--rim); } }
@@ -88,14 +87,13 @@
 .sdgo, .sdno { min-height: var(--tap); border: 1.5px solid var(--line); background: none; color: var(--ink); border-radius: var(--r-card); padding: 8px 16px; font: 600 14px var(--display); }
 .sdgo { border-color: var(--cobalt); background: var(--cobalt); color: var(--oncobalt); font-weight: 700; }
 .focusbtn .fbt { white-space: nowrap; } .focusbtn .fbn:empty { display: none; }
-/* on a phone the button is the ring, and while a session runs the time alone, filling up behind it: the line has no room for
-   both. The words (a break, paused) are in the button's label; here a break is its colour and a pause a dashed edge. */
-@media (max-width: 640px) {
-  .focusbtn { padding: 5px 7px; } .focusbtn .fbt { display: none; } .focusbtn.on .fbt { display: inline; }
-  .focusbtn.on :is(.fring, .fbw, .fbn) { display: none; }
-  .focusbtn.on { --fill: var(--g7); min-height: 28px; padding: 5px; justify-content: center; background: linear-gradient(90deg, color-mix(in srgb, var(--fill) 26%, transparent) calc(var(--p) * 1%), color-mix(in srgb, var(--fill) 9%, transparent) 0); }
-  .focusbtn.on.brk { --fill: var(--g4); } .focusbtn.paused { border-style: dashed; border-color: var(--muted); }
-}
+/* where the top line is short of room (src/topLine.ts) the button is the ring, and while a session runs the time alone,
+   filling up behind it. The words (a break, paused) are in the button's label; here a break is its colour and a pause a
+   dashed edge. */
+.top[data-fit~="focus"] .focusbtn { justify-content: center; min-width: 36px; padding: 5px 7px; }
+.top[data-fit~="focus"] .focusbtn:not(.on) .fbt, .top[data-fit~="focus"] .focusbtn.on :is(.fring, .fbw, .fbn) { display: none; }
+.top[data-fit~="focus"] .focusbtn.on { --fill: var(--g7); min-height: 28px; padding: 5px; background: linear-gradient(90deg, color-mix(in srgb, var(--fill) 26%, transparent) calc(var(--p) * 1%), color-mix(in srgb, var(--fill) 9%, transparent) 0); }
+.top[data-fit~="focus"] .focusbtn.on.brk { --fill: var(--g4); } .top[data-fit~="focus"] .focusbtn.paused { border-style: dashed; border-color: var(--muted); }
 
 /* ---------- Cram: a screen of its own for getting one course ready (src/home/cram.ts) ---------- */
 html.cramming { overflow: hidden; }
@@ -821,7 +819,7 @@ body:has(.fcback) .focuscue { display: none; }
   --drift-text: color-mix(in srgb, var(--ink) 75%, var(--paper));
 }
 .driftchip {
-  position: fixed; z-index: var(--z-toast); bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0;
+  position: fixed; z-index: var(--z-toast); bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--bar, 0px)); left: 50%; translate: -50% 0;
   display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 24px);
   padding: 3px 3px 3px 18px; border-radius: 28px; background: var(--paper); color: var(--ink);
   border: 1px solid color-mix(in srgb, var(--g6) 20%, var(--line)); box-shadow: var(--lift-pop);

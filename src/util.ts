@@ -62,6 +62,15 @@ export function toast(msg: string, ms = 2800) {
   toastTimer = window.setTimeout(() => t.classList.remove("on"), ms);
 }
 
+/** One pop-up or menu at a time: call it as one opens, with what closes that one (safe to call when it's closed already).
+    The pop-up also carries `data-pop`, hidden or gone while it's closed, so what floats over the page keeps clear of it. */
+let closeMenu: (() => void) | null = null;
+export function oneMenu(close: () => void) {
+  const was = closeMenu;
+  closeMenu = close;
+  if (was && was !== close) was();
+}
+
 /** A button that needs a second tap within 3 seconds before it acts. */
 export function armButton(btn: HTMLElement, idleLabel: string, armedLabel: string, action: () => void) {
   let timer: number | null = null;

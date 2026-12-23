@@ -190,9 +190,11 @@ body:is(.focushold, :has([data-playing], [aria-modal="true"], .mws, .sheetwrap, 
 @media (max-width: 1240px) { body:has(.pagedone) #notices { opacity: 0; visibility: hidden; } }
 /* The "Marked where you drifted" chip (study.css) shares the bottom of the screen. An open card, sheet or menu keeps its
    controls clear of it: the chip waits (so does its time, in focusDrift.ts) and comes back after. While it shows,
-   everything else down there moves up by --chip (it's 50px tall, plus a 12px gap): the tray as one, never a notice in it. */
-body:has([data-playing], [aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback, .rsback, .themepop, :is(.notemenu, .markmenu):not([hidden])) .driftchip { visibility: hidden; }
-body:has(.driftchip):not(:has([data-playing], [aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback, .rsback, .themepop, :is(.notemenu, .markmenu):not([hidden]))) { --chip: 62px; }
+   everything else down there moves up by --chip (it's 50px tall, plus a 12px gap): the tray as one, never a notice in it.
+   Every pop-up and menu carries data-pop, which is all this needs to know about one. The pen's bar stays put, so the chip
+   sits above it, by its height (--bar, from src/editor/ink.ts). */
+body:has([data-playing], [aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback, .rsback, [data-pop]:not([hidden])) .driftchip { visibility: hidden; }
+body:has(.driftchip):not(:has([data-playing], [aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback, .rsback, [data-pop]:not([hidden]))) { --chip: calc(62px + var(--bar, 0px)); }
 body:has(.driftchip):not(:has([data-playing])) :is(#toast, .pagedone) { bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + var(--chip, 10px)); }
 /* and a toast shows above them, where it would land on them */
 @media (max-width: 1240px) { body:has(#notices > *):not(:has([data-playing], [aria-modal="true"], .mws)) #toast { bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + var(--notices, 0px) + var(--chip, 0px) + 14px); } }

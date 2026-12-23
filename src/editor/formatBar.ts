@@ -1,5 +1,6 @@
 import { Extension, type Editor } from "@tiptap/core";
 import Highlight from "@tiptap/extension-highlight";
+import { oneMenu } from "../util";
 
 /*
   The Format bar (Aa): plain formatting for the written part of a note, laid out the way people know from Google Docs.
@@ -71,7 +72,7 @@ export function formatBarHTML() {
   return GROUPS.map(g => `<div class="fbgroup">${g.map(id =>
     id === "STYLE" ? `<label class="fbstyle" data-tip="Text style" data-keys="${key("Mod+Alt+0")}–3"><select id="fbStyle" aria-label="Text style">${STYLES.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>`
     : id === "HL" ? `<span class="fbhl"><button class="fb" data-t="hl" aria-label="Highlight (${key("Mod+Shift+H")})" data-tip="Highlight" data-keys="${key("Mod+Shift+H")}">${I.pen}<i class="fbsw" id="fbSw"></i></button><button class="fb fbcaret" id="fbHlMore" aria-label="Highlight colour" aria-haspopup="true" aria-expanded="false" data-tip="Highlight colour"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4" /></svg></button>
-        <span class="fbpop" id="fbHlPop" role="menu" hidden>${HL.map(([c, n]) => `<button role="menuitem" data-hl="${c}" aria-label="${n} highlight" title="${n}" style="--sw:${hlVar(c)}"></button>`).join("")}<button role="menuitem" data-hl="" class="fbnone" aria-label="No highlight" title="None">None</button></span></span>`
+        <span class="fbpop" id="fbHlPop" data-pop role="menu" hidden>${HL.map(([c, n]) => `<button role="menuitem" data-hl="${c}" aria-label="${n} highlight" title="${n}" style="--sw:${hlVar(c)}"></button>`).join("")}<button role="menuitem" data-hl="" class="fbnone" aria-label="No highlight" title="None">None</button></span></span>`
     : btn(T[id])).join("")}</div>`).join("");
 }
 
@@ -82,7 +83,8 @@ export function wireFormatBar(bar: HTMLElement, editor: () => Editor | null, pic
   const sw = bar.querySelector<HTMLElement>("#fbSw")!, pop = bar.querySelector<HTMLElement>("#fbHlPop")!, more = bar.querySelector<HTMLButtonElement>("#fbHlMore")!;
   const style = bar.querySelector<HTMLSelectElement>("#fbStyle")!;
   const paint = () => { sw.style.background = hlVar(hl); };
-  const showPop = (on: boolean) => { pop.hidden = !on; more.setAttribute("aria-expanded", String(on)); };
+  const shutPop = () => showPop(false);
+  const showPop = (on: boolean) => { if (on) oneMenu(shutPop); pop.hidden = !on; more.setAttribute("aria-expanded", String(on)); };
   // a tap on a touch screen has no hover: the tool's name shows for a moment instead
   let tipT = 0;
   // the bar is one row that scrolls sideways where it doesn't fit, which would clip what hangs under it: names and

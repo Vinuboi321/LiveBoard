@@ -8,7 +8,7 @@ import { dueCount } from "../home/home";
 import { openCram } from "../home/cram";
 import { setPendingOpen } from "../editor/markerBox";
 import { ic } from "../icons";
-import { $, esc, toast } from "../util";
+import { $, esc, oneMenu, toast } from "../util";
 import { AI_PROMPT, parseExams, type FoundExam } from "./parse";
 
 /* Review: one button in the header for everyone who studies, holding what to go over beyond the daily Recall slip.
@@ -141,8 +141,9 @@ export const reviewOpen = () => !!pop;
 /** The menu, under its button. */
 export function toggleReview(anchor: HTMLElement) {
   if (pop) { closeReview(); return; }
+  oneMenu(closeReview);
   pop = document.createElement("div");
-  pop.className = "rvpop"; pop.id = "rvPop";
+  pop.className = "rvpop"; pop.id = "rvPop"; pop.dataset.pop = "";
   pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Review");
   render();
   document.body.append(pop);

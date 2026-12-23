@@ -1,7 +1,7 @@
 import { courseColor, courseName, liveCourses, liveMarkers, liveNotes, note, putMeta, putLocalMeta, state, streak, course } from "../store";
 import { leaderboard, currentUser } from "../sync";
 import type { Course, Marker, Note } from "../types";
-import { $, agoLong, DAY, dayKey, esc, H, reducedMotion, toast, wrapDeg } from "../util";
+import { $, agoLong, DAY, dayKey, esc, H, oneMenu, reducedMotion, toast, wrapDeg } from "../util";
 import { canListen, hush, listen, MIC, say, type Listening } from "../voice";
 import type { QuizItem } from "../sync";
 import { sealRow, setPendingOpen, TYPE_INFO } from "../editor/markerBox";
@@ -340,6 +340,7 @@ function restoreBox(b: { missed: string[]; was: number }) {
 /** Open one morning-strip popover (or close it if it's the one already open). */
 function setPop(next: string | null) {
   pop = pop === next ? null : next;
+  if (pop) oneMenu(closePop);
   document.querySelectorAll<HTMLElement>("#morning [data-pop]").forEach(x => { x.hidden = x.dataset.pop !== pop; });
   document.querySelectorAll<HTMLElement>("#morning [data-popbtn]").forEach(b => b.setAttribute("aria-expanded", String(b.dataset.popbtn === pop)));
 }

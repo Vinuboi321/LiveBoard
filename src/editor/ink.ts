@@ -1,6 +1,6 @@
 import { note, patchNote, onRemote } from "../store";
 import type { Stroke } from "../types";
-import { esc, toast, uid } from "../util";
+import { esc, oneMenu, toast, uid } from "../util";
 import { isDark, onTheme } from "../theme";
 import { isDarkSheet } from "../sheets";
 
@@ -764,15 +764,18 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   bar.hidden = true;
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", "Ink");
-  bar.innerHTML = `<span class="ibwrap"><button type="button" class="ib ibtool" data-a="tools" aria-haspopup="true" aria-expanded="false" title="Pick a tool"><span class="ibtico"></span><span class="ibtname"></span>${CHEV_UP}</button><div class="inkpop" data-for="tools" role="group" aria-label="Tools" hidden></div></span>
+  bar.innerHTML = `<span class="ibwrap"><button type="button" class="ib ibtool" data-a="tools" aria-haspopup="true" aria-expanded="false" title="Pick a tool"><span class="ibtico"></span><span class="ibtname"></span>${CHEV_UP}</button><div class="inkpop" data-pop data-for="tools" role="group" aria-label="Tools" hidden></div></span>
     ${sep}<div class="iopts" role="group" aria-label="Tool settings"></div>
-    <span class="ibwrap"><button type="button" class="ib ibmore" data-a="opts" aria-haspopup="true" aria-expanded="false" aria-label="All options for this tool" title="All options for this tool">${DOTS}</button><div class="inkpop" data-for="opts" role="group" hidden></div></span>
+    <span class="ibwrap"><button type="button" class="ib ibmore" data-a="opts" aria-haspopup="true" aria-expanded="false" aria-label="All options for this tool" title="All options for this tool">${DOTS}</button><div class="inkpop" data-pop data-for="opts" role="group" hidden></div></span>
     ${sep}
     <button class="ib mode" data-a="type" aria-label="Type instead" title="Type: unlock the text (the pencil writes ink again as soon as you use it)">Aa</button>
     <button class="ib" data-a="undo" aria-label="Undo ink" title="Undo">↶</button>
     <button class="ib" data-a="redo" aria-label="Redo ink" title="Redo">↷</button>
     <button class="ib done" data-a="done" aria-label="Hide the pen bar">Done</button>`;
   document.body.appendChild(bar);
+  // the drift chip sits above the bar (people.css), which wraps to more rows on a phone
+  const tall = typeof ResizeObserver === "function" ? new ResizeObserver(() => document.body.style.setProperty("--bar", bar.offsetHeight ? `${bar.offsetHeight + 10}px` : "0px")) : null;
+  tall?.observe(bar);
   const iopts = bar.querySelector<HTMLElement>(".iopts")!;
   /** The open pop-up on the pen bar: the tool list or all the tool's options. */
   let pop: "tools" | "opts" | null = null;
@@ -816,6 +819,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   function chooseTool(t: Tool) { if (readOnly) setReadOnly(false); pick(t); setMouseInk(true); }
 
   function pick(t: Tool) { if (t !== "erase") prevTool = t; else if (tool !== "erase") prevTool = tool; tool = t; }
+  const shutPop = () => { if (pop) { pop = null; syncBar(); } };
   function act(b: HTMLElement, from: "bar" | "top") {
     const d = b.dataset;
     if (from === "top" && topPop === "page" && opts.page && ntpop.contains(b)) { if (opts.page.act(b)) topPop = null; topKey = ""; syncBar(); return; }
@@ -861,6 +865,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     if (setting && from === "top" && !mouseInk) setMouseInk(true); // a color or size picked on the top toolbar: ready to write with it
     if (tool !== "select" && !d.ins) clearSelection();
     savePrefs();
+    if (pop) oneMenu(shutPop);
     syncBar();
   }
   for (const root of [bar, strip]) {
@@ -1103,6 +1108,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       removeEventListener("pointerup", onUp);
       removeEventListener("pointercancel", onUp);
       removeEventListener("pointerdown", onOutside, true);
+      tall?.disconnect(); document.body.style.removeProperty("--bar");
       removeEventListener("keydown", onKey);
       paper.removeEventListener("touchstart", onTouch, true);
       paper.removeEventListener("touchmove", onTouch, true);

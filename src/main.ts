@@ -29,6 +29,7 @@ import { FRESH, installDevSwitch } from "./devSwitch";
 import { ANON_DB } from "./store";
 import { sb } from "./sync";
 import { applyPilot, PILOT } from "./pilot";
+import { watchTopLine } from "./topLine";
 import { openFeedback } from "./feedback";
 import { startTour, tourDone } from "./tour";
 import { classroomShowing, onClassroomLeave, openClassroom } from "./classroom/open";
@@ -279,6 +280,7 @@ async function freshStart(): Promise<boolean> {
 async function boot() {
   // Students get the notes app, teachers the presentations side; the choice is made once per device.
   applyPilot(openFeedback);
+  watchTopLine();
   roleFromAddress();
   if (!PILOT) installDevSwitch(); // the dev switch is for development only (see src/devSwitch.ts); testers never see it
   const fresh = !import.meta.env.VITE_SHOWCASE && !PILOT && await freshStart();

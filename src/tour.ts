@@ -130,7 +130,7 @@ export function startTour(h: H) {
   running = true; noteId = ""; steps = build(h);
   wrap = document.createElement("div");
   wrap.className = "tour"; wrap.id = "tour";
-  wrap.innerHTML = `<div class="tourhole" aria-hidden="true"></div><section class="tourcard" role="dialog" aria-live="polite" aria-labelledby="tourTitle"></section>`;
+  wrap.innerHTML = `<div class="tourhole" aria-hidden="true"></div><section class="tourcard" data-pop role="dialog" aria-live="polite" aria-labelledby="tourTitle"></section>`;
   document.body.appendChild(wrap);
   go(0);
   const frame = () => { if (!wrap) return; place(); check(); raf = requestAnimationFrame(frame); };
