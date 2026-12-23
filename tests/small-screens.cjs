@@ -9,14 +9,14 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
 const day = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
 const LONG = "The membrane decides what passes in and out of the cell, and it does so without spending energy whenever it can. ".repeat(13).trim(); // about 1,500 characters
 
-async function open(b, width, height, { empty = false } = {}) {
+async function open(b, width, height, { empty = false, ai = false, thread = false } = {}) {
   const ctx = await b.newContext({ viewport: { width, height }, serviceWorkers: "block", reducedMotion: "reduce", hasTouch: true, isMobile: true });
   await ctx.addInitScript(day => { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", day); }, day);
   const p = await ctx.newPage(); p.setDefaultTimeout(9000);
   p.on("pageerror", e => errs.push(`pageerror: ${e.message}`));
-  await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
+  await p.route("**/api/marker", r => r.fulfill({ json: { ai } }));
   await p.goto(BASE); await p.waitForSelector("#dial");
-  await p.evaluate(({ empty, LONG }) => new Promise((res, rej) => {
+  await p.evaluate(({ empty, thread, LONG }) => new Promise((res, rej) => {
     const now = Date.now(), r = indexedDB.open("liveboard");
     r.onsuccess = () => {
       const t = r.result.transaction(["courses", "notes", "markers"], "readwrite"), put = (s, o) => t.objectStore(s).put(o);
@@ -28,12 +28,12 @@ async function open(b, width, height, { empty = false } = {}) {
         n("n1", "Membranes", `<p>${mk("m1")}The membrane decides what passes</span>${pin("m1")} in and out of the cell. Channels, pumps and carriers each move something different across it, and most of them only open when they are told to.</p><p>${mk("m2")}Osmosis is the movement of water</span>${pin("m2")} toward the side with more dissolved in it, which is why a cell in salt water shrinks and a cell in pure water swells.</p><p>${mk("m4")}Closed out words</span>${pin("m4")} stay readable.</p>`, 1);
         n("n2", "Transport", `<p>${mk("m3")}${LONG}</span>${pin("m3")}</p>`, 2);
         const m = (id, noteId, text, o = {}) => put("markers", { id, noteId, type: "question", text, thread: [], recallQ: "Why?", recallA: "Because", mastery: 0, due: now - 1000, ivl: 1, links: [], linkNoteId: null, closedAt: null, detachedAt: null, draft: null, createdAt: now - 9000, updatedAt: now, ...o });
-        m("m1", "n1", "The membrane decides what passes", { linkNoteId: "n2", links: ["m3"], createdAt: now - 10 }); m("m2", "n1", "Osmosis is the movement of water", { linkNoteId: "n2" });
+        m("m1", "n1", "The membrane decides what passes", { linkNoteId: "n2", links: ["m3"], createdAt: now - 10, ...(thread ? { thread: [{ role: "user", text: "Explain this simpler", at: now }, { role: "marker", text: LONG.slice(0, 460), at: now }] } : {}) }); m("m2", "n1", "Osmosis is the movement of water", { linkNoteId: "n2" });
         m("m3", "n2", LONG); m("m4", "n1", "Closed out words", { closedAt: now - 5000, mastery: 2 });
       }
       t.oncomplete = () => { r.result.close(); res(); }; t.onerror = () => rej(t.error);
     };
-  }), { empty, LONG });
+  }), { empty, thread, LONG });
   await p.reload(); await p.waitForSelector("#dial");
   await p.waitForFunction(() => typeof document.querySelector("#rvBtn")?.onclick === "function"); await p.waitForTimeout(600);
   return { ctx, p };
@@ -68,6 +68,44 @@ async function card(b, width, height, note, pin, what) {
   const w = await p.evaluate(() => { const t = document.querySelector("#wDraft"); if (!t) return null; t.scrollIntoView({ block: "nearest" }); const r = t.getBoundingClientRect(), y = Math.max(r.top, document.querySelector(".mws .wsbody").getBoundingClientRect().top) + 16; return document.elementFromPoint(r.left + r.width / 2, y) === t; });
   ok(w === true, `the Write box can be reached, ${at}`);
   if (width < 600) { const s = await small(p, "#mClose"); ok(!s.length, `the card's close button takes a 44px tap, ${at}` + (s.length ? ": " + s : "")); }
+  await ctx.close();
+}
+
+/** The low, wide card with an answer already in it: whole labels on the arc wherever it's spun, room under it, and the Ask box in sight. */
+async function wide(b, width, height, ai) {
+  const at = `at ${width}x${height}${ai ? " with AI" : ""}`, { ctx, p } = await open(b, width, height, { ai, thread: true });
+  await toNote(p, "n1", "m1");
+  await p.evaluate(() => document.querySelector('#editor .pin[data-pin="m1"]').click());
+  await p.waitForSelector(".mws.beside"); await p.waitForSelector(ai ? "#aGo .arr" : "#aSelf", { state: "attached" }); await p.waitForTimeout(700);
+  const cut = await p.evaluate(async () => {
+    const nav = document.querySelector(".mws .toolarc"), bad = new Set(), was = nav.scrollLeft; nav.style.scrollSnapType = "none"; nav.style.scrollBehavior = "auto";
+    for (let x = 0; x <= nav.scrollWidth - nav.clientWidth; x += 17) {
+      nav.scrollLeft = x; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const n = nav.getBoundingClientRect(), body = document.querySelector(".mws .wsbody").getBoundingClientRect();
+      for (const t of nav.querySelectorAll("button")) { t.style.transition = "none"; const r = document.createRange(); r.selectNodeContents(t); for (const q of [r.getBoundingClientRect(), t.querySelector(".tic").getBoundingClientRect()]) if (q.right > n.left && q.left < n.right && (q.bottom > Math.min(n.bottom, body.top) + .5 || q.top < n.top - .5)) bad.add(`${t.textContent.trim()} ${Math.round(Math.max(q.bottom - n.bottom, n.top - q.top))}px`); }
+    }
+    const down = nav.scrollHeight - nav.clientHeight; nav.style.scrollSnapType = ""; nav.scrollLeft = was; await new Promise(r => setTimeout(r, 200)); return { bad: [...bad], down };
+  });
+  ok(!cut.bad.length && cut.down <= 0, `no tool's label is cut off, wherever the arc is spun ${at}` + (cut.bad.length ? ": " + cut.bad.slice(0, 5).join(", ") : ""));
+  const l = await p.evaluate(() => {
+    const body = document.querySelector(".mws .wsbody"), B = body.getBoundingClientRect(), form = document.querySelector("#aForm"), box = document.querySelector("#mIn");
+    const on = e => { const r = e.getBoundingClientRect(); return r.top >= B.top && r.bottom <= B.bottom + 1 && [[.1, .2], [.5, .5], [.9, .8]].every(([x, y]) => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)?.closest("#mIn, #aGo") === e); };
+    body.scrollTop = 0; const room = form.getBoundingClientRect().top - B.top, gap = document.querySelector(".wsthread > *").getBoundingClientRect().top - Math.max(...[...document.querySelectorAll(".mws .toolarc")].map(e => e.getBoundingClientRect().bottom)), go = document.querySelector("#aGo");
+    const spots = [0, .5, 1].map(k => { body.scrollTop = k * (body.scrollHeight - body.clientHeight); return on(box) && (!go.offsetWidth || on(go)); });
+    const name = document.createRange(); name.selectNodeContents(document.querySelector(".mws .eyebrow"));
+    const apart = Math.round(document.querySelector("#mCompare").getBoundingClientRect().left - name.getBoundingClientRect().right);
+    return { apart, gap: Math.round(gap), room: Math.round(room), scrolls: body.scrollHeight > body.clientHeight, spots };
+  });
+  ok(l.apart >= 0, `the marker's kind and Compare sit side by side ${at} (${l.apart}px)`);
+  ok(l.gap >= 14, `the first message has room under the arc ${at} (${l.gap}px)`);
+  ok(l.scrolls && l.spots.slice(0, 2).every(Boolean), `the Ask box stays in sight while the thread scrolls ${at} ${JSON.stringify(l.spots)}`);
+  ok(l.room >= 100, `with room left to read the thread ${at} (${l.room}px)`);
+  if (!ai) {
+    await p.fill("#mIn", "Why does it matter?"); await p.waitForTimeout(100);
+    ok(await p.isVisible("#aSelf") && await p.isVisible("#aGo"), `writing a question brings up your own answer and Save ${at}`);
+    await p.fill("#aSelf", "It keeps the gradient"); await p.click("#aGo"); await p.waitForTimeout(400);
+    ok(/It keeps the gradient/.test(await p.textContent(".mws .wsthread")), `and Save keeps them ${at}`);
+  }
   await ctx.close();
 }
 
@@ -140,6 +178,7 @@ async function fresh(b, width, height) {
   const jobs = [
     () => card(b, 667, 375, "n1", "m1", "on its side"), () => card(b, 852, 393, "n1", "m1", "on its side"), () => card(b, 932, 430, "n1", "m1", "on its side"),
     () => card(b, 375, 667, "n1", "m4", "closed out"), () => card(b, 393, 852, "n2", "m3", "with a long passage"), () => card(b, 852, 393, "n2", "m3", "with a long passage"),
+    () => wide(b, 852, 393), () => wide(b, 667, 375), () => wide(b, 852, 393, true), () => wide(b, 667, 375, true),
     () => note(b, 390, 844), () => note(b, 375, 667), () => note(b, 820, 1180),
     () => home(b, 390, 844), () => home(b, 375, 667), () => home(b, 820, 1180), () => home(b, 852, 393), () => home(b, 320, 568),
     () => fresh(b, 390, 844), () => fresh(b, 375, 667), () => fresh(b, 852, 393)
