@@ -76,7 +76,8 @@ Decisions
   markers may shrink its own seals or grow bushier.
 - **Rows.** All the courses share one ridge if there's room for every name (84px each). Otherwise a course gets a row to
   itself, small courses share evenly when there are many, and a long course takes several rows. Rows that don't fit scroll,
-  starting at the sun. With several rows, or on a phone, the bubble moves into the title row.
+  starting at the sun. On an upright screen (a phone, an iPad in portrait) the garden scrolls rather than shrink its seals
+  below 21.5px: each row is only as tall as what grows in it, and the first screen ends with the next row peeking in. With several rows, or on a phone, the bubble moves into the title row.
 - **Any course colour works.** Only its lightness is reined in for the ground, so white and black courses still make hills
   that names can be read on. Seals are a shade stronger than on the page, because they stand on hills and in front of a sun.
 - **Taps.** On the whole map a seal opens its marker only if it's at least 44px; a smaller one opens its plant first. Inside

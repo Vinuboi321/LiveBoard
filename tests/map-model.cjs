@@ -56,7 +56,8 @@ const nt = (id, course, since, title = id) => [id, { id, title, course, since }]
 ok(M.nameLines("Limits", 80, 12) === 1 && M.nameLines("Cell membranes and transport", 80, 12) === 3 && M.nameLines("word ".repeat(40).trim(), 80, 12) === 3, "a name takes one to three lines");
 
 /* ---- the garden ---- */
-const STAGES = [[1280, 664], [834, 1050], [390, 640], [667, 255], [507, 1000]];
+const STAGES = [[1280, 664], [834, 1050], [390, 610], [375, 440], [430, 700], [667, 255], [507, 1000]];
+const UPRIGHT = STAGES.filter(([w, h]) => h > w);
 const make = (courses, perCourse, count) => {
   const ms = [], notes = new Map(); let k = 0;
   for (let c = 0; c < courses; c++) for (let j = 0; j < perCourse(c); j++) {
@@ -91,6 +92,22 @@ for (const [label, { ms, notes }] of Object.entries(SETS)) for (const [w, h] of 
   ok(wide.rows === 1 && !wide.tall && wide.roomy && wide.hills.length === 3, "a few courses share one ridge, with room for the bubble in the sky");
   const big = M.garden(SETS["a note with 60 markers"].ms, SETS["a note with 60 markers"].notes, { w: 1280, h: 664 });
   ok(big.plants[0].q >= 12 && big.plants[1].q > big.plants[0].q, "60 markers shrink their own plant, not the rest");
+}
+// an upright screen scrolls rather than shrinking its seals to specks
+for (const [w, h] of UPRIGHT) for (const label of ["three courses", "ten courses", "45 notes, 540 markers", "a note with 60 markers", "40 notes in one course"]) {
+  const { ms, notes } = SETS[label], g = M.garden(ms, notes, { w, h }), at = `${label} at ${w}×${h}`;
+  if (!g.rolls) continue;
+  const small = g.plants.filter(p => p.markers.length <= 20 && p.q < M.SEAL);
+  assert(!small.length, `${at}: seals are at least ${M.SEAL}px (${small[0]?.q})`);
+  const tip = r => Math.min(...g.plants.filter(p => p.row === r).map(p => M.plantBox(p).y)), end = r => g.hills.find(x => x.row === r).labelY;
+  if (g.tall) for (let r = 1; r < g.rows; r++) assert(tip(r) - end(r - 1) < 60, `${at}: no wide band of bare hill above row ${r + 1} (${(tip(r) - end(r - 1)).toFixed(0)}px)`);
+  // wherever the sun is, its plant and name are on screen when the map opens, and so is the start of what comes after
+  for (const p of g.plants) {
+    const y = M.opening(g, p, h), top = M.plantBox(p).y + y, foot = p.y + p.foot - 26 + y;
+    assert(y <= 0 && y >= Math.min(0, h - g.h) - 0.5 && top >= 0 && (foot <= h + 0.5 || p.h + p.foot > h - 30), `${at}: the sun's plant ${p.id} is on screen (${top.toFixed(0)} to ${foot.toFixed(0)} of ${h})`);
+    if (p.row < g.rows - 1 && p.h + p.foot + M.PEEK + 40 < h) assert(tip(p.row + 1) + y < h - 12, `${at}: the row after ${p.id}'s peeks in`);
+  }
+  n++;
 }
 // a plant keeps its place
 for (const [w, h] of STAGES) {

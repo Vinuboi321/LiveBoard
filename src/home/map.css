@@ -93,7 +93,7 @@
 .mapworld > .mapbubble::after { content: ""; position: absolute; left: calc(50% + var(--tail, 0px)); bottom: -6px; width: 14px; height: 14px; margin-left: -7px; border-radius: 3px; background: inherit; transform: rotate(45deg); }
 .maptail { position: absolute; width: 4px; margin-left: -2px; border-radius: 0 0 4px 4px; background: var(--ink); }
 .mapslot > .mapbubble { min-width: 0; max-width: min(560px, 100%); min-height: var(--tap); padding: 7px 16px 9px; text-align: left; }
-.mapslot > .mapbubble small { white-space: nowrap; margin: 0; }
+.mapslot > .mapbubble small { margin: 0; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .mapslot > .mapbubble b { font-size: 16px; -webkit-line-clamp: 2; }
 .mapview[data-level="note"] :is(.mapbubble, .maptail) { visibility: hidden; }
 .mapview[data-level="note"] .mapslot .mapbubble { width: 0; padding: 0; margin: 0; flex: 0 1 0; min-width: 0; }
@@ -144,17 +144,18 @@
 .mapmini { position: relative; height: 270px; margin: 0 0 18px; overflow: hidden; border-radius: 22px; border: 1px solid var(--line); background: linear-gradient(var(--sky-top), var(--sky-low) 80%); }
 
 /* ---------- smaller screens ---------- */
+@media (max-width: 1000px) and (min-height: 480px) { .mapview[data-bar] .mapslot { height: 88px; } }
 @media (max-width: 760px) and (min-height: 480px) {
   .maphead { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 10px; padding: 10px max(14px, env(safe-area-inset-right, 0px)) 6px max(18px, env(safe-area-inset-left, 0px)); }
   .maphead h2 { font-size: 22px; } .maphead p { font-size: var(--fs-label); margin-top: 2px; }
   .mapname { grid-area: 1 / 1 / auto / span 2; } .mapclose { grid-area: 1 / 3; } .mapzoom { grid-area: 2 / 2 / auto / span 2; justify-self: end; } .mapslot { grid-area: 2 / 1; justify-content: flex-start; min-height: 0; }
-  .mapslot > .mapbubble { width: 100%; max-width: none; padding: 6px 14px 8px; } .mapview[data-bar] .mapslot { height: 90px; } .mapslot > .mapbubble b { font-size: var(--fs-body); -webkit-line-clamp: 3; }
+  .mapslot > .mapbubble { width: 100%; max-width: none; padding: 6px 14px 8px; } .mapview[data-bar] .mapslot { height: 104px; } .mapslot > .mapbubble b { font-size: var(--fs-body); -webkit-line-clamp: 3; }
 }
 @media (max-height: 479px) {
   .maphead { min-height: 60px; padding-block: 4px 2px; gap: 10px; }
   .maphead h2 { font-size: 19px; } .maphead p { font-size: 12px; margin-top: 1px; }
   .mapname { flex: 0 0 172px; } .maphead p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mapclose { padding: 0 14px; }
-  .mapview[data-bar] .mapslot { height: 60px; } .mapslot > .mapbubble { padding: 4px 13px 5px; } .mapslot > .mapbubble b { font-size: var(--fs-control); line-height: 1.2; } .mapslot > .mapbubble small { font-size: 11.5px; }
+  .mapview[data-bar] .mapslot { height: 67px; } .mapslot > .mapbubble { padding: 3px 13px 5px; } .mapslot > .mapbubble b { font-size: var(--fs-control); line-height: 1.2; } .mapslot > .mapbubble small { font-size: var(--fs-print); line-height: 1.15; }
   .mapempty { justify-items: start; align-items: center; padding: 0 0 0 max(28px, env(safe-area-inset-left, 0px)); } .mapempty > div { max-width: 230px; } .mapempty .mapground { height: 100%; } .mapempty p { margin: 2px 0 8px; }
 }
 @media (forced-colors: active) { .mapmark { --rim: CanvasText; --deep: CanvasText; --dye: Highlight; --sealbg: Canvas; --sign: CanvasText; } .mapbubble, .mapno, .mapwords { border: 1px solid CanvasText; } }

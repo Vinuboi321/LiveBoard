@@ -112,7 +112,7 @@ const layoutFaults = p => p.evaluate(() => {
   for (let y = top + 6; y < H - 40; y += 24) for (const x of [2, 20, W / 2, W - 20, W - 3]) { const e = document.elementFromPoint(x, y); if (!e?.closest("#mapView")) out.push(`${e?.className || e?.id || e?.tagName} covers the map at ${x},${y | 0}`); }
   // nothing lies over a name that's on screen (the old map's key once covered a course's)
   const stage = box(document.querySelector("#mapCanvas"));
-  for (const [n, r] of all) if (r.top >= stage.top && r.bottom <= stage.bottom) for (const x of [r.left + 2, (r.left + r.right) / 2, r.right - 2]) if (!document.elementFromPoint(x, (r.top + r.bottom) / 2)?.closest("#mapCanvas")) out.push(`something covers "${n}"`);
+  for (const [n, r] of all) if (r.top >= stage.top && r.bottom <= stage.bottom) for (const x of [r.left + 2, (r.left + r.right) / 2, r.right - 2]) if (!document.elementFromPoint(x, (r.top + r.bottom) / 2)?.closest("#mapCanvas, .devdot" /* only on a developer's machine */)) out.push(`something covers "${n}"`);
   if (document.documentElement.scrollWidth > W) out.push("the page scrolls sideways");
   return [...new Set(out)];
 });
@@ -271,6 +271,26 @@ const checks = {
     ok(await places() === before, "every plant keeps its place when its markers are learned or closed out");
     ok(/all settled/.test(await p.textContent("#mapSum")) && !(await p.$("#mapView .mapbubble, #mapView .mapno")) && !!(await p.$("#mapView .mapsun")), "with nothing left to look at, the sun is out and nothing nags");
     await ctx.close();
+  },
+
+  async "upright screens: seals big enough to make out, the sun in view, more below"(b) {
+    for (const [w, h] of [[390, 844], [375, 667], [430, 932], [834, 1194]]) {
+      const { ctx, p } = await seeded(b, { viewport: { width: w, height: h }, hasTouch: true, colorScheme: "light" });
+      await openMap(p);
+      await clean(p, `${w}×${h}, 45 notes`);
+      const s = await p.evaluate(() => {
+        const c = document.querySelector("#mapCanvas").getBoundingClientRect(), r = e => e.getBoundingClientRect(), all = [...document.querySelectorAll("#mapWorld .mapmark .wsseal")].filter(e => !e.closest("[data-closed]")).map(e => r(e).width);
+        const sun = document.querySelector("#mapWorld .mapnote.next"), box = [...sun.querySelectorAll(".mapmark")].map(r), name = r(sun.querySelector(".mapnote-name"));
+        const small = document.querySelector("#mapView .mapslot small"), rows = [...document.querySelectorAll("#mapWorld .mapnote")].map(n => r(n.querySelector(".mapmark")).top);
+        return { least: Math.min(...all), sun: Math.min(...box.map(b => b.top)) >= c.top && name.bottom <= c.bottom, cut: small.scrollHeight > small.clientHeight + 1 || small.scrollWidth > small.clientWidth + 1, says: small.textContent, more: rows.some(t => t > name.bottom && t < c.bottom - 10) };
+      });
+      ok(s.least >= 17, `${w}×${h}: every seal is at least as big as in the approved picture (${s.least.toFixed(1)}px)`);
+      ok(s.sun, `${w}×${h}: the plant with the sun is on screen, name and all`);
+      ok(!s.cut, `${w}×${h}: the bubble says the whole note name (${s.says})`);
+      ok(s.more, `${w}×${h}: the next row peeks in`);
+      await p.screenshot({ path: `/tmp/map-upright-${w}.png` });
+      await ctx.close();
+    }
   },
 
   async "one course of nine notes, a phone on its side"(b) {

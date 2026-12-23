@@ -3,7 +3,7 @@ import { courseName, note, state } from "../store";
 import { $, esc, reducedMotion } from "../util";
 import "./map.css";
 import { beds, clip, doing, ground, plantOf, plants, plural, reshape } from "./mapGarden";
-import { type Box, type Garden, type Plant, type View, bubbleSpot, clampView, fit, garden, hit, isOpen, openUp, toWorld, zoomAt } from "./mapModel";
+import { type Box, type Garden, type Plant, type View, bubbleSpot, clampView, fit, garden, hit, isOpen, opening, openUp, toWorld, zoomAt } from "./mapModel";
 
 /* The learning map: an ink garden (docs/markers-map-plan.md). Each note is a plant with its name at the foot, and each
    course is the hill its notes grow on. Open markers are bright at the top in their own colours, learned ones are leaves
@@ -99,9 +99,7 @@ export function openMap(opts: { from: HTMLElement | null; openMarker: (id: strin
     world.addEventListener("transitionend", e => { if (e.target === world) world.classList.remove("glide"); });
     /** The whole garden as wide as the screen. A long one starts where the sun is. */
     const home = (): View => {
-      const { h } = size(), p = plantOf(g, next[0]);
-      const y = g.tall && p ? Math.min(0, Math.max(h - g.h, h / 2 - (p.y - p.h / 2))) : 0;
-      return { k: 1, x: 0, y: g.tall && p && p.y + g.foot < h ? 0 : y };
+      return { k: 1, x: 0, y: opening(g, plantOf(g, next[0]), size().h) };
     };
     const reset = (glide = true) => { apply(focused ? openUp(plantOf(g, focused.markers[0])!, size().w, size().h).view : home(), glide); };
 
@@ -193,7 +191,7 @@ export function openMap(opts: { from: HTMLElement | null; openMarker: (id: strin
     }
     const inView = (t: HTMLElement) => {
       const { w, h } = size(), p = g.plants.find(p => p.id === t.closest<HTMLElement>(".mapnote")!.dataset.note)!, m = focused && t.dataset.m ? focused.spots[focused.markers.indexOf(t.dataset.m)] : null;
-      const box = m ? { x: p.x + m.x, y: p.y + m.y, l: 30 / view.k, u: 34 / view.k, d: 34 / view.k } : { x: p.x, y: p.y, l: p.slot / 2, u: p.h + p.q, d: g.foot - 26 };
+      const box = m ? { x: p.x + m.x, y: p.y + m.y, l: 30 / view.k, u: 34 / view.k, d: 34 / view.k } : { x: p.x, y: p.y, l: p.slot / 2, u: p.h + p.q, d: p.foot - 26 };
       const top = (box.y - box.u) * view.k + view.y, bot = (box.y + box.d) * view.k + view.y, lf = (box.x - box.l) * view.k + view.x, rt = (box.x + box.l) * view.k + view.x;
       const dy = top < 8 ? 8 - top : bot > h - 8 ? h - 8 - bot : 0, dx = lf < 0 ? -lf : rt > w ? w - rt : 0;
       if (Math.abs(dy) > 0.5 || Math.abs(dx) > 0.5) apply({ k: view.k, x: view.x + dx, y: view.y + dy }, true);
