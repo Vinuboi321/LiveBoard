@@ -6,6 +6,8 @@ import { classroomUrl } from "../role";
 import { openClassroom } from "../classroom/open";
 import { allQuizzes, onLiveChange, onQuizChange } from "./liveNotice";
 import { $, esc, reducedMotion, toast } from "../util";
+import { sealSVG, type InkState } from "../editor/markerInk";
+import { hillsideSVG } from "../gardenArt";
 import type { Course } from "../types";
 
 /* Classes, for a student: a binder. Each class is a divider with a coloured tab down the right edge; choosing a tab
@@ -36,6 +38,8 @@ const linked = (c: MyClass): Course | undefined => {
 };
 const colorOf = (c: MyClass) => { const lc = linked(c); return lc ? safeColor(lc.color) : hashColor(c.name); };
 const live = (c: MyClass) => !!c.liveRoom;
+/** A status the way markers show it: the seal empty, half full or full. */
+const seal = (s: InkState) => `<li><i class="wsseal inked" data-mastery="${s}">${sealSVG("note", s)}</i>`;
 
 export function renderClasses(root: HTMLElement, h: Handlers): () => void {
   let alive = true;
@@ -122,8 +126,9 @@ export function renderClasses(root: HTMLElement, h: Handlers): () => void {
             : `<p class="muted small">Nothing yet. Notes you take in ${esc(lc.name)} show up here.</p>`}
           ${lc ? `<button class="btn" id="bNew">New note for ${esc(c.name)}</button>` : ""}</section>
         <section class="bcard bprog"><h3>How you're doing</h3>
-          ${ms.length ? `<div class="bring" style="--p:${pct}"><b>${pct}%</b><small>mastered</small></div>
-            <ul class="bstat"><li><i class="m2"></i>${mastered} mastered</li><li><i class="m1"></i>${getting} getting there</li><li><i class="m0"></i>${ms.length - mastered - getting} unsure</li></ul>
+          ${ms.length ? `<p class="bpct"><b>${pct}%</b> mastered</p>
+            <div class="bink" aria-hidden="true"><i class="m2" style="flex-grow:${mastered}"></i><i class="m1" style="flex-grow:${getting}"></i><i style="flex-grow:${ms.length - mastered - getting}"></i></div>
+            <ul class="bstat">${seal("2")}${mastered} mastered</li>${seal("1")}${getting} getting there</li>${seal("0")}${ms.length - mastered - getting} unsure</li></ul>
             <p class="small ${due ? "" : "muted"}">${due ? `<b>${due}</b> to recall today. Start it from the dial.` : "Nothing due today."}</p>`
             : `<p class="muted small">Mark a passage in a note for this class and it becomes a recall question here.</p>`}</section>
         <section class="bcard bweek"><h3>This week</h3><div id="bBoard" class="bboard">Loading…</div></section>
@@ -200,7 +205,8 @@ export function renderClasses(root: HTMLElement, h: Handlers): () => void {
       ${!can ? `<p class="muted small">Classes need an account. You can still join a live lesson with a code.</p>`
         : !inn ? `<div class="bsignin"><p class="small">Sign in to join a class. Live lessons work without an account.</p><button class="btn" id="bSignIn">Sign in</button></div>`
         : v.failed ? `<p class="muted small">Couldn't reach your classes just now. <button class="linkbtn" id="bRetry">Try again</button></p>`
-        : !(v.list || []).length ? `<p class="muted small">You're not in any classes yet. Your teacher, or a classmate who made a study group, has the code.</p>` : ""}`;
+        : !(v.list || []).length ? `<p class="muted small">You're not in any classes yet. Your teacher, or a classmate who made a study group, has the code.</p>` : ""}
+      <div class="bhill">${hillsideSVG()}</div>`;
   }
 
   function wireJoin(page: HTMLElement) {

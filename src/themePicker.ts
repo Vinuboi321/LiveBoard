@@ -9,7 +9,7 @@ import { canUse, canUseSeasonal, goldenOf, inSeason, isDark, nextHoliday, onThem
 const MODES: [ThemeChoice, string][] = [["system", "Match device"], ["light", "Light"], ["dark", "Dark"]];
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const dayLabel = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-const PRO = `<span class="thpro" aria-hidden="true">✦ Pro</span>`;
+const PRO = `<span class="thpro" aria-hidden="true">✦ Pro</span>`, STAR = `<span class="thpro star" aria-hidden="true">✦</span>`; // a row of cards says Pro once, then marks each
 
 /** A little picture of a theme: its scene when it has one, else a desk, a sheet and its accent (and its pattern). */
 function preview(id: string, side: "light" | "dark") {
@@ -19,7 +19,7 @@ function preview(id: string, side: "light" | "dark") {
 function card(p: Palette, picked: string, now: Set<string>, side: "light" | "dark") {
   const [desk, paper, acc] = p[side], on = now.has(p.id), locked = !canUse(p), pv = preview(p.id, side);
   const when = on ? "In season" : p.group === "season" ? SEASON_MONTHS[p.id] : p.group === "holiday" ? (() => { const d = nextHoliday(p.id); return d ? dayLabel(d) : "Jan–Feb"; })() : p.sub;
-  return `<button type="button" class="thcard${p.group === "everyday" ? "" : " deco"}${on ? " now" : ""}${locked ? " locked" : ""}" data-palette-pick="${p.id}"${pv.art ? "" : ` data-deco="${p.id}"`} aria-pressed="${picked === p.id}" title="${esc(p.sub)}"${locked ? ` aria-label="${esc(p.name)}, comes with Pro"` : ""} style="--td:${desk};--tp:${paper};--ta:${acc}${pv.style}">${locked ? PRO : ""}${pv.html}<span class="thname">${esc(p.name)}</span><small>${esc(when)}</small></button>`;
+  return `<button type="button" class="thcard${p.group === "everyday" ? "" : " deco"}${on ? " now" : ""}${locked ? " locked" : ""}" data-palette-pick="${p.id}"${pv.art ? "" : ` data-deco="${p.id}"`} aria-pressed="${picked === p.id}" title="${esc(p.sub)}"${locked ? ` aria-label="${esc(p.name)}, comes with Pro"` : ""} style="--td:${desk};--tp:${paper};--ta:${acc}${pv.style}">${locked ? STAR : ""}${pv.html}<span class="thname">${esc(p.name)}</span><small>${esc(when)}</small></button>`;
 }
 
 export function themeCardsHTML() {
@@ -30,7 +30,7 @@ export function themeCardsHTML() {
   const group = (g: Palette["group"], title: string) => {
     const list = PALETTES.filter(p => p.group === g);
     if (g === "holiday") list.sort((a, b) => soon(a) - soon(b));
-    return `<section class="thsect" aria-label="${title}"><h6>${title}</h6><div class="thgrid">${list.map(p => card(p, picked, now, side)).join("")}</div></section>`;
+    return `<section class="thsect" aria-label="${title}"><h6>${title}</h6>${list.every(p => !canUse(p)) ? PRO : ""}<div class="thgrid">${list.map(p => card(p, picked, now, side)).join("")}</div></section>`;
   };
   return `<button type="button" class="thcard thauto${autoLocked ? " locked" : ""}" data-palette-pick="${SEASONAL}"${pv.art ? "" : ` data-deco="${live.id}"`} aria-pressed="${picked === SEASONAL}"${autoLocked ? ` aria-label="Through the year, comes with Pro"` : ""} style="--td:${desk};--tp:${paper};--ta:${acc}${pv.style}">${autoLocked ? PRO : ""}${pv.html}<span class="thautotxt"><span class="thname">Through the year</span><small>Changes by itself with the seasons and holidays. Now: <b>${esc(live.name)}</b></small></span></button>
     ${group("season", "Seasons")}${group("holiday", "Holidays")}${group("scene", "Scenes")}${group("everyday", "Everyday")}
