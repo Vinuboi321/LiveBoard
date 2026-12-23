@@ -6,6 +6,7 @@ import { clock, panel, seeded, tellAnswer, type End, type Game, type GameId, typ
 import { pairup } from "./games/pairup";
 import { BOSS, bossSpeed, RUSH_POWER, rushReward, TORPEDO, torpedoPath } from "./games/rules";
 import { summit } from "./games/summit";
+import { ic } from "../icons";
 import { esc, reducedMotion } from "../util";
 
 export { onAnswers, type End, type GameId, type GameOpts, type Play, type Result, type Versus } from "./games/core";
@@ -509,7 +510,7 @@ function rush(root: HTMLElement, deck: GameQ[], end: End, vs?: Versus, o: GameOp
     <div class="mrnews" id="mrNews" aria-live="polite"></div>
     <p class="mrq" id="mrQ"></p>
     <div class="mrfield" id="mrField">${[0, 1, 2, 3].map(i => `<div class="mrlane" data-l="${i}"><div class="mrblock" id="mrB${i}"></div></div>`).join("")}<div class="mrcatch" id="mrCatch" aria-hidden="true">${rushCatcher()}</div></div>
-    <div class="mrhelp"><span><kbd>←</kbd><kbd>→</kbd> or tap a lane to move</span>${calm ? "" : `<button class="btn mrfreeze" id="mrFreeze" data-n="0" disabled title="Five right in a row earns a freeze: the answers stop falling for ${RUSH_POWER.freezeSecs} seconds">❄️ Freeze <b id="mrFreezeN">0</b> <kbd>Z</kbd></button>`}<button class="btn" id="mrDrop">Drop now <kbd>Space</kbd></button>${calm ? `<button class="btn" id="mrDone">Finish <kbd>F</kbd></button>` : ""}</div></div>`;
+    <div class="mrhelp"><span><kbd>←</kbd><kbd>→</kbd> or tap a lane to move</span>${calm ? "" : `<button class="btn mrfreeze" id="mrFreeze" data-n="0" disabled title="Five right in a row earns a freeze: the answers stop falling for ${RUSH_POWER.freezeSecs} seconds">${ic("snow")}Freeze <b id="mrFreezeN">0</b> <kbd>Z</kbd></button>`}<button class="btn" id="mrDrop">Drop now <kbd>Space</kbd></button>${calm ? `<button class="btn" id="mrDone">Finish <kbd>F</kbd></button>` : ""}</div></div>`;
   const field = root.querySelector<HTMLElement>("#mrField")!;
   const news = (t: string, k: "good" | "bad" | "gold") => { const n = root.querySelector<HTMLElement>("#mrNews")!; n.textContent = t; n.dataset.k = k; n.classList.remove("on"); void n.offsetWidth; n.classList.add("on"); };
   const hud = () => {

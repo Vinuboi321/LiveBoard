@@ -1,50 +1,11 @@
 /* The study sheets on small and turned screens, headless: Marker Rush's question and its answers are on screen
    together with a phone held sideways, a long search with no match stays inside the sheet, and the calendar's arrows
-   are 44px to a finger. Part of `npm test`. */
+   are 44px to a finger; then every sheet at phone, iPad and laptop sizes. Part of `npm test`. */
 const { chromium } = require("playwright");
-const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
-const D = 864e5, now = Date.now();
-const key = o => { const d = new Date(now + o * D); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const LONG = "Why does water move toward the side with more dissolved particles, and what would change if the membrane let the salt through as well?";
-
-/** A page at this size with two courses, six notes, a dozen markers and a week of deadlines. */
-async function open(b, w, h, { touch = true, pro = false } = {}) {
-  const ctx = await b.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", reducedMotion: "reduce", hasTouch: touch, isMobile: touch });
-  await ctx.addInitScript(([day, pro]) => {
-    localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", day);
-    if (pro) localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true }));
-  }, [key(0), pro]);
-  const p = await ctx.newPage(); p.setDefaultTimeout(8000);
-  p.on("pageerror", e => errs.push(`pageerror: ${e.message}`));
-  await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-  await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
-  await p.goto(BASE); await p.waitForSelector("#dial", { state: "attached" });
-  const types = ["question", "note", "explain", "math", "visual", "link"];
-  const plain = "The mitochondrion supplies energy through cellular respiration. The chloroplast converts sunlight into sugars through photosynthesis.";
-  const put = {
-    courses: [{ id: "c0", name: "Biology", color: "#2EC4B6", examDate: key(5), updatedAt: now }, { id: "c1", name: "Calculus and analytic geometry", color: "#F2A6B3", examDate: null, updatedAt: now }],
-    notes: Array.from({ length: 6 }, (_, i) => ({ id: "n" + i, courseId: "c" + (i % 2), title: "Lecture " + (i + 1), kind: "blank", doc: null, html: `<p>${plain}</p>`, plain, createdAt: now - 9 * D, updatedAt: now - D, openedAt: now - i * D })),
-    markers: Array.from({ length: 12 }, (_, i) => ({ id: "m" + i, noteId: "n" + (i % 6), type: types[i % 6], text: LONG, thread: [], recallQ: LONG, recallA: `Water follows the dissolved particles by osmosis, through channels in the membrane (${i}).`, mastery: i % 3, due: now - D, ivl: 1, links: [], closedAt: null, createdAt: now - 9 * D, updatedAt: now - i * 36e5 }))
-  };
-  const dl = (id, title, o, kind, x = {}) => ({ id, title, date: key(o), courseId: null, done: false, deleted: false, updatedAt: now, kind, time: null, repeat: null, noteId: null, ...x });
-  const meta = { deadlines: [dl("d1", "Bio lab report", 0, "deadline", { courseId: "c0", time: "17:00" }), dl("d2", "Study group", 0, "event", { time: "19:00", repeat: "weekly" }), dl("d3", "Reading", 0, "study", { done: true }), dl("d4", "Essay outline", 2, "deadline")], focusLog: [0, 1, 3].map(o => ({ at: now - o * D, mins: 25 + o, markers: 3, rounds: 1 })) };
-  await p.evaluate(([put, meta]) => new Promise((res, rej) => {
-    const r = indexedDB.open("liveboard");
-    r.onsuccess = () => {
-      const t = r.result.transaction(["courses", "notes", "markers", "meta"], "readwrite");
-      for (const s of Object.keys(put)) { t.objectStore(s).clear(); for (const v of put[s]) t.objectStore(s).put(v); }
-      const g = t.objectStore("meta").get("meta"); g.onsuccess = () => t.objectStore("meta").put({ ...(g.result || { key: "meta" }), ...meta });
-      t.oncomplete = () => { r.result.close(); res(); }; t.onerror = () => rej(t.error);
-    };
-  }), [put, meta]);
-  await p.reload();
-  await p.waitForFunction(() => typeof document.querySelector("#rvBtn")?.onclick === "function" && document.querySelector("#dial"));
-  await p.waitForTimeout(300);
-  return { ctx, p };
-}
-const tap = (p, s) => p.evaluate(s => { const e = document.querySelector(s); if (!e) throw new Error("missing " + s); e.click(); }, s);
+const { open: openSeeded, tap, LONG, SHEETS } = require("./helpers/sheets.cjs");
+const open = (b, w, h, o) => openSeeded(b, w, h, { errs, ...o });
 
 /* Marker Rush asks one thing: read the question, move under the right answer. Both have to be on screen. */
 async function rush(b, w, h) {
@@ -78,9 +39,42 @@ async function calendar(b, w, h) {
   await ctx.close();
 }
 
+/* Every study sheet at every size: nothing runs off the side, no words under 11px, and on a touch screen every control
+   takes a tap 21px either side of its middle (a control's ::before can reach past what's drawn). */
+const SIZES = [[390, 844, true], [375, 667, true], [667, 375, true], [932, 430, true], [507, 834, true], [834, 1194, true], [1194, 834, true], [1280, 800, false]];
+async function fits(b, name, [w, h, touch]) {
+  const [sel, go, opts] = SHEETS[name], { ctx, p } = await open(b, w, h, { touch, pro: true, ...opts });
+  try {
+    await go(p); await p.waitForTimeout(250);
+    const bad = await p.evaluate(([sel, touch]) => {
+      const root = document.querySelector(sel), out = [], name = e => `${e.tagName.toLowerCase()}${e.id ? "#" + e.id : e.classList[0] ? "." + e.classList[0] : ""} "${(e.getAttribute("aria-label") || e.textContent).trim().slice(0, 18)}"`;
+      const seen = e => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      if (document.documentElement.scrollWidth > innerWidth) out.push("the page scrolls sideways");
+      for (const e of [root, ...root.querySelectorAll("*")]) {
+        const cs = getComputedStyle(e); if (!seen(e)) continue;
+        if (/auto|scroll/.test(cs.overflowX) && e.scrollWidth > e.clientWidth + 1 && !e.matches(".cweek")) out.push(`${name(e)} scrolls sideways by ${e.scrollWidth - e.clientWidth}px`);
+        if (parseFloat(cs.fontSize) < 11 && [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && !e.closest(".pgart, svg")) out.push(`${name(e)} is ${cs.fontSize}`);
+      }
+      if (touch) for (const e of root.querySelectorAll("button, a[href], select, input, textarea, summary")) {
+        const own = e.matches("input") && e.closest("label"), t = own || e; if (!seen(t) || e.disabled) continue;
+        t.scrollIntoView({ block: "center", inline: "center" });
+        const r = t.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; if (!r.width) continue;
+        const hit = (dx, dy) => { const X = x + dx, Y = y + dy, n = document.elementFromPoint(X, Y); return X < 0 || Y < 0 || X >= innerWidth || Y >= innerHeight || !n || t.contains(n); };
+        if (!t.contains(document.elementFromPoint(x, y))) continue; // under something that stays put
+        if ((r.width < 43.5 && !(hit(-21, 0) && hit(21, 0))) || (r.height < 43.5 && !(hit(0, -21) && hit(0, 21)))) out.push(`${name(t)} is ${Math.round(r.width)}×${Math.round(r.height)}`);
+      }
+      return [...new Set(out)];
+    }, [sel, touch]);
+    ok(!bad.length, `${name} at ${w}×${h}: fits, readable, easy to tap${bad.slice(0, 9).map(x => "\n       " + x).join("")}${bad.length > 9 ? `\n       and ${bad.length - 9} more` : ""}`);
+  } catch (e) { ok(false, `${name} at ${w}×${h}: ${e.message.split("\n")[0]}`); }
+  await ctx.close();
+}
+
 (async () => {
   const b = await chromium.launch();
   await Promise.all([rush(b, 667, 375), rush(b, 852, 393), rush(b, 932, 430), rush(b, 390, 844), search(b, 390, 844), search(b, 1280, 800), calendar(b, 390, 844), calendar(b, 1280, 800)]);
+  const mine = Object.keys(SHEETS).filter(n => !/^(Crew|Classes|Marker card)$/.test(n)), jobs = mine.flatMap(n => SIZES.map(z => [n, z])); // those three have suites of their own
+  await Promise.all(Array.from({ length: 5 }, async () => { let j; while ((j = jobs.shift())) await fits(b, ...j); }));
   await b.close();
   if (errs.length) { console.error(`\n${errs.length} failed\n${errs.join("\n")}`); process.exit(1); }
   console.log("\nALL SHEET CHECKS PASS");

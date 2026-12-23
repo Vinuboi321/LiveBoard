@@ -2,6 +2,7 @@ import { course, courseColor, liveCourses, liveMarkers, liveNotes, safeColor } f
 import { groupWord } from "../role";
 import { isDue, recallable } from "../study";
 import { agoLong, esc, reducedMotion } from "../util";
+import { ic, sealRow } from "../icons";
 import type { Course, Note } from "../types";
 import { cleanFolder } from "./folderLook";
 import { inkOn } from "./folders";
@@ -112,6 +113,8 @@ export function closeFolders(now = false) {
 
 const ICON_SEARCH = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
+const CLOSE = `<button class="rsclose" id="fsClose" aria-label="Close (Esc)">×</button>`;
+
 function folderCard(f: Folder, i: number) {
   const peek = f.notes.slice(0, 3);
   return `<button class="fscard" data-folder="${esc(f.c.id)}" style="--i:${Math.min(i, 24)};--fc:${f.color};--ft:${f.ink}" aria-label="${esc(title(f.c.name))}: ${f.notes.length} note${f.notes.length === 1 ? "" : "s"}${f.due ? `, ${f.due} to recall` : ""}">
@@ -120,14 +123,15 @@ function folderCard(f: Folder, i: number) {
       ${peek.map((n, k) => `<span class="file" style="--c:${courseColor(n.courseId)};--k:${k};z-index:${10 + peek.length - k}"><span class="ft">${esc(n.title || "Untitled")}</span></span>`).join("")}
       <span class="ffront"><b>${esc(title(f.c.name))}</b><span>${f.notes.length ? `${f.notes.length} note${f.notes.length === 1 ? "" : "s"}` : "Empty"}</span></span>
     </span>
-    <span class="fsmeta">${f.notes.length ? `opened ${agoLong(f.last)}` : "nothing yet"}${f.due ? `<em>${f.due} to recall</em>` : ""}</span>
+    <span class="fsmeta">${f.notes.length ? `opened ${agoLong(f.last)}` : "nothing yet"}${f.due ? ` <em>${f.due} to recall</em>` : ""}</span>
   </button>`;
 }
 
 function noteCard(n: Note, i: number, f?: Folder) {
-  const mk = liveMarkers().filter(m => m.noteId === n.id), due = mk.some(m => recallable(m) && isDue(m));
+  const mk = liveMarkers().filter(m => m.noteId === n.id), due = mk.filter(m => recallable(m) && isDue(m)).length;
   return `<button class="fsnote" data-note="${esc(n.id)}" style="--i:${Math.min(i, 30)};--c:${f ? f.color : courseColor(n.courseId)}"><b>${esc(n.title || "Untitled")}</b>
-    <span>${agoLong(n.openedAt)}${mk.length ? ` · ${mk.length} marker${mk.length === 1 ? "" : "s"}` : ""}${!f ? ` · ${esc(title(course(n.courseId)?.name || ""))}` : ""}</span>${due ? `<i class="fsdue" title="Markers due for recall"></i>` : ""}</button>`;
+    <span>${!f ? `${esc(title(course(n.courseId)?.name || ""))} · ` : ""}${agoLong(n.openedAt)}${due ? ` · <em class="fsdue">${due} to recall</em>` : ""}</span>
+    ${sealRow(mk)}</button>`;
 }
 
 function draw(panel: HTMLElement, how: "open" | "in" | "back" | "same") {
@@ -138,22 +142,23 @@ function draw(panel: HTMLElement, how: "open" | "in" | "back" | "same") {
     const hits = fs.filter(x => !q || x.c.name.toLowerCase().includes(q));
     const notes = q ? liveNotes().filter(n => n.title.toLowerCase().includes(q)).sort((a, b) => b.openedAt - a.openedAt).slice(0, 12) : [];
     const total = fs.reduce((t, x) => t + x.notes.length, 0);
+    const recent = liveNotes().sort((a, b) => b.openedAt - a.openedAt).slice(0, 8);
     panel.style.removeProperty("--fc");
     panel.innerHTML = `<header class="fshead"><div><h2 id="fsTitle">Your ${groupWord()}s</h2><small>${fs.length} ${fs.length === 1 ? groupWord() : groupWord() + "s"} · ${total} note${total === 1 ? "" : "s"}</small></div>
         <div class="fsacts"><label class="fsfind">${ICON_SEARCH}<input id="fsQ" type="search" placeholder="Find a ${groupWord()} or a note…" autocomplete="off" aria-label="Find a ${groupWord()} or a note" value="${esc(query)}"></label>
-        <button class="btn" id="fsNew">New folder</button><button class="rsclose" id="fsClose" aria-label="Close (Esc)">×</button></div></header>
-      <div class="fsgrid" id="fsGrid">${hits.map(folderCard).join("") || (q ? "" : `<p class="fsempty">No ${groupWord()}s yet.</p>`)}</div>
-      ${notes.length ? `<h3 class="fsh3">Notes matching “${esc(query.trim())}”</h3><div class="fsnotes">${notes.map((n, i) => noteCard(n, i)).join("")}</div>` : q && !hits.length ? `<p class="fsempty">Nothing matches “${esc(query.trim())}”.</p>` : ""}`;
+        <button class="btn" id="fsNew">New folder</button></div>${CLOSE}</header>
+      <div class="fsbody">${hits.length || !q ? `<div class="fsgrid" id="fsGrid">${hits.map(folderCard).join("") || `<p class="fsempty">No ${groupWord()}s yet.</p>`}</div>` : ""}
+      ${notes.length ? `<h3 class="fsh3">Notes matching “${esc(query.trim())}”</h3><div class="fsnotes">${notes.map((n, i) => noteCard(n, i)).join("")}</div>` : q && !hits.length ? `<p class="fsempty">Nothing matches “${esc(query.trim())}”.</p>` : ""}
+      ${!q && recent.length > 1 ? `<h3 class="fsh3">Opened lately</h3><div class="fsnotes">${recent.map((n, i) => noteCard(n, i)).join("")}</div>` : ""}</div>`;
   } else {
     panel.style.setProperty("--fc", f.color);
-    panel.innerHTML = `<header class="fshead infolder"><button class="fsback-btn" id="fsBack" aria-label="All ${groupWord()}s">‹ All ${groupWord()}s</button>
-        <div class="fstab" data-bg="${f.bg}" style="--fc:${f.color};--ft:${f.ink}"><span>${f.icon ? esc(f.icon) + " " : ""}${esc(title(f.c.name))}</span></div>
+    panel.innerHTML = `<header class="fshead infolder"><button class="fsback-btn" id="fsBack" aria-label="All ${groupWord()}s" title="All ${groupWord()}s">${ic("back")}</button>
+        <div><small>${f.notes.length} note${f.notes.length === 1 ? "" : "s"}${f.due ? ` · ${f.due} to recall` : ""}</small></div>
         <div class="fsacts"><label class="fsfind">${ICON_SEARCH}<input id="fsQ" type="search" placeholder="Find a note in ${esc(title(f.c.name))}…" autocomplete="off" aria-label="Find a note" value="${esc(query)}"></label>
         <button class="btn primary" id="fsNewNote">New note here</button>
-        <button class="btn" id="fsLook" title="${f.c.folder ? "Change its name, colour and look" : "Give it a look and keep it on the dial, left of now"}">${f.c.folder ? "Customize" : "Put on the dial"}</button>
-        <button class="rsclose" id="fsClose" aria-label="Close (Esc)">×</button></div></header>
-      <h2 id="fsTitle" class="fsinto">${esc(title(f.c.name))}<small>${f.notes.length} note${f.notes.length === 1 ? "" : "s"}${f.due ? ` · ${f.due} to recall` : ""}</small></h2>
-      <div class="fsnotes big" id="fsNotes">${(q ? f.notes.filter(n => n.title.toLowerCase().includes(q)) : f.notes).map((n, i) => noteCard(n, i, f)).join("") || `<p class="fsempty">${q ? `No note here matches “${esc(query.trim())}”.` : "Nothing in here yet."}</p>`}</div>`;
+        <button class="btn" id="fsLook" title="${f.c.folder ? "Change its name, colour and look" : "Give it a look and keep it on the dial, left of now"}">${f.c.folder ? "Customize" : "Put on the dial"}</button></div>${CLOSE}</header>
+      <div class="fsbody"><h2 id="fsTitle" class="fsinto">${f.icon ? esc(f.icon) + " " : ""}${esc(title(f.c.name))}</h2>
+      <div class="fsnotes big" id="fsNotes">${(q ? f.notes.filter(n => n.title.toLowerCase().includes(q)) : f.notes).map((n, i) => noteCard(n, i, f)).join("") || `<p class="fsempty">${q ? `No note here matches “${esc(query.trim())}”.` : "Nothing in here yet."}</p>`}</div></div>`;
   }
   wire(panel);
   if (reducedMotion() || how === "same") return;
@@ -161,7 +166,6 @@ function draw(panel: HTMLElement, how: "open" | "in" | "back" | "same") {
   if (how === "in") {
     // opening a folder: its notes slide out of it, one after another
     cards.forEach((c, i) => c.animate([{ opacity: 0, transform: "translateY(-26px) rotateX(40deg) scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: 40 + i * 28, easing: "cubic-bezier(.2,.9,.3,1.15)", fill: "backwards" }));
-    panel.querySelector(".fstab")?.animate([{ transform: "translateY(18px) scale(1.25)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 420, easing: "cubic-bezier(.2,.9,.3,1.2)" });
   } else {
     // the folders swing in from the wheel's side, as if they'd come off it
     cards.forEach((c, i) => c.animate([{ opacity: 0, transform: "translateX(70px) rotate(10deg) scale(.86)" }, { opacity: 1, transform: "none" }], { duration: 480, delay: (how === "open" ? 220 : 0) + i * 32, easing: "cubic-bezier(.2,.9,.3,1.12)", fill: "backwards" }));

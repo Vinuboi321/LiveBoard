@@ -2,6 +2,9 @@
    a 24-unit box, round strokes in the text colour, so they sit in a line of text and take its colour. `ic(name)` gives
    the <svg>; `size` sets its width and height in pixels (default 1em, the size of the text around it). */
 
+import { inkState, sealSVG } from "./editor/markerInk";
+import type { Marker } from "./types";
+
 const P: Record<string, string> = {
   // the crew
   trophy: `<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v3M8.5 20h7M9.5 20l.5-4h4l.5 4"/>`,
@@ -50,6 +53,9 @@ const P: Record<string, string> = {
   // Pro and the games
   gamepad: `<path d="M7.500 7.500h9a4.500 4.500 0 0 1 4.300 5.800l-1 3.300a2.500 2.500 0 0 1-4.300.9L13.700 15.500h-3.400L8.500 17.500a2.500 2.500 0 0 1-4.300-.9l-1-3.300A4.500 4.500 0 0 1 7.500 7.500z"/><path d="M8 10v3.500M6.300 11.700h3.500"/><circle cx="15.500" cy="11" r=".9" fill="currentColor" stroke="none"/><circle cx="17.500" cy="13" r=".9" fill="currentColor" stroke="none"/>`,
   review: `<path d="M6 3.500h8l4 4V11"/><path d="M14 3.500V8h4M6 3.500v17h5"/><circle cx="16" cy="16" r="3.300"/><path d="M18.500 18.500l2.300 2.300"/>`,
+  snow: `<path d="M12 3.500v17M4.600 7.800l14.800 8.500M19.400 7.800L4.600 16.300"/><path d="M9.500 5l2.500 2 2.500-2M9.500 19l2.500-2 2.500 2"/>`,
+  volume: `<path d="M5 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><path d="M16 10a3 3 0 0 1 0 4"/>`,
+  volumeUp: `<path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><path d="M15 10a3 3 0 0 1 0 4M17.500 7.500a6.500 6.500 0 0 1 0 9"/>`,
   mic: `<rect x="9" y="3.500" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v2.500M9 20.500h6"/>`,
   castle: `<path d="M4 20.500V9h3v2h2V9h2v2h2V9h2v2h2V9h3v11.500z"/><path d="M10 20.500v-4a2 2 0 0 1 4 0v4"/><path d="M12 9V3.500l3 1.300-3 1.200"/>`,
   mountain: `<path d="M2.500 19.500l7-12 4.500 7.500 2.500-3.500 5 8z"/><path d="M7.300 11.300l2.200-1.300 2 1.500"/>`,
@@ -60,6 +66,7 @@ const P: Record<string, string> = {
   heart: `<path d="M12 20s-7.500-4.500-7.500-10A4.300 4.300 0 0 1 12 7.300 4.300 4.300 0 0 1 19.500 10c0 5.500-7.500 10-7.500 10z"/>`,
   ghost: `<path d="M5.500 20.500V10a6.500 6.500 0 0 1 13 0v10.500l-2.200-1.800-2.200 1.800-2.100-1.800-2.100 1.800-2.200-1.800z"/><circle cx="9.500" cy="10.500" r="1" fill="currentColor" stroke="none"/><circle cx="14.500" cy="10.500" r="1" fill="currentColor" stroke="none"/>`,
   pencil: `<path d="M15 4.500l4.500 4.500L9 19.500H4.500V15z"/><path d="M13 6.500l4.500 4.500"/>`,
+  wall: `<path d="M3.500 6h17v12.500h-17zM3.500 10.200h17M3.500 14.300h17M9 6v4.200M15 6v4.200M12 10.200v4.100M6.500 14.300v4.200M17.500 14.300v4.200"/>`,
   bat: `<path d="M12 8.500l1.200-2 .8 2.300c2.300-1.500 5.200-1.800 8-.8-1.500 1-2 2.800-1.700 4.500-1.400-.8-3.200-.7-4.300.5-.9-1-2.300-1.400-4-1.200-1.700-.2-3.100.2-4 1.200-1.100-1.200-2.900-1.300-4.300-.5.3-1.700-.2-3.500-1.700-4.500 2.800-1 5.700-.7 8 .8l.8-2.300z"/>`,
   sponge: `<rect x="4" y="7" width="16" height="11" rx="2.500"/><circle cx="8.500" cy="11" r="1"/><circle cx="14" cy="10.500" r="1.300"/><circle cx="11.500" cy="14.500" r="1"/><circle cx="16.500" cy="14.500" r=".8"/>`,
   rock: `<path d="M4 18.500l2.500-8 4.500-4 5 2.500 3.500 5.500-1.500 4z"/><path d="M11 6.500l1 5 4.500 2.500"/>`,
@@ -69,10 +76,18 @@ const P: Record<string, string> = {
   wave: `<path d="M3.500 12.500c1.500 0 1.500-2 3-2s1.500 2 3 2 1.500-2 3-2 1.500 2 3 2 1.500-2 3-2 1.500 2 2.500 2"/><path d="M3.500 17c1.500 0 1.500-2 3-2s1.500 2 3 2 1.500-2 3-2 1.500 2 3 2 1.500-2 3-2 1.500 2 2.500 2"/>`
 };
 
+/** The games name their pieces with emoji (src/pro/games.ts); a menu draws those as line icons too. */
+const DRAWN: Record<string, string> = { "🏰": "castle", "⚓": "ship", "🖍️": "marker", "🏔️": "mountain", "🧩": "puzzle", "✏️": "pencil", "🧽": "sponge", "📒": "book", "⚡": "bolt", "🧱": "wall" };
+
 export type IconName = keyof typeof P;
 export const hasIcon = (name: string) => Object.prototype.hasOwnProperty.call(P, name);
 export const ic = (name: IconName | string, size?: number, cls = "") =>
-  `<svg class="ic${cls ? " " + cls : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${size ? ` width="${size}" height="${size}"` : ""}>${P[name] || P.sparkle}</svg>`;
+  `<svg class="ic${cls ? " " + cls : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${size ? ` width="${size}" height="${size}"` : ""}>${P[name] || P[DRAWN[name]] || P.sparkle}</svg>`;
+
+/** A marker's own seal, for a list of markers outside the note: its shape says what kind it is, its ink how well it's known. */
+export const sealOf = (m: Marker) => { const s = inkState(m); return `<span class="qseal" data-ink="${s}" style="--tc:var(--t-${m.type})">${sealSVG(m.type, s)}</span>`; };
+/** A note's markers as a short row of seals. */
+export const sealRow = (ms: Marker[], max = 9) => ms.length ? `<span class="fsseals" role="img" aria-label="${ms.length} marker${ms.length === 1 ? "" : "s"}">${ms.slice(0, ms.length > max ? max - 1 : max).map(sealOf).join("")}${ms.length > max ? `+${ms.length - max + 1}` : ""}</span>` : "";
 
 /** Draws an icon on a canvas, centred on (x, y), `size` pixels across, in `color`: the games' sprites. */
 const paths = new Map<string, { p: Path2D; fill: boolean }[]>();

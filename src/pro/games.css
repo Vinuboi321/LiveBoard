@@ -61,7 +61,7 @@
 .fhside { min-width: 0; align-self: start; overflow-wrap: anywhere; }
 .fhside h4 { margin: 0 0 6px; font: 700 14px var(--display); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; }
 .fhside h4 small { font: 500 12px var(--mono); color: var(--muted); }
-.fhgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 8px; border-radius: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--g4) 22%, var(--paper)), color-mix(in srgb, var(--g5) 22%, var(--paper))); border: 1px solid var(--line); }
+.fhgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 8px; border-radius: 16px; border: 1px solid var(--line); }
 .fhside.mine .fhgrid { gap: 2px; padding: 4px; }
 .fhc { aspect-ratio: 1; border: 0; border-radius: 20%; min-width: 0; line-height: 1; padding: 0; background: color-mix(in srgb, var(--paper) 66%, transparent); box-shadow: inset 0 -2px color-mix(in srgb, var(--g5) 14%, transparent); display: grid; place-items: center; font-size: clamp(12px, 2vw, 18px); }
 .fhgrid.armed { box-shadow: 0 0 0 3px color-mix(in srgb, var(--g1) 45%, transparent); }
@@ -71,7 +71,7 @@
 .fhc.ship { background: color-mix(in srgb, var(--ink) 65%, transparent); }
 .fhc svg { width: 90%; height: 90%; color: var(--ink); }
 .fhc.ship:not(.hit, .sunk) svg { color: var(--paper); }
-.fhc.miss i { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 40%, transparent); }
+.fhc.miss i { width: 7px; height: 7px; border-radius: 50%; }
 .fhc.hit { background: color-mix(in srgb, var(--g2) 45%, var(--paper)); }
 .fhc.sunk { background: color-mix(in srgb, var(--g1) 55%, var(--paper)); }
 .fhside.mine .fhc { font-size: clamp(9px, 2.6vw, 14px); }
@@ -91,7 +91,7 @@
 .mrlane:nth-child(3) { --stripe: var(--g3); }
 .mrlane:nth-child(4) { --stripe: var(--g4); }
 /* Translate by the block's own height so even long answers land above the marker. */
-.mrblock { position: absolute; inset-inline: 3px; top: calc(var(--p) * (100% - 46px)); transform: translateY(calc(-100% * var(--p))); padding: 12px 6px; border-radius: 12px; background: var(--paper); border: 2px solid var(--stripe); box-shadow: 0 3px var(--stripe); font: 700 15px/1.3 var(--display); text-align: center; overflow-wrap: anywhere; max-height: calc(100% - 48px); overflow: auto; }
+.mrblock { position: absolute; inset-inline: 3px; top: calc(var(--p) * (100% - 46px)); transform: translateY(calc(-100% * var(--p))); padding: 12px 6px; border-radius: 12px; background: var(--paper); border: 2px solid var(--stripe); font: 700 15px/1.3 var(--display); text-align: center; overflow-wrap: anywhere; max-height: calc(100% - 48px); overflow: auto; }
 .mrblock.right { --stripe: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 22%, var(--paper)); }
 .mrblock.wrong { --stripe: var(--bad); border-color: var(--bad); background: color-mix(in srgb, var(--bad) 18%, var(--paper)); }
 .mrblock.gone { opacity: .25; }
@@ -184,7 +184,7 @@
 .suclock.ot, .puclock.ot { outline: 3px solid var(--bad); }
 .suheight b, .puscore b { font: 800 22px var(--mono); }
 .sucheck, .pustreak { text-align: right; font-size: 13px; }
-.sunews, .punews { min-height: 1.5em; text-align: center; font: 650 14px/1.45 var(--display); text-wrap: balance; }
+.sunews, .punews { text-align: center; font: 650 14px/1.45 var(--display); text-wrap: balance; }
 .sunews:not(.on) { visibility: hidden; }
 :is(.sunews, .punews)[data-k="good"] { color: color-mix(in srgb, var(--good) 30%, var(--ink)); }
 :is(.sunews, .punews)[data-k="bad"] { color: color-mix(in srgb, var(--bad) 30%, var(--ink)); }
@@ -271,7 +271,7 @@
 .putile[data-kind="a"]::before { left: 50%; margin-left: -4px; width: 8px; height: 8px; border-radius: 50%; }
 .putile.sel { background: color-mix(in srgb, var(--binding) 22%, var(--paper)); box-shadow: inset 0 0 0 2px var(--ink), 0 3px var(--binding); }
 .putile.wrong { --binding: var(--bad); border: 2px dashed var(--bad); }
-.putile.done { --binding: var(--good); opacity: 1; box-shadow: none; border-style: dashed; color: var(--muted); background: var(--paper); }
+.putile.done { --binding: var(--good); opacity: 1; box-shadow: none; border-style: dashed; }
 .putile.done::before { width: 10px; height: 6px; transform: rotate(-45deg); background: transparent; border: solid var(--good); border-width: 0 0 3px 3px; border-radius: 0; }
 .putile:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
 @media (hover: hover) { .putile:enabled:hover { border-color: var(--ink); } }

@@ -16,7 +16,7 @@ import { isBlind, keepReview, reviewNote, savedReviews } from "./review";
 import { aiHealth } from "../ai";
 import { course, courseColor, liveCourses, liveMarkers as liveMarkersOf, liveNotes } from "../store";
 import { $, esc, toast } from "../util";
-import { ic } from "../icons";
+import { ic, sealRow } from "../icons";
 import { openFriends } from "../friends/friends";
 
 /* LiveBoard Pro: one screen over the app with the paid features. Each tab is its own page; locked, a tab shows what
@@ -103,9 +103,13 @@ const PITCH: Record<Tab, { title: string; line: string; points: [string, string,
     ["marker", "Markers placed for you", "On the passages that matter most, each with a recall question."],
     ["bolt", "Straight into Recall", "The new markers come up in Recall and in the review games."]] }
 };
+const DUEL_ART = `<span class="vs"><i class="me">${ic("userPlus")}</i><b>VS</b><i class="them">${ic("users")}</i></span>`;
+const artOf = (id: GameId) => (id === "summit" ? summitCard() : id === "pairup" ? pairupCard() : cardArt(id));
+/** What each game is, in a line (the whole of how it plays is under How to play). */
+const lineOf = (id: GameId) => PITCH.games.points.find(p => p[1] === GAMES[id].name)?.[2] || GAMES[id].how;
+/** The locked page's games: the same cards you get to play from. */
+const gamesPreview = () => `<ul class="pwgames">${PITCH.games.points.map(([, name, line], i) => { const id = GAME_ORDER.find(k => GAMES[k].name === name); return `<li class="pgcard${id ? "" : " duel"}" ${id ? `data-g="${id}"` : ""} style="--i:${i}"><div class="pgart" aria-hidden="true">${id ? artOf(id) : DUEL_ART}</div><div class="pgtxt"><h3>${name}</h3><p>${line}</p></div></li>`; }).join("")}</ul>`;
 function preview(t: Tab) {
-  if (t === "games") return `<div class="pvgames">${([["castle", "Tower Siege", "Lane battle", "g5"], ["ship", "Fleet Hunt", "Grid hunt", "g4"], ["marker", "Marker Rush", "Falling answers", "g7"], ["mountain", "Summit", "Climb", "g6"], ["puzzle", "Pair Up", "Match", "mark"]] as const)
-    .map(([i, n, tg, c]) => `<div class="pvg" style="--c:var(--${c})"><span>${ic(i)}</span><b>${n}</b><small>${tg}</small></div>`).join("")}</div>`;
   if (t === "review") return `<div class="pvrev"><span class="pvring" style="--p:72"><b>72</b><small>score</small></span>
     <div class="pvcov">${[["Glycolysis", 92, 2], ["Krebs cycle", 70, 1], ["Electron transport", 58, 0], ["Fermentation", 80, 1]].map(([n, w, m]) => `<div class="${m ? "" : "blind"}"><span>${n}</span><i style="--w:${w}%"></i><em>${m ? "●".repeat(+m) : "blind spot"}</em></div>`).join("")}</div>
     <div class="pvfix"><b>${ic("pencil")} To work on</b><q>The chain pumps hydrogen ions across the membrane…</q><span>No marker yet: mark it and add why it matters.</span></div></div>`;
@@ -114,25 +118,22 @@ function preview(t: Tab) {
     <div class="pvnote"><small>New note</small><b>Cellular respiration</b><p><mark>Glycolysis splits glucose</mark> into two pyruvate in the cytoplasm.</p><p>The Krebs cycle runs in the <mark>mitochondrial matrix</mark>.</p><p>Oxygen is the <mark>final electron acceptor</mark>.</p></div></div>`;
 }
 function paywall() {
-  const p = PITCH[tab], icon = TABS.find(x => x[0] === tab)![2], launch = launchOpen();
+  const p = PITCH[tab], launch = launchOpen();
   return `<div class="pw" data-for="${tab}">
-    <div class="pwhero">
-      <span class="pwicon">${ic(icon)}</span>
+    <div class="pwtop"><div class="pwhero">
       <span class="pwlock">${ic("lock")}Part of LiveBoard Pro</span>
       <h2>${p.title}</h2>
       <p>${p.line}</p>
     </div>
-    <div class="pwprev" aria-hidden="true">${preview(tab)}</div>
-    <div class="pwgrid">
-      <ul class="pwfeat">${p.points.map(([i, b, s]) => `<li><i>${ic(i)}</i><div><b>${b}</b><span>${s}</span></div></li>`).join("")}
-        <li class="pwalso"><span>Also in Pro</span>${TABS.filter(x => x[0] !== tab).map(([t, l, i]) => `<button class="pwother" data-go="${t}">${ic(i)}${l}${ic("forward")}</button>`).join("")}</li>
-      </ul>
       ${launch ? `<div class="pwplans pwlaunch">
         <span class="pwfree">Free while LiveBoard launches</span>
         <button class="btn primary pwgo" id="pwGo">Activate Pro</button>
         <p class="pwfine">No card needed. Pro stays on for this device through ${esc(launchLastDay())}. Everything free in LiveBoard stays free.</p>
       </div>` : buyBox()}
     </div>
+    ${tab === "games" ? gamesPreview() : `<div class="pwgrid"><div class="pwprev" aria-hidden="true">${preview(tab)}</div>
+      <ul class="pwfeat">${p.points.map(([i, b, s]) => `<li><i>${ic(i)}</i><div><b>${b}</b><span>${s}</span></div></li>`).join("")}</ul></div>`}
+    <div class="pwalso"><span>Also in Pro</span>${TABS.filter(x => x[0] !== tab).map(([t, l, i]) => `<button class="pwother" data-go="${t}">${ic(i)}${l}${ic("forward")}</button>`).join("")}</div>
     ${launch ? "" : referralCard()}</div>`;
 }
 /** The plans and the checkout button (after the launch). */
@@ -206,13 +207,13 @@ function renderGames(body: HTMLElement) {
     ${progressPanel(g, un)}
     ${topics.length ? `<div class="pgtopics" role="radiogroup" aria-label="Topic"><span>Topic</span><button role="radio" aria-checked="${!topic}" data-topic="">All topics</button>${topics.map(t => `<button role="radio" aria-checked="${topic === t.id}" data-topic="${t.id}" style="--tc:${t.color}"><i></i>${esc(t.name)}<small>${t.n}</small></button>`).join("")}</div>` : ""}
     <div class="pgcards">${GAME_ORDER.map(id => { const gm = GAMES[id], s = g.games[id], b = Math.max(best[id] || 0, s?.best || 0); return `<article class="pgcard" data-g="${id}">
-      <div class="pgart" aria-hidden="true">${id === "summit" ? summitCard() : id === "pairup" ? pairupCard() : cardArt(id)}</div>
-      <div class="pgtxt"><span class="pgtag">${esc(gm.tag)}</span><h3>${esc(gm.name)}</h3><p>${esc(gm.how)}</p></div>
+      <div class="pgart" aria-hidden="true">${artOf(id)}</div>
+      <div class="pgtxt"><span class="pgtag">${esc(gm.tag)}</span><h3>${esc(gm.name)}</h3><p>${esc(lineOf(id))}</p></div>
       <div class="pgstats">${s?.plays ? `<span><b>${fmt(b)}</b>best</span>${s.streak ? `<span><b>${s.streak}</b>best streak</span>` : ""}<span><b>${s.plays}</b>played</span><span><b>${s.wins}</b>won</span>${spark(s.recent)}` : b ? `<span><b>${fmt(b)}</b>best</span><span class="pgnew">Your progress shows here</span>` : `<span class="pgnew">Play once to start tracking</span>`}</div>
       ${gm.modes ? `<div class="pgmodes" aria-label="Other ways to play ${esc(gm.name)}">${Object.entries(gm.modes).map(([k, m]) => { const lock = m.unlock && !un.have.has(m.unlock) ? UNLOCKS.find(u => u.id === m.unlock) : null; return `<button class="btn small" data-mode="${k}" data-g="${id}" title="${esc(m.how)}" ${lock ? "disabled" : ""}>${esc(m.name)}${lock ? ` <small>level ${lock.level}</small>` : ""}</button>`; }).join("")}</div>` : ""}
-      ${id === "siege" && extra ? `<details class="pghand"><summary>Your hand: ${hand.map(h => pool.find(c => c.id === h)?.icon || "").join(" ")}</summary><p>Tap a card to put it in your hand; it takes the place of the one that's been there longest.</p><div role="group" aria-label="Cards in your hand">${pool.filter(c => c.open).map(c => `<button class="btn small" data-card="${c.id}" aria-pressed="${hand.includes(c.id)}">${c.icon} ${esc(c.name)} <small>${c.cost}</small></button>`).join("")}</div></details>` : ""}
-      <div class="pgfoot"><button class="btn small" data-vs="${id}" title="Play ${esc(gm.name)} against someone in your class">⚔️ vs classmate</button><button class="btn primary" data-play="${id}">Play</button></div></article>`; }).join("")}
-      <article class="pgcard duel"><div class="pgart" aria-hidden="true"><span class="vs"><i>🫵</i><b>VS</b><i>🧑‍🎓</i></span></div>
+      ${id === "siege" && extra ? `<details class="pghand"><summary>Your hand: ${hand.map(h => { const c = pool.find(c => c.id === h); return c ? ic(c.icon) : ""; }).join(" ")}</summary><p>Tap a card to put it in your hand; it takes the place of the one that's been there longest.</p><div role="group" aria-label="Cards in your hand">${pool.filter(c => c.open).map(c => `<button class="btn small" data-card="${c.id}" aria-pressed="${hand.includes(c.id)}">${ic(c.icon)} ${esc(c.name)} <small>${c.cost}</small></button>`).join("")}</div></details>` : ""}
+      <div class="pgfoot"><button class="btn small" data-vs="${id}" title="Play ${esc(gm.name)} against someone in your class">${ic("swords")}vs classmate</button><button class="btn primary" data-play="${id}">Play</button></div></article>`; }).join("")}
+      <article class="pgcard duel"><div class="pgart" aria-hidden="true">${DUEL_ART}</div>
       <div class="pgtxt"><span class="pgtag">With classmates</span><h3>Quiz Duel</h3><p>Challenge someone in your class: the same questions from your markers, 15 seconds each. Play live 1v1, or set a score for them to beat. Every game above can be played against a classmate too.</p></div>
       <div class="pgstats">${g.games.quiz?.plays ? `<span><b>${g.vs.w}</b>won</span><span><b>${g.vs.l}</b>lost</span><span><b>${g.vs.t}</b>tied</span>${spark(g.games.quiz.recent)}` : `<span class="pgnew">Your record against classmates shows here</span>`}</div>
       <div class="pgfoot"><span></span><button class="btn primary" id="pgDuel">Challenge</button></div></article></div>
@@ -239,7 +240,7 @@ function dailyTile() {
   const day = dayOf(), p = dailyPlan(day), d = dailyState(day), gm = GAMES[p.game], m = p.mode ? gm.modes?.[p.mode] : null;
   const run = d.run ? `<b>${d.run}</b><small>${d.run === 1 ? "day" : "days running"}</small>` : `<b>0</b><small>days running</small>`;
   return `<section class="pgdaily" data-done="${d.done}" aria-label="Today's challenge">
-    <span class="pgdicon" aria-hidden="true">${gm.icon}</span>
+    <span class="pgdicon" aria-hidden="true">${ic(gm.icon)}</span>
     <div class="pgdtxt"><span class="pgdtag">Today's challenge</span><h3>${esc(m?.name || gm.name)}</h3>
       <p>${d.done ? `Done today with <b>${fmt(d.score)}</b>. A new one tomorrow; play again to beat it.` : `${p.secs} seconds, the same round all day.${d.run ? ` Play it to make it ${days(d.run + (d.last === day ? 0 : 1))} in a row.` : " Play on days in a row to build a run."}`}</p></div>
     <span class="pgdrun" title="${d.best > 1 ? `Your longest run: ${days(d.best)}` : ""}">${run}</span>
@@ -253,7 +254,7 @@ function progressPanel(g: ReturnType<typeof gameStats>, un: ReturnType<typeof un
       <div class="pglvltxt"><b>Level ${L.level}</b><div class="pgxp"><i style="width:${L.pct}%"></i></div><small>${fmt(L.into)} / ${fmt(L.need)} XP to level ${L.level + 1}</small>
       ${un.next ? `<small class="pgnext" data-unlock="${un.next.id}">Level ${un.next.level} unlocks <b>${esc(un.next.name)}</b>: ${esc(un.next.what)}. ${fmt(un.next.xpToGo)} XP to go.</small>` : `<small class="pgnext">Everything's unlocked.</small>`}</div></div>
     <div class="pgtot"><span><b>${fmt(g.plays)}</b>games</span><span><b>${fmt(g.right)}</b>right answers</span><span><b>${g.asked ? `${g.acc}%` : "–"}</b>accuracy</span><span><b>${g.vs.w}–${g.vs.l}${g.vs.t ? `–${g.vs.t}` : ""}</b>vs classmates</span></div>
-    <div class="pgbytopic"><h4>By topic</h4>${g.topics.length ? `<ul>${g.topics.slice(0, 5).map(t => `<li><button data-topic="${t.id}" title="Play ${esc(t.name)}"><span class="pgtn"><i style="background:${t.color}"></i>${esc(t.name)}</span><span class="pgtbar"><u style="width:${t.acc}%;background:${t.color}"></u></span><b>${t.acc}%</b><small>${t.asked} answered</small></button></li>`).join("")}</ul>` : `<p>Play with your own markers and you'll see how you do in each course here.</p>`}</div>
+    ${g.topics.length ? `<div class="pgbytopic"><h4>By topic</h4><ul>${g.topics.slice(0, 5).map(t => `<li><button data-topic="${t.id}" title="Play ${esc(t.name)}"><span class="pgtn"><i style="background:${t.color}"></i>${esc(t.name)}</span><span class="pgtbar"><u style="width:${t.acc}%;background:${t.color}"></u></span><b>${t.acc}%</b><small>${t.asked} answered</small></button></li>`).join("")}</ul></div>` : ""}
   </section>`;
 }
 /** A tiny line of recent scores. */
@@ -273,7 +274,7 @@ function play(id: GameId, deck: ReturnType<typeof gameDeck>["deck"], mode?: stri
   const g = GAMES[id], m = mode ? g.modes?.[mode] : undefined;
   const subtitle = daily ? "Today's challenge" : m?.name || "";
   const onTopic = !daily && topic;
-  body.innerHTML = `<div class="gm"><div class="gmhead"><button class="linkbtn" id="gmBack">← Games</button><h2>${g.icon} ${esc(g.name)}${subtitle ? ` <small class="gmtopic">${esc(subtitle)}</small>` : ""}${onTopic ? ` <small class="gmtopic">${esc(course(topic!)?.name || "")}</small>` : ""}</h2><details class="gmhow"><summary>How to play</summary><p>${esc(g.how)}${m ? ` ${esc(m.name)}: ${esc(m.how)}` : ""}</p></details></div><div class="gmstage" id="gmStage"></div></div>`;
+  body.innerHTML = `<div class="gm"><div class="gmhead"><button class="linkbtn back" id="gmBack">${ic("back")}Games</button><h2>${ic(g.icon)} ${esc(g.name)}${subtitle ? ` <small class="gmtopic">${esc(subtitle)}</small>` : ""}${onTopic ? ` <small class="gmtopic">${esc(course(topic!)?.name || "")}</small>` : ""}</h2><details class="gmhow"><summary>How to play</summary><p>${esc(g.how)}${m ? ` ${esc(m.name)}: ${esc(m.how)}` : ""}</p></details></div><div class="gmstage" id="gmStage"></div></div>`;
   body.querySelector<HTMLButtonElement>("#gmBack")!.onclick = () => { endGame(); render(); };
   dropAnswers();
   const unhook = onAnswers((q, good) => noteAnswer(q.own ? q.course : null, good));
@@ -357,8 +358,8 @@ function renderSummary(body: HTMLElement): void {
     <div class="pgintro"><h2>Lecture summary</h2><p>Turn a lecture into a clean note, with markers already on what matters and a recall question for each.</p></div>
     <section class="pscard ${busy ? "busy" : ""}">
       <div class="pssrc" role="tablist" aria-label="Where the lecture comes from">
-        ${([["paste", "text", "Paste text"], ["file", "upload", "Upload a transcript"], ["note", "page", "One of my notes"]] as [Source, string, string][])
-          .map(([s, i, l]) => `<button role="tab" data-src="${s}" aria-selected="${draft.src === s}" ${s === "note" && !notes.length ? `disabled title="Notes need a few paragraphs to summarize"` : dis}>${ic(i)}${l}</button>`).join("")}
+        ${([["paste", "text", "Paste text"], ["file", "upload", "Upload a transcript", "A file"], ["note", "page", "One of my notes", "My notes"]] as [Source, string, string, string?][])
+          .map(([s, i, l, short]) => `<button role="tab" data-src="${s}" aria-selected="${draft.src === s}" ${s === "note" && !notes.length ? `disabled title="Notes need a few paragraphs to summarize"` : dis}>${ic(i)}${short ? `<span class="tlong">${l}</span><span class="tshort">${short}</span>` : l}</button>`).join("")}
       </div>
       <div class="psin">${input}</div>
       <div class="psmeta"><span id="psCount"></span><span class="grow"></span>
@@ -536,13 +537,11 @@ function reviewPicker(body: HTMLElement) {
   const saved = savedReviews();
   const all = liveNotes().filter(n => (n.plain || "").trim().length >= 40 || n.pdf).sort((a, b) => b.openedAt - a.openedAt);
   const notes = rv.all ? all : all.slice(0, 9);
-  const counts = new Map<string, number>();
-  for (const m of liveMarkersOf()) counts.set(m.noteId, (counts.get(m.noteId) || 0) + 1);
   body.innerHTML = `<div class="nrpick">
     <div class="pgintro"><h2>Review a note</h2><p>Pick one of your notes and get a tutor's read of it: where it's covered by markers and where it isn't, what already works, what to fix, and questions to check yourself.</p></div>
     ${notes.length ? `<div class="nrlist">${notes.map(n => { const r = saved[n.id], words = ((n.plain || "").match(/\S+/g) || []).length;
       return `<button class="nrnote" data-note="${n.id}" style="--c:${courseColor(n.courseId)}"><span class="nrcourse">${esc(course(n.courseId)?.name || "")}</span><b>${esc(n.title || "Untitled")}</b>
-        <small>${fmt(words)} words · ${counts.get(n.id) || 0} marker${counts.get(n.id) === 1 ? "" : "s"} · opened ${ago(n.openedAt)}</small>
+        <small>${fmt(words)} words · opened ${ago(n.openedAt)}</small>${sealRow(liveMarkersOf().filter(m => m.noteId === n.id))}
         ${r ? `<span class="nrlast ${r.score >= 80 ? "hi" : r.score >= 55 ? "mid" : "lo"}">${r.score}<i>${n.updatedAt > r.updatedAt ? "changed since" : "last review"}</i></span>` : `<span class="nrgo">Review${ic("forward")}</span>`}</button>`; }).join("")}</div>
       ${!rv.all && all.length > notes.length ? `<button class="linkbtn" id="nrAll">Show all ${all.length} notes</button>` : ""}`
       : `<p class="frnone">Write or import a note first, then come back to review it.</p>`}

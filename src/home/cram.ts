@@ -182,7 +182,7 @@ const ring = (pct: number, size = 64) => `<svg class="crring" viewBox="0 0 36 36
 const target = () => S!.o.purpose === "goal" ? S!.o.goalName?.trim() || "your goal" : "your exam";
 const head = (right: string) => {
   const cid = S!.o.courseId, d = examIn(cid);
-  return `<header class="crhead"><span class="crtab">Cram</span><h2>${esc(courseName(cid))}</h2>${d === null ? "" : `<span class="crwhen">${esc(target())} ${d === 0 ? "today" : d === 1 ? "tomorrow" : `in ${d} days`}</span>`}<span class="crgrow"></span>${right}</header>`;
+  return `<header class="crhead"><div><h2>${esc(courseName(cid))}</h2><span class="crwhen">Cram${d === null ? "" : ` · ${esc(target())} ${d === 0 ? "today" : d === 1 ? "tomorrow" : `in ${d} days`}`}</span></div>${right}</header>`;
 };
 
 /* ---------- setting up ---------- */
@@ -193,10 +193,9 @@ function setup(body: HTMLElement) {
   const quickTotal = s.gen.length ? total : mq.length + localQuestions(notes.filter(n => s.topics.has(n.id)), "", 5, true).length;
   const perNote = (id: string) => { const ms = all.filter(m => m.noteId === id), c = [0, 0, 0]; ms.forEach(m => c[m.mastery]++); return { n: ms.length, c }; };
   const ideas = s.aiOn ? ["Harder, applied questions", "Compare the main ideas", "Definitions I should know", "Common mistakes"] : [];
-  body.innerHTML = `${head(`<button class="mapclose" id="crClose" aria-label="Close">Close<kbd>Esc</kbd></button>`)}
-    <div class="crquick"><button class="crstart" id="crQuick" ${quickTotal ? "" : "disabled"}>Start<span class="cnt">${quickTotal}</span></button><button class="crghost" id="crSprint" ${quickTotal ? "" : "disabled"}>5-minute sprint</button><p class="crnote">Weak spots first for ${esc(target())}. ${s.len ? `${s.len} marker questions at most` : "All marker questions"}, with topics mixed.</p></div><details class="crcustom" open><summary>Choose topics, length or extra questions</summary><div class="crsetup">
+  body.innerHTML = `${head(`<button class="rsclose" id="crClose" aria-label="Close (Esc)">×</button>`)}
+    <div class="crquick"><div class="crready">${ring(r.pct, 76)}<div><b>${r.pct}%</b> ready<small>${r.n ? `${r.counts[2]} mastered · ${r.counts[1]} getting it · ${r.counts[0]} unsure` : "No markers here yet"}</small></div></div><button class="crstart" id="crQuick" ${quickTotal ? "" : "disabled"}>Start<span class="cnt">${quickTotal}</span></button><button class="crghost" id="crSprint" ${quickTotal ? "" : "disabled"}>5-minute sprint</button><p class="crnote">Weak spots first for ${esc(target())}. ${s.len ? `${s.len} marker questions at most` : "All marker questions"}, with topics mixed.</p></div><details class="crcustom" open><summary>Choose topics, length or extra questions</summary><div class="crsetup">
       <section class="crcol">
-        <div class="crready">${ring(r.pct, 76)}<div><b>${r.pct}%</b> ready<small>${r.n ? `${r.counts[2]} mastered · ${r.counts[1]} getting it · ${r.counts[0]} unsure` : "No markers here yet"}</small></div></div>
         <h3>What to go over</h3>
         <div class="crseg" role="group" aria-label="Which markers">
           <button data-pool="weak" aria-pressed="${s.pool === "weak"}"><b>Weak spots</b><small>${weak.length} not mastered yet</small></button>
@@ -317,8 +316,8 @@ function run(body: HTMLElement) {
 `;
   }
   body.innerHTML = `${head(`<span class="crclock" id="crClock">${clock(Date.now() - s.started)}</span><button class="mapclose" id="crEnd">End<kbd>Esc</kbd></button>`)}
-    <progress class="crprogress" max="${s.order.length}" value="${s.order.filter(x => s.last.get(x.id) === "got" || (s.tries.get(x.id) || 0) >= 3).length}" aria-label="Sitting progress"></progress><div class="crmomentum" aria-live="polite">${s.queue.length - s.i} to go · ${s.streak} correct in a row${s.sprint ? " · 5-minute sprint" : ""}</div><div class="crbar" role="img" aria-label="${gotN} of ${s.order.length} known so far">${bar}</div>
-    <div class="crrun"><div class="crmeta"><span><b>${s.i + 1}</b> of ${s.queue.length}</span>${again ? `<span class="crtag">coming round again</span>` : ""}<span class="crgrow"></span><span class="crsrc">${src}</span></div>
+    <progress class="crprogress" max="${s.order.length}" value="${s.order.filter(x => s.last.get(x.id) === "got" || (s.tries.get(x.id) || 0) >= 3).length}" aria-label="Sitting progress"></progress><div class="crbar" role="img" aria-label="${gotN} of ${s.order.length} known so far">${bar}</div>
+    <div class="crrun"><div class="crmeta"><span aria-live="polite"><b>${s.i + 1}</b> of ${s.queue.length}${s.streak > 1 ? ` · ${s.streak} right in a row` : ""}${s.sprint ? " · 5-minute sprint" : ""}</span>${again ? `<span class="crtag">coming round again</span>` : ""}<span class="crgrow"></span><span class="crsrc">${src}</span></div>
       <article class="crcard ${q.kind}" data-key="${q.id}:${s.revealed || s.chosen >= 0 ? 1 : 0}"><h3 class="crq">${esc(q.q)}</h3>${mid}${q.noteId ? `<button class="crlink" id="crSource">Open source note</button>` : ""}</article></div>`;
   $("#crEnd", body)!.onclick = endRun;
   const source = $("#crSource", body); if (source) source.onclick = () => { const op = s.o; closeCram(); op.openNote(q.noteId!, q.markerId); };
@@ -415,7 +414,7 @@ function done(body: HTMLElement) {
     groups.set(key, g);
   }
   const pct = asked.length ? Math.round(100 * firstGot / asked.length) : 0;
-  body.innerHTML = `${head(`<button class="mapclose" id="crClose" aria-label="Close">Close<kbd>Esc</kbd></button>`)}
+  body.innerHTML = `${head(`<button class="rsclose" id="crClose" aria-label="Close (Esc)">×</button>`)}
     <div class="crdone">
       <section class="crcol crsum">
         <div class="crbig">${ring(pct, 132)}<div class="crbign"><b>${firstGot}</b><span>of ${asked.length}</span></div></div>

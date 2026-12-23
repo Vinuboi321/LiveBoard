@@ -1,14 +1,14 @@
 /* Accessibility (WCAG 2.1 A and AA, by axe-core) on home, Settings, a note, Review, exam dates, cram and review games, in every app theme, light and dark:
-   colour contrast, labels, alt text, roles. Part of `npm test`. */
+   colour contrast, labels, alt text, roles. Then every study sheet, Crew, Classes and the marker card, with the words over their scenery measured too. Part of `npm test`. */
 const { chromium } = require("playwright");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const fs = require("fs");
 const axe = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const day = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
-const run = async (p, label, scope) => {
+const run = async (p, label, scope, rules = {}) => {
   if (!await p.evaluate(() => !!window.axe)) await p.addScriptTag({ content: axe });
-  const r = await p.evaluate(async selector => (await axe.run(selector || document, { runOnly: ["wcag2a", "wcag2aa"] })).violations.map(v => ({ id: v.id, impact: v.impact, n: v.nodes.length, ex: v.nodes.slice(0, 3).map(n => n.target.join(" ") + " :: " + (n.failureSummary || "").split("\n").slice(1, 2).join("").slice(0, 110)) })), scope);
+  const r = await p.evaluate(async ([selector, rules]) => (await axe.run(selector || document, { runOnly: ["wcag2a", "wcag2aa"], rules })).violations.map(v => ({ id: v.id, impact: v.impact, n: v.nodes.length, ex: v.nodes.slice(0, 3).map(n => n.target.join(" ") + " :: " + (n.failureSummary || "").split("\n").slice(1, 2).join("").slice(0, 110)) })), [scope, rules]);
   if (r.length) { errs.push(label); console.log(`FAIL ${label}`); for (const v of r) console.log(`  - ${v.id} (${v.impact}) x${v.n}\n      ${v.ex.join("\n      ")}`); }
   else console.log(`ok   ${label}: no WCAG A/AA problems`);
 };
@@ -215,10 +215,73 @@ const checkWorkspace = async (p, scheme, pal) => {
   await p.click(".hbtn[data-act='blank']"); await p.waitForTimeout(600); const np = await p.$("[data-newpaper='blank']"); if (np) await np.click(); await p.waitForTimeout(800);
   await run(p, `note ${scheme} ${pal}`);
 };
+/* Every study sheet, in every theme, light and dark, wide and on a phone. Each sheet is opened once and the theme is
+   changed under it, the way it is when a student picks one. axe can't judge words over a gradient, and the sheets' skies,
+   suns and hills are gradients, so those words are measured here against every colour in the scenery behind them. */
+const { open: openSeeded, SHEETS } = require("./helpers/sheets.cjs");
+/** Words under AA, worst case: over a gradient, against every solid colour in it. */
+const unreadable = (p, sel) => p.evaluate(sel => {
+  const x = (window.__c ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true })), seen = {};
+  const rgb = c => seen[c] ??= (() => { x.clearRect(0, 0, 1, 1); x.fillStyle = c; x.fillRect(0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; })();
+  const over = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
+  const lum = c => { const [r, g, b] = c.map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+  const colours = s => (s.match(/(?:rgba?|color|oklab|oklch|lab|lch|hsla?)\([^()]*\)/g) || []).map(rgb).filter(c => c[3] > .98);
+  const bad = {}, root = document.querySelector(sel); if (!root) return ["missing " + sel];
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const words = walk.currentNode.data.trim(), e = walk.currentNode.parentElement; if (!words) continue;
+    if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || e.closest(":disabled, svg, option, .pgart, [aria-hidden=true]")) continue;
+    const dial = e.closest(".fcdialwrap"), films = []; let backs = null, dim = 1;
+    if (dial) backs = [...dial.querySelectorAll("svg :is(circle, path, ellipse)")].filter(s => !s.closest("clipPath, defs")).map(s => getComputedStyle(s).fill).filter(f => f !== "none").map(rgb);
+    for (let n = e; n; n = n.parentElement) {
+      const b = getComputedStyle(n), c = rgb(b.backgroundColor); dim *= +b.opacity;
+      if (backs) continue;
+      if (b.backgroundImage !== "none") backs = /(linear|radial)-gradient/.test(b.backgroundImage) ? colours(b.backgroundImage) : [];
+      else if (c[3] > .98) backs = [c]; else if (c[3]) films.push(c);
+    }
+    const cs = getComputedStyle(e), px = parseFloat(cs.fontSize), need = px >= 24 || px >= 18.66 && +cs.fontWeight >= 700 ? 3 : 4.5, ink = rgb(cs.color);
+    for (const back of backs || []) {
+      const under = films.reduceRight((b, f) => over(f, b), back), l = lum(under.slice(0, 3)), f = lum(over([ink[0], ink[1], ink[2], ink[3] * dim], under).slice(0, 3));
+      const r = (Math.max(l, f) + .05) / (Math.min(l, f) + .05), k = `${e.tagName.toLowerCase()}.${e.className} "${words.slice(0, 24)}"`;
+      if (r < need - .03 && !(bad[k] <= r)) bad[k] = r;
+    }
+  }
+  return Object.entries(bad).map(([k, r]) => `${k} ${r.toFixed(2)}`);
+}, sel);
+/** Crew, Classes and the marker card have no scenery, and lay some words over a neighbour's colour: axe looks at what's painted. */
+const NO_SCENERY = /^(Crew|Classes|Marker card)$/;
+const axeContrast = (p, sel) => p.evaluate(async s => (await axe.run(s, { runOnly: ["color-contrast"], resultTypes: ["violations"] })).violations.flatMap(v => v.nodes.map(n => `${n.target.join(" ")} ${n.any[0]?.data?.contrastRatio ?? ""}`)), sel);
+const checkSheets = async (b, pals) => {
+  const only = new RegExp(process.argv[3] || ".");
+  const jobs = Object.entries(SHEETS).filter(([name]) => only.test(name)).flatMap(([name, s]) => [[1280, 800, false], [390, 844, true]].map(size => [name, ...s.slice(0, 2), s[2], size]));
+  await Promise.all(Array.from({ length: 5 }, async () => {
+    let job;
+    while ((job = jobs.shift())) {
+      const [name, sel, go, opts, [w, h, touch]] = job, at = `${name} ${w}`, bad = new Set();
+      const { ctx, p } = await openSeeded(b, w, h, { touch, pro: true, errs, ...opts });
+      try {
+        await p.evaluate(() => localStorage.setItem("lb-own-colour", "#E8590C"));
+        await go(p); await p.waitForTimeout(300); await run(p, at, sel, NO_SCENERY.test(name) ? { "scrollable-region-focusable": { enabled: false } } : {});
+        for (const pal of pals) for (const dark of [false, true]) {
+          await p.emulateMedia({ colorScheme: dark ? "dark" : "light", reducedMotion: "reduce" });
+          await p.evaluate(v => { localStorage.setItem("lb-palette", v); dispatchEvent(new StorageEvent("storage", { key: "lb-palette" })); document.getAnimations().forEach(a => { try { a.finish(); } catch { /* endless */ } }); }, pal || "violet");
+          const found = await (NO_SCENERY.test(name) ? axeContrast : unreadable)(p, sel);
+          for (const f of found) bad.add(`${pal || "violet"} ${dark ? "dark" : "light"}: ${f}`);
+        }
+        console.log(`${bad.size ? "FAIL" : "ok  "} ${at}: words are readable in every theme${[...bad].slice(0, 12).map(x => "\n      " + x).join("")}${bad.size > 12 ? `\n      and ${bad.size - 12} more` : ""}`);
+      } catch (e) { bad.add(e.message); console.log(`FAIL ${at}: ${e.message.split("\n")[0]}`); }
+      if (bad.size) errs.push(at);
+      await ctx.close();
+    }
+  }));
+};
 (async () => {
   const b = await chromium.launch();
   const PALS = ["", "paper", "ocean", "forest", "sunset", "graphite", "neon", "mint", "sky", "honey", "plum", "slate", "library", "stars", "cafe", "aurora", "deepsea", "dunes", "city", "rainforest", "lake", "orbit", "winter", "spring", "summer", "fall", "newyear", "lunar", "valentine", "earthday", "july4", "halloween", "thanksgiving", "own"];
-  for (const [scheme, pal] of PALS.flatMap(x => [["light", x], ["dark", x]])) {
+  // `node tests/a11y.cjs sheets` (or `app`) runs one half by itself; `sheets Focus` only the sheets with that name
+  const part = process.argv[2];
+  if (part !== "app") await checkSheets(b, PALS);
+  if (part !== "sheets") for (const [scheme, pal] of PALS.flatMap(x => [["light", x], ["dark", x]])) {
     await Promise.all([checkApp(b, scheme, pal), checkGames(b, scheme, pal), checkReview(b, scheme, pal)]);
   }
   await b.close();

@@ -7,6 +7,7 @@ import { saveExam, openCalendar } from "../home/calendar";
 import { dueCount } from "../home/home";
 import { openCram } from "../home/cram";
 import { setPendingOpen } from "../editor/markerBox";
+import { ic } from "../icons";
 import { $, esc, toast } from "../util";
 import { AI_PROMPT, parseExams, type FoundExam } from "./parse";
 
@@ -95,7 +96,7 @@ function menuHTML() {
   const nextRow = (x: Up, i: number) => {
     const c = x.courseId ? course(x.courseId) : undefined;
     const sub = [c && c.name !== x.title && `${c.name} exam` !== x.title ? c.name : "", x.pct !== null ? `${x.pct}% ready` : ""].filter(Boolean).join(" · ");
-    return `<div class="rvnext" style="--c:${x.color}"><span class="rvwhen"><b>${x.days === 0 ? "Today" : x.days}</b>${x.days === 0 ? "" : x.days === 1 ? "day" : "days"}</span>
+    return `<div class="rvnext" style="--c:${x.color}"><span class="rvwhen"><b>${x.days === 0 ? "Today" : x.days}</b> ${x.days === 0 ? "" : x.days === 1 ? "day" : "days"}</span>
       <span class="rvname">${esc(x.title)}${sub ? `<small>${esc(sub)}</small>` : ""}</span>
       <button class="rvstart" data-rv-pick="${i}" ${x.courseId || bs.length ? "" : "disabled"} aria-label="Start cramming for ${esc(x.title)}">Start</button></div>`;
   };
@@ -108,9 +109,9 @@ function menuHTML() {
         <div class="rvadd"><button class="btn primary" data-rv="paste">Paste from your AI</button><button class="btn" data-rv="cal">Add on the calendar</button></div>`}
   </section>`;
   const tile = (t: "games" | "review" | "summary", icon: string, name: string, sub: string) =>
-    `<button class="rvtile${pro ? "" : " locked"}" data-rv="${t}"${pro ? "" : ` aria-label="${name}, comes with Pro"`}><span class="rvico" aria-hidden="true">${icon}</span><span class="rvt">${name}<small>${sub}</small></span>${pro ? "" : `<span class="rvlock" aria-hidden="true">✦ Pro</span>`}</button>`;
+    `<button class="rvtile${pro ? "" : " locked"}" data-rv="${t}"${pro ? "" : ` aria-label="${name}, comes with Pro"`}><span class="rvico" aria-hidden="true">${ic(icon)}</span><span class="rvt">${name}<small>${sub}</small></span>${pro ? "" : `<span class="rvlock" aria-hidden="true">${ic("sparkle")}Pro</span>`}</button>`;
   return `<h5>Review</h5>${cramHTML}
-    <div class="rvtiles">${tile("games", "🎮", "Review games", "Play with what you marked")}${tile("review", "📝", "Note review", "A tutor's read of a note")}${tile("summary", "🎙️", "Lecture summary", "A lecture becomes marked notes")}</div>
+    <div class="rvtiles">${tile("games", "gamepad", "Review games", "Play with what you marked")}${tile("review", "review", "Note review", "A tutor's read of a note")}${tile("summary", "mic", "Lecture summary", "A lecture becomes marked notes")}</div>
     ${due ? `<button class="linkbtn rvrecall" data-rv="recall">${due} due in Recall</button>` : ""}`;
 }
 function render() {
