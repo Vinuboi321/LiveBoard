@@ -14,7 +14,7 @@ import { $, esc } from "./util";
    `from: "focus"`. Drift times and counts stay in the running session (localStorage) and are never written to the
    profile, the Focus log or the parents' counts.
 
-   Markup hooks (plain styles at the end of styles.css under "focus drift"; Astra restyles):
+   Markup hooks (plain styles in study.css; Astra restyles):
    - `.driftchip` (role="status", aria-live="polite"), fixed, shown for CHIP_MS when the student comes back:
        `.driftchiptxt` "Marked where you drifted", `button.driftundo` "Undo". After Undo: `data-state="undone"`.
    - In the session summary (`.sessiondone`): `section.driftstrip` with `h3.drifth` "Where you drifted",

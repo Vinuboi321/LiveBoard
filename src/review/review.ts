@@ -24,7 +24,7 @@ import { AI_PROMPT, parseExams, type FoundExam } from "./parse";
    and what was read from it (src/review/parse.ts) to confirm in one tap. Saved as exams on the calendar. Nothing is
    sent anywhere and nothing is connected.
 
-   Markup hooks (plain first styles at the end of styles.css; the look is Astra's once merged):
+   Markup hooks (plain first styles in study.css; the look is Astra's once merged):
      #rvBtn.rvbtn                 the header button (aria-expanded while the menu is open)
      .rvpop                       the menu, under the button; h5 its heading
      .rvcram > .rvhead            the Exam cram section and its title line

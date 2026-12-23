@@ -109,7 +109,7 @@ export const dueCount = () => queue().length;
    The newest marker stands up out of the dial like a pin pushed into the hub: its foot is on the hub's rim and it leans
    out to the upper left, past the ring, with the marker's words on a small flag. In the opening 3D swing it stands
    straight up out of the hub and grows, then leans over into place. One tap opens that marker. */
-/** How long the first-look 3D swing takes (the CSS animations in styles.css use the same length, 2.8s). */
+/** How long the first-look 3D swing takes (the CSS animations in home.css use the same length, 2.8s). */
 const INTRO_MS = 2800;
 const PIN_DEG = -50;
 let pinFoot = 0;
@@ -670,7 +670,7 @@ export function destroyHome() {
 }
 
 const RISE = 0.34; // share of a fanned folder's height kept clear above the dial; the rest may rise over the tucked top line
-const TUCK = 0.74; // how small the top line is drawn while tucked away (styles.css uses the same number as --tuck)
+const TUCK = 0.74; // how small the top line is drawn while tucked away (home.css uses the same number as --tuck)
 function sizeDial() {
   const st = $("#stage")!, dial = $("#dial");
   if (!dial) return;
