@@ -23,7 +23,7 @@
 .qrow input { flex: 1; min-width: 0; border: 0; background: none; font: 17px var(--display); color: var(--ink); outline: none; }
 .qres { overflow: auto; padding: 6px; }
 .qhead { font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 10px 10px 4px; }
-.qempty { color: var(--muted); padding: 14px 12px; margin: 0; }
+.qempty { color: var(--muted); padding: 14px 12px; margin: 0; overflow-wrap: anywhere; }
 .qrow2 { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left; border: 0; background: none; border-radius: 12px; padding: 10px 12px; }
 .qrow2.on { background: color-mix(in srgb, var(--tc, var(--cobalt)) 9%, var(--paper)); }
 @media (hover: hover) { .qrow2:hover { background: color-mix(in srgb, var(--tc, var(--cobalt)) 9%, var(--paper)); } }
@@ -443,7 +443,7 @@ body:has(.rsback) .livenotice { display: none; } /* recall has the screen; the l
 .cshead { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .cshead h2 { margin: 2px 0 0; font: 700 clamp(24px, 2.6vw, 32px)/1.1 var(--display); letter-spacing: -.03em; }
 .csnav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.csnav .calnav { height: 38px; min-width: 38px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: 600 14px var(--display); cursor: pointer; }
+.csnav .calnav { height: 44px; min-width: 44px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: 600 14px var(--display); cursor: pointer; }
 .csnav .vbar { width: auto; margin: 0; padding: 5px 14px 5px 6px; border-radius: 99px; }
 .csnav .vmic { width: 28px; height: 28px; }
 .calsheet #calHeard .vheard { margin: 0; }
