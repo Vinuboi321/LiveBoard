@@ -4,6 +4,7 @@ import { getRole } from "./role";
 import { $, DAY, dayKey, esc, reducedMotion } from "./util";
 import { chime, play, setVolume, SOUNDS, stop as stopSound, type Sound } from "./focusSound";
 import { driftSettled, driftStripHTML, endDrift, initDrift, jumpToDrift, rearm as rearmDrift, settle as settleDrift, ticketOrder, type Drift } from "./focusDrift";
+import { ic, sealOf } from "./icons";
 import { setPendingOpen } from "./editor/markerBox";
 import type { FocusEntry } from "./types";
 
@@ -269,7 +270,9 @@ function closeSheet(now_ = false) {
 }
 
 /* The dial: an arc from the top, one lap = two hours, with a knob to drag. */
-const R0 = 120;
+const R0 = 120, SUN_UP = 128;
+/** How high the sun stands in the dial: up at the start, behind the hill when the time is gone. */
+const sunAt = (frac: number) => (SUN_UP + (1 - clamp(frac, 0, 1)) * 172).toFixed(1);
 function arc(frac: number, rad = R0) {
   const f = clamp(frac, 0, 0.99999), a = f * Math.PI * 2, x = 150 + rad * Math.sin(a), y = 150 - rad * Math.cos(a);
   return `M150 ${150 - rad} A${rad} ${rad} 0 ${f > 0.5 ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}`;
@@ -277,7 +280,8 @@ function arc(frac: number, rad = R0) {
 function dialSVG(frac: number, knob: boolean, ticks: boolean) {
   const a = clamp(frac, 0, 1) * Math.PI * 2, kx = 150 + R0 * Math.sin(a), ky = 150 - R0 * Math.cos(a);
   return `<svg class="fcdial" viewBox="0 0 300 300" aria-hidden="true">
-    <defs><linearGradient id="fcg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--g6)"/><stop offset=".55" stop-color="var(--g7)"/><stop offset="1" stop-color="var(--g2)"/></linearGradient></defs>
+    <defs><clipPath id="fcView"><circle cx="150" cy="150" r="${R0 - 13}"/></clipPath></defs>
+    <g clip-path="url(#fcView)"><path d="M0 0h300v300H0z" class="fcsky"/><circle cx="150" cy="${ticks ? SUN_UP : sunAt(frac)}" r="70" class="fcsun" id="fcSun"/><path d="M0 232Q110 190 300 226V300H0z" class="fchill far"/><path d="M0 214Q80 206 160 236T300 246V300H0z" class="fchill"/></g>
     <circle cx="150" cy="150" r="${R0}" class="fctrack"/>
     ${ticks ? Array.from({ length: 24 }, (_, i) => { const t = i / 24 * Math.PI * 2, big = i % 6 === 0, r1 = R0 + 14, r2 = R0 + (big ? 22 : 18); return `<line x1="${(150 + r1 * Math.sin(t)).toFixed(1)}" y1="${(150 - r1 * Math.cos(t)).toFixed(1)}" x2="${(150 + r2 * Math.sin(t)).toFixed(1)}" y2="${(150 - r2 * Math.cos(t)).toFixed(1)}" class="fctick${big ? " big" : ""}"/>`; }).join("")
       + [0, 30, 60, 90].map((m, i) => { const t = i / 4 * Math.PI * 2, rr = R0 + 33; return `<text x="${(150 + rr * Math.sin(t)).toFixed(1)}" y="${(154 - rr * Math.cos(t)).toFixed(1)}" class="fclab">${m || "120"}</text>`; }).join("") : ""}
@@ -304,13 +308,17 @@ function drawSetup() {
   sheet.innerHTML = `<header class="fchead fcin"><div><h2 id="fcH">Focus</h2><small>${st.today ? `${dur(st.today)} today` : "Nothing yet today"}${st.run > 1 ? ` · ${st.run}-day streak` : ""}</small></div><button class="rsclose" id="fcClose" aria-label="Close (Esc)">×</button></header>
     <div class="fcbody">
       <div class="fcleft fcin">
-        <div class="fcdialwrap" id="fcDialWrap" role="slider" tabindex="0" aria-label="Focus length in minutes" aria-valuemin="1" aria-valuemax="240" aria-valuenow="${plan.focus}">
-          ${dialSVG(Math.min(plan.focus, LAP) / LAP, true, true)}
-          <div class="fccenter"><label class="fcmin"><input id="fMinsIn" type="number" inputmode="numeric" min="1" max="240" value="${plan.focus}" aria-label="Minutes"><span>min</span></label><small id="fcEnds"></small></div>
+        <div class="fcdialwrap">
+          <div class="fcring" id="fcDialWrap" role="slider" tabindex="0" aria-label="Focus length in minutes" aria-valuemin="1" aria-valuemax="240" aria-valuenow="${plan.focus}">${dialSVG(Math.min(plan.focus, LAP) / LAP, true, true)}</div>
+          <div class="fccenter"><label class="fcmin"><input id="fMinsIn" type="number" inputmode="numeric" min="1" max="240" value="${plan.focus}" aria-label="Minutes"><span>minutes</span></label><small id="fcEnds"></small></div>
         </div>
         <div class="fmins">${PRESETS.map(m => `<button data-min="${m}" class="${m === plan.focus ? "on" : ""}"><b>${m}</b>min</button>`).join("")}</div>
       </div>
       <div class="fcright">
+        <section class="fcin"><h3>What are you working on?</h3>
+          <div class="fcwork"><input id="fGoal" class="fcinput" maxlength="140" placeholder="Chapter 4 problems" aria-label="What you're working on" value="${esc(goal)}" autocomplete="off">
+          <select id="fOpen" class="fcinput" aria-label="Open a note when it starts"><option value="">${here ? "Stay in this note" : "Don't open a note"}</option>${notes.filter(n => n.id !== here).map(n => `<option value="${esc(n.id)}" ${openWith === n.id ? "selected" : ""}>Open ${esc(n.title || "Untitled")}</option>`).join("")}</select></div>
+        </section>
         <section class="fcin"><h3>How</h3>
           <div class="fcseg" role="radiogroup" aria-label="Mode"><button role="radio" data-mode="block" aria-checked="${plan.mode === "block"}">One block</button><button role="radio" data-mode="cycles" aria-checked="${plan.mode === "cycles"}">Cycles with breaks</button></div>
           <div class="fccycles" ${plan.mode === "cycles" ? "" : "hidden"}>
@@ -319,16 +327,12 @@ function drawSetup() {
           </div>
           <p class="fcsum" id="fcSum"></p>
         </section>
-        <section class="fcin"><h3>Working on</h3>
-          <input id="fGoal" class="fcinput" maxlength="140" placeholder="e.g. Chapter 4 problems" value="${esc(goal)}" autocomplete="off">
-          <label class="fcfield"><span>Open</span><select id="fOpen" class="fcinput"><option value="">${here ? "This note" : "Nothing, stay here"}</option>${notes.filter(n => n.id !== here).map(n => `<option value="${esc(n.id)}" ${openWith === n.id ? "selected" : ""}>${esc(n.title || "Untitled")}</option>`).join("")}</select></label>
-        </section>
-        <section class="fcin"><h3>While it runs</h3>
+        <section class="fcin"><h3>While it runs</h3><div class="fcopts">
           <label class="fcopt"><input type="checkbox" id="fQuiet" ${plan.quiet ? "checked" : ""}><span><b>Quiet screen</b><small>Hide everything but your note and the timer</small></span></label>
           ${student ? `<label class="fcopt"><input type="checkbox" id="fHold" ${plan.hold ? "checked" : ""}><span><b>Hold alerts</b><small>Lesson and quiz alerts wait until you're done</small></span></label>` : ""}
           <label class="fcopt"><input type="checkbox" id="fChime" ${plan.chime ? "checked" : ""}><span><b>Chime</b><small>When a block or break ends</small></span></label>
           <label class="fcopt"><input type="checkbox" id="fTicket" ${plan.ticket ? "checked" : ""}><span><b>Exit ticket</b><small>Quiz what you marked when you finish</small></span></label>
-          ${driftOpt(plan.drift)}
+          ${driftOpt(plan.drift)}</div>
         </section>
         <section class="fcin"><h3>Sound</h3>${soundRow(plan.sound, plan.vol)}</section>
       </div>
@@ -348,18 +352,18 @@ function driftOpt(on: boolean) {
 
 function soundRow(cur: Sound, vol: number) {
   return `<div class="fcchips" id="fSound">${SOUNDS.map(([k, l]) => `<button data-sound="${k}" aria-pressed="${cur === k}">${l}</button>`).join("")}</div>
-    <label class="fcvol" ${cur === "off" ? "hidden" : ""}><span aria-hidden="true">🔈</span><input type="range" id="fVol" min="0" max="100" value="${Math.round(vol * 100)}" aria-label="Volume"><span aria-hidden="true">🔊</span></label>`;
+    <label class="fcvol" ${cur === "off" ? "hidden" : ""}>${ic("volume")}<input type="range" id="fVol" min="0" max="100" value="${Math.round(vol * 100)}" aria-label="Volume">${ic("volumeUp")}</label>`;
 }
 
 function wireSetup(sheet: HTMLElement) {
   $("#fcClose", sheet)!.onclick = () => closeSheet();
-  const wrap = $("#fcDialWrap", sheet)!, inp = $("#fMinsIn", sheet) as HTMLInputElement;
+  const wrap = $(".fcdialwrap", sheet)!, ring = $("#fcDialWrap", sheet)!, inp = $("#fMinsIn", sheet) as HTMLInputElement;
   const refresh = (fromInput = false) => {
     const frac = Math.min(plan.focus, LAP) / LAP, a = frac * Math.PI * 2;
     $("#fcArc", sheet)!.setAttribute("d", arc(frac));
     const k = $("#fcKnob", sheet)!; k.setAttribute("cx", (150 + R0 * Math.sin(a)).toFixed(2)); k.setAttribute("cy", (150 - R0 * Math.cos(a)).toFixed(2));
     if (!fromInput) inp.value = String(plan.focus);
-    wrap.setAttribute("aria-valuenow", String(plan.focus)); wrap.setAttribute("aria-valuetext", dur(plan.focus));
+    ring.setAttribute("aria-valuenow", String(plan.focus)); ring.setAttribute("aria-valuetext", dur(plan.focus));
     wrap.classList.toggle("over", plan.focus > LAP);
     sheet.querySelectorAll<HTMLButtonElement>("[data-min]").forEach(b => b.classList.toggle("on", Number(b.dataset.min) === plan.focus));
     const total = totalMins(plan);
@@ -381,8 +385,7 @@ function wireSetup(sheet: HTMLElement) {
   wrap.addEventListener("pointermove", e => { if (drag) fromPoint(e); });
   const up = () => { drag = false; wrap.classList.remove("dragging"); };
   wrap.addEventListener("pointerup", up); wrap.addEventListener("pointercancel", up);
-  wrap.addEventListener("keydown", e => {
-    if (e.target !== wrap) return;
+  ring.addEventListener("keydown", e => {
     const d = e.key === "ArrowUp" || e.key === "ArrowRight" ? 5 : e.key === "ArrowDown" || e.key === "ArrowLeft" ? -5 : e.key === "PageUp" ? 15 : e.key === "PageDown" ? -15 : 0;
     if (d) { e.preventDefault(); setMins(Math.max(5, plan.focus + d)); }
     if (e.key === "Enter") { e.preventDefault(); start(); }
@@ -410,7 +413,7 @@ function wireSetup(sheet: HTMLElement) {
   wireSound(sheet, true);
   $("#fStart", sheet)!.onclick = start;
   refresh();
-  setTimeout(() => wrap.focus({ preventScroll: true }), 50);
+  setTimeout(() => ring.focus({ preventScroll: true }), 50);
 }
 
 /** In setup a sound plays as a preview while the sheet is open; while running it changes the session's sound. */
@@ -442,17 +445,17 @@ function drawRunning(full: boolean) {
         </div>
         <div class="fcright">
           ${x.goal ? `<section><h3>Working on</h3><p class="fcgoal">${esc(x.goal)}</p></section>` : ""}
-          <section><h3>Marked this session</h3>${marks.length ? `<ul class="fcmarks">${marks.slice(-5).reverse().map(m => `<li><i></i>${esc((m.text || m.draft || "A marker").slice(0, 110))}</li>`).join("")}</ul>${marks.length > 5 ? `<small class="fcmore">and ${marks.length - 5} more</small>` : ""}` : `<p class="fcnone">Nothing yet. Select text in a note to add a marker.</p>`}</section>
+          <section><h3>Marked this session</h3>${marks.length ? `<ul class="fcmarks">${marks.slice(-5).reverse().map(m => `<li>${sealOf(m)}${esc((m.text || m.draft || "A marker").slice(0, 110))}</li>`).join("")}</ul>${marks.length > 5 ? `<small class="fcmore">and ${marks.length - 5} more</small>` : ""}` : `<p class="fcnone">Nothing yet. Select text in a note to add a marker.</p>`}</section>
           <section><h3>Sound</h3>${soundRow(x.sound, x.vol)}</section>
-          <section><h3>While it runs</h3>
+          <section><h3>While it runs</h3><div class="fcopts">
             <label class="fcopt"><input type="checkbox" id="fQuiet" ${x.quiet ? "checked" : ""}><span><b>Quiet screen</b></span></label>
             ${student ? `<label class="fcopt"><input type="checkbox" id="fHold" ${x.hold ? "checked" : ""}><span><b>Hold alerts</b></span></label>` : ""}
             <label class="fcopt"><input type="checkbox" id="fChime" ${x.chime ? "checked" : ""}><span><b>Chime</b></span></label>
-            ${driftOpt(x.drift !== false)}
+            ${driftOpt(x.drift !== false)}</div>
           </section>
         </div>
       </div>
-      <footer class="fcfoot"><div class="fcrun"><b id="fcFocused">${dur(Math.floor(focusedSoFar(x) / 60000))}</b><small>focused so far</small></div><div class="fcrun"><b>${marks.length}</b><small>marker${marks.length === 1 ? "" : "s"}</small></div>${x.mode === "cycles" ? `<div class="fcpips" aria-label="Rounds">${Array.from({ length: x.rounds }, (_, i) => `<i class="${i + 1 < x.round || (i + 1 === x.round && x.phase === "break") ? "done" : i + 1 === x.round ? "now" : ""}"></i>`).join("")}</div>` : ""}</footer>`;
+      <footer class="fcfoot"><div class="fcrun"><b id="fcFocused">${dur(Math.floor(focusedSoFar(x) / 60000))}</b><small>focused so far</small></div><div class="fcrun"><b>${marks.length}</b><small>marker${marks.length === 1 ? "" : "s"}</small></div>${x.mode === "cycles" ? `<div class="fcpips" role="img" aria-label="Rounds">${Array.from({ length: x.rounds }, (_, i) => `<i class="${i + 1 < x.round || (i + 1 === x.round && x.phase === "break") ? "done" : i + 1 === x.round ? "now" : ""}"></i>`).join("")}</div>` : ""}</footer>`;
     $("#fcClose", sheet)!.onclick = () => closeSheet();
     $("#fPause", sheet)!.onclick = pause;
     $("#fAdd", sheet)!.onclick = addFive;
@@ -468,6 +471,7 @@ function drawRunning(full: boolean) {
     if (!r || !$("#focusSheet")) return;
     const l = r.phaseEnd - (r.paused ?? now()), f = clamp(l / Math.max(1, r.phaseEnd - r.phaseStart), 0, 1), a = f * Math.PI * 2;
     $("#fcArc", sheet)?.setAttribute("d", arc(f));
+    $("#fcSun", sheet)?.setAttribute("cy", sunAt(f));
     const h = $("#fcHead", sheet); if (h) { h.setAttribute("cx", (150 + R0 * Math.sin(a)).toFixed(2)); h.setAttribute("cy", (150 - R0 * Math.cos(a)).toFixed(2)); }
     const big = $("#fcBig", sheet); if (big) big.textContent = clock(l);
     const fo = $("#fcFocused", sheet); if (fo) fo.textContent = dur(Math.floor(focusedSoFar(r) / 60000));

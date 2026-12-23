@@ -1,6 +1,7 @@
 import { understanding } from "./editor/journey";
 import { courseColor, courseName, liveMarkers, liveNotes, note, state } from "./store";
 import type { Marker } from "./types";
+import { sealOf } from "./icons";
 import { $, agoLong, esc } from "./util";
 import { setPendingOpen, TYPE_INFO } from "./editor/markerBox";
 
@@ -60,8 +61,8 @@ export function openSearch(openNote: (id: string) => void) {
   panel = document.createElement("div");
   panel.className = "searchwrap";
   panel.innerHTML = `<div class="searchbox" role="dialog" aria-label="Search your markers">
-    <div class="qrow"><svg class="qglass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><input id="qIn" placeholder="Search passages, drafts, answers, connections…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
-    <label class="unresolved-filter"><input type="checkbox" id="qUnresolved"> Unresolved and working-through markers</label>
+    <div class="qrow"><svg class="qglass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><input id="qIn" placeholder="Search passages, drafts, answers, connections…" autocomplete="off" spellcheck="false" aria-label="Search"><button class="rsclose" id="qClose" aria-label="Close search (Esc)">×</button></div>
+    <label class="unresolved-filter"><input type="checkbox" id="qUnresolved"> Only the ones I'm still working on</label>
     <div class="qres" id="qRes"></div></div>`;
   document.body.appendChild(panel);
   const inp = $("#qIn", panel) as HTMLInputElement, res = $("#qRes", panel)!;
@@ -76,7 +77,7 @@ export function openSearch(openNote: (id: string) => void) {
     } else {
       const r = search(q,onlyUnresolved.checked);
       if(onlyUnresolved.checked)r.notes=[];
-      res.innerHTML = (r.markers.length ? `<div class="qhead">Markers · ${r.markers.length}</div>${r.markers.map(h => row(h, terms)).join("")}` : "")
+      res.innerHTML = (r.markers.length ? `<div class="qhead">${r.markers.length} marker${r.markers.length === 1 ? "" : "s"}</div>${r.markers.map(h => row(h, terms)).join("")}` : "")
         + (r.notes.length ? `<div class="qhead">Notes</div>${r.notes.map(n => `<button class="qrow2" data-note="${n.id}"><i class="qdot" style="background:${courseColor(n.courseId)}"></i><span><b>${esc(n.title)}</b><small>${esc(courseName(n.courseId))} · opened ${agoLong(n.openedAt)}</small></span></button>`).join("")}` : "")
         || `<p class="qempty">Nothing matches “${esc(q)}”.</p>`;
     }
@@ -86,16 +87,17 @@ export function openSearch(openNote: (id: string) => void) {
   };
   const row = (h: Hit, terms: string[]) => {
     const n = note(h.m.noteId);
-    return `<button class="qrow2" data-m="${h.m.id}" data-type="${h.m.type}"><i class="qdot marker" data-mastery="${h.m.mastery}"></i><span>
+    return `<button class="qrow2" data-m="${h.m.id}" data-type="${h.m.type}">${sealOf(h.m)}<span>
       <b>${terms.length ? snippet(h.m.text || h.text, terms) : esc((h.m.text || h.text).slice(0, 140))}</b>
       ${terms.length && h.field !== "Passage" ? `<em>${esc(h.field)}: ${snippet(h.text, terms)}</em>` : ""}
-      <small>${esc(courseName(n?.courseId))} / ${esc(n?.title || "")} · ${agoLong(h.m.updatedAt)}</small></span></button>`;
+      <small>${esc(courseName(n?.courseId))} · ${esc(n?.title || "")} · ${agoLong(h.m.updatedAt)}</small></span></button>`;
   };
   const go = (b: HTMLElement | undefined) => {
     if (!b) return;
     if (b.dataset.m) { const m = state.markers.get(b.dataset.m); if (!m) return; setPendingOpen(m.id); closeSearch(); openNoteFn(m.noteId); }
     else if (b.dataset.note) { closeSearch(); openNoteFn(b.dataset.note); }
   };
+  $("#qClose", panel)!.onclick = closeSearch;
   onlyUnresolved.onchange = draw;
   inp.oninput = draw;
   inp.onkeydown = e => {
@@ -106,9 +108,9 @@ export function openSearch(openNote: (id: string) => void) {
       items[sel]?.classList.add("on");
       items[sel]?.scrollIntoView({ block: "nearest" });
     } else if (e.key === "Enter") { e.preventDefault(); go(items[sel]); }
-    else if (e.key === "Escape") closeSearch();
   };
   res.onclick = e => go((e.target as Element).closest<HTMLElement>("button") || undefined);
+  panel.addEventListener("keydown", e => { if (e.key === "Escape") closeSearch(); });
   panel.addEventListener("pointerdown", e => { if (e.target === panel) closeSearch(); });
   draw();
   inp.focus();

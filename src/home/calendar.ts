@@ -5,6 +5,7 @@ import { recallable } from "../study";
 import { esc, reducedMotion, toast } from "../util";
 import { canListen, listen, MIC, type Listening } from "../voice";
 import { hear, type Heard } from "../voiceDate";
+import { ic } from "../icons";
 import type { EntryKind } from "../types";
 
 /* The calendar. A chip on the home screen's top line says what's next; tapping it opens the calendar over the screen.
@@ -85,9 +86,9 @@ function draw(sheet: HTMLElement) {
   const strip = week.map((k, i) => {
     const items = (byDay.get(k) || []).filter(x => x.kind !== "note"), r = recall.get(k) || 0;
     return `<button class="cwk ${i === 0 ? "isnow" : ""} ${k === picked ? "picked" : ""}" data-day="${k}" aria-pressed="${k === picked}" aria-label="${fmtDay(k, { weekday: "long", month: "long", day: "numeric" })}: ${items.length} item${items.length === 1 ? "" : "s"}${r ? `, ${r} to recall` : ""}">
-      <span class="cwhead"><b>${i === 0 ? "Today" : i === 1 ? "Tomorrow" : fmtDay(k, { weekday: "short" })}</b><em>${new Date(`${k}T00:00:00`).getDate()}</em></span>
+      <span class="cwhead"><b>${i === 0 ? "Today" : fmtDay(k, { weekday: "short" })}</b><em>${new Date(`${k}T00:00:00`).getDate()}</em></span>
       <span class="cwitems">${items.slice(0, 3).map(x => `<span class="cwi ${x.done ? "done" : ""}" style="--c:${x.color}" data-kind="${x.kind}">${x.time ? `<u>${esc(fmtTime(x.time))}</u>` : ""}${esc(x.title)}</span>`).join("")}${items.length > 3 ? `<span class="cwmore">+${items.length - 3} more</span>` : ""}${!items.length ? `<span class="cwfree">Free</span>` : ""}</span>
-      <span class="cwfoot">${r ? `<span class="cwrec" title="${r} marker${r === 1 ? "" : "s"} to recall">↻ ${r}</span>` : ""}<span class="cwload" style="--n:${Math.min(items.length, 5)}"></span></span></button>`;
+      ${r ? `<span class="cwrec" title="${r} marker${r === 1 ? "" : "s"} to recall">${ic("restore")}${r} to recall</span>` : ""}</button>`;
   }).join("");
   // the month
   const first = new Date(y, mo, 1).getDay(), days = new Date(y, mo + 1, 0).getDate();
@@ -103,13 +104,13 @@ function draw(sheet: HTMLElement) {
   const comingUp = open(all).filter(x => x.date > picked).slice(0, 4);
   const kinds = kindsHere(); if (!kinds.includes(addKind)) addKind = "deadline";
   const ph: Record<string, string> = { deadline: "What's due?", exam: "Which exam?", event: "What's happening?", study: "What will you study?" };
-  sheet.innerHTML = `<header class="cshead"><div><span class="rskick">Calendar</span><h2 id="calH">${month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h2></div>
-      <div class="csnav"><button class="calnav" data-cal="-1" aria-label="Previous month">‹</button><button class="calnav" data-cal="0">Today</button><button class="calnav" data-cal="1" aria-label="Next month">›</button>
+  sheet.innerHTML = `<header class="cshead"><div class="cstitle"><h2 id="calH">${month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h2></div>
+      <div class="csmove"><button class="calnav" data-cal="-1" aria-label="Previous month">${ic("back")}</button><button class="calnav" data-cal="0">Today</button><button class="calnav" data-cal="1" aria-label="Next month">${ic("forward")}</button></div>
         ${canListen() ? `<button class="vbar" id="calVoice" aria-label="Say it: tap, then say what and when"><span class="vmic">${MIC}</span><span class="vtxt"><b>Say it</b><small>${example()}</small></span></button>` : ""}
-        <button class="rsclose" id="calClose" aria-label="Close the calendar (Esc)">×</button></div></header>
+        <button class="rsclose" id="calClose" aria-label="Close the calendar (Esc)">×</button></header>
     <div id="calHeard"></div>
-    <div class="cweek" aria-label="The next seven days">${strip}</div>
     <div class="csbody">
+      <div class="cweek" role="group" aria-label="The next seven days">${strip}</div>
       <div class="cmonth"><div class="calgrid" role="group" aria-label="Days">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => `<em>${d}</em>`).join("")}${cells.join("")}</div></div>
       <aside class="cdaypanel" aria-label="${fmtDay(picked, { weekday: "long", month: "long", day: "numeric" })}">
         <h3>${picked === today ? "Today" : fmtDay(picked, { weekday: "long" })}<small>${fmtDay(picked, { month: "long", day: "numeric" })}${picked !== today ? ` · ${when(picked)}` : ""}</small></h3>
@@ -123,7 +124,7 @@ function draw(sheet: HTMLElement) {
             ${courses.length > 1 || getRole() === "student" ? `<select id="calCourse" aria-label="${groupWord(true)}"><option value="">${addKind === "exam" ? `Which ${groupWord()}?` : `Any ${groupWord()}`}</option>${courses.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>` : ""}</div>
           ${addKind === "event" || addKind === "study" ? `<label class="crepeat"><input type="checkbox" id="calRepeat"> Every week</label>` : ""}
           <div class="cacts"><button class="btn primary">Add to ${picked === today ? "today" : fmtDay(picked, { weekday: "short", month: "short", day: "numeric" })}</button>
-            <button type="button" class="btn" id="calNote" title="A new note, kept on this day">Write a note for this day</button></div>
+            <button type="button" class="btn" id="calNote" title="A new note, kept on this day">Write a note</button></div>
           ${addKind === "exam" ? `<button type="button" class="linkbtn expastelink" id="calPaste">Paste all your exam dates from your AI</button>` : ""}
         </form>
         ${comingUp.length ? `<h4>After this</h4><div class="callist small">${comingUp.map(x => `<button class="cnext" data-day="${x.date}" style="--c:${x.color}"><i></i><span>${esc(x.title)}</span><small>${when(x.date)}</small></button>`).join("")}</div>` : ""}
@@ -235,7 +236,7 @@ export function openCalendar() {
     sheet.animate([{ transform: "translateY(24px) scale(.97)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 380, easing: "cubic-bezier(.2,.9,.3,1.1)" });
     sheet.querySelectorAll<HTMLElement>(".cwk").forEach((c, i) => c.animate([{ transform: "translateY(14px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 360, delay: 90 + i * 40, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }));
   }
-  sheet.querySelector<HTMLElement>(".cwk.today")?.focus({ preventScroll: true });
+  sheet.querySelector<HTMLElement>(".cwk.isnow")?.focus({ preventScroll: true });
 }
 export function closeCalendar(now = false) {
   talking?.cancel(); talking = null;

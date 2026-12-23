@@ -226,6 +226,7 @@ npm test               # builds, then runs every check below (CI runs the same o
 | `tests/e2e.cjs`, `tests/regressions.cjs` | the marker flows, dial, recall and earlier bug fixes in a real browser (AI mocked) |
 | `tests/small-screens.cjs` | home and the note on phones, phones on their side and iPads: the marker card's editor and foot, the one-row format bar, link tags off the words, the first note on an empty dial, the latest marker's flag, 44px taps (`ENGINE=webkit` runs it in Safari's engine) |
 | `tests/layers.cjs` | what sits over what (notices under dialogs, toasts over everything, the marker card's buttons over its resize corners), one close button with a 44px target, and no bare app-level z-index; the scale is `src/tokens.css`, the rules are in `docs/design-system-plan.md` |
+| `tests/sheets.cjs` | every study sheet at phone, iPad and laptop sizes: nothing runs off the side, no words under 11px, 44px touch targets, and no lesson notice over a sheet or a game; Marker Rush with a phone held sideways |
 | `tests/safety.cjs` | strict backup restore, markers that survive deleting their passage, exam reminders, the sandboxed calculator |
 | `tests/sync.cjs` | against a fake Supabase: offline edits survive restarts and sign-out, accounts stay separate, two devices editing one note keep both versions |
 | `tests/sql/run.sh` | `supabase/schema.sql` on real Postgres: revision checks, row isolation, AI limits, once-a-day recall points (needs local Postgres) |

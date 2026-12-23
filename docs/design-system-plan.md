@@ -16,7 +16,7 @@ twelve of them in 33 themes, light and dark, for contrast. "Fixed" means fixed i
    it, which the map had already worked around for itself. *Fixed for both.*
 4. **Unreadable text on screens the accessibility suite never opens.** Course folders failed in every theme (3.1:1 at worst),
    the calendar's "to recall" counts in 41 of 66 (1.7:1 at worst), its past days in 28, a live lesson's label in 33, and
-   "2 to recall" under a folder was yellow on white. *Fixed. The suite still needs to open these screens (workstream B).*
+   "2 to recall" under a folder was yellow on white. *Fixed, and `tests/a11y.cjs` opens these screens in every theme now.*
    Still open, over gradients the checker can't measure: Recall's white-on-orange "Show answer" and its faint "0 of 5 key ideas" (B).
 5. **Close was five different buttons:** a bare 24px ×, 32, 36, 38 and 40px circles, none with a 44px target. *Fixed: one button.*
    The map, the shelf and Cram keep a labelled "Close" pill, since they are full views rather than sheets.
@@ -103,6 +103,9 @@ What changed: wherever a dot stood in for a marker on home and in the note (card
 segmented control and one switch in place of five; drawn icons for Review's tiles; 44px targets in Focus, Calendar and Search; raw colours,
 radii and shadows replaced by tokens. *Done when* `tests/a11y.cjs` also opens Focus, Recall, Calendar, Courses, Search, Crew, Classes and the
 marker card in every theme, light and dark, and passes; nothing in these files is under 11px or under 44px to a finger.
+*Built.* The sheets share the learning map's scenery: `--sky`, `--sun` and `--quiet` (words over them) are set once at the top of
+`src/study.css`, and `--hill` takes the course's colour. Words on scenery are `--ink` or `--quiet`, never `--muted`. A marker listed outside a
+note is drawn with `sealOf` / `sealRow` (`src/icons.ts`). `tests/sheets.cjs` checks sizes, targets and overflow.
 
 **C. People, settings and notices.** `src/people.css` (Classes, Settings, Themes, notices), `src/friends/`, `src/settings.ts`,
 `src/themePicker.ts`, `src/devSwitch.ts`, `src/home/classes.ts`, `src/home/liveNotice.ts`, `src/paperPicker.ts`, `src/feedbackSheet.css`, new `tests/notices.cjs`. One
