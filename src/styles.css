@@ -1092,10 +1092,9 @@ button.moutlabel { border: 0; background: none; padding: 0; font: 11px var(--mon
 @keyframes spark { from { transform: translate(0, 0) rotate(0); opacity: 1; } to { transform: translate(var(--x), var(--y)) rotate(160deg) scale(.2); opacity: 0; } }
 
 /* ---------- Resizing the marker card: pull any side or corner and it behaves like something elastic ---------- */
-/* the handles lie over the card but under its buttons: the head's and foot's own controls always win the tap */
-.wshead > button { position: relative; z-index: 5; }
-.wsfoot { pointer-events: none; } .wsfoot > * { pointer-events: auto; }
-.mws > .wsresize { position: absolute; z-index: 4; border: 0; padding: 0; background: transparent; touch-action: none; }
+/* the handles lie over the card but under its head's buttons; the foot's padding keeps its own clear of them */
+.wshead > button { position: relative; z-index: 21; }
+.mws > .wsresize { position: absolute; z-index: 20; border: 0; padding: 0; background: transparent; touch-action: none; }
 .wsresize-n, .wsresize-s { left: 28px; right: 28px; height: 10px; cursor: ns-resize; } .wsresize-n { top: 0; } .wsresize-s { bottom: 0; }
 .wsresize-e, .wsresize-w { top: 28px; bottom: 28px; width: 10px; cursor: ew-resize; } .wsresize-e { right: 0; } .wsresize-w { left: 0; }
 /* corners are generous: the card's own rounding eats the outer few pixels */

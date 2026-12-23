@@ -11,7 +11,7 @@ twelve of them in 33 themes, light and dark, for contrast. "Fixed" means fixed i
 1. **Notices sat on top of dialogs.** A session summary or an update showed over Settings and Search; a challenge showed over
    Pro and Crew. There were 52 different z-indexes from -1 to 2200, each picked to beat the last one. *Fixed: one scale.*
 2. **The marker card's resize corner took the tap meant for its ×,** on a mouse and on a finger. The same clash was patched for
-   ••• in #87 by moving the button. *Fixed at the cause: the handles lie under the card's buttons.*
+   ••• in #87 by moving the button. *Fixed: the head's buttons lie over the handles.*
 3. **A toast was hidden behind New note, the focus chips and Compare.** *Fixed.* A folder's shelf also had the edge tabs drawn over
    it, which the map had already worked around for itself. *Fixed for both.*
 4. **Unreadable text on screens the accessibility suite never opens.** Course folders failed in every theme (3.1:1 at worst),
