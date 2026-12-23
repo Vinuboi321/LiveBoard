@@ -1,4 +1,5 @@
 import "./fonts/fonts.css";
+import "./tokens.css";
 import "./styles.css";
 import "./editor/markers.css";
 import { applyTheme, initTheme, isDark, onTheme, setProCheck, toggleTheme } from "./theme";
