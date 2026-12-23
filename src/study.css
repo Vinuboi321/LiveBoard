@@ -828,7 +828,7 @@ body:has(.fcback) .focuscue { display: none; }
 .driftchip[data-state="undone"]::before { background: transparent; box-shadow: none; border: 1px solid currentColor; }
 /* one stack at the bottom: while the chip is up, a toast rises above it (the notices do too, in people.css) instead of
    landing behind it (the chip is 50px tall, plus a 12px gap) */
-body:has(.driftchip) :is(#toast, .pagedone) { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px); }
+body:has(.driftchip) :is(#toast, .pagedone, .livenotice) { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px); }
 
 .sessiondone:has(.driftstrip) { max-height: calc(100dvh - 86px - env(safe-area-inset-bottom)); overflow-y: auto; }
 .driftstrip {
