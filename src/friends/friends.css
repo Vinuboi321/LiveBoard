@@ -553,7 +553,7 @@
 .frrank .ic { width: 16px; height: 16px; color: var(--mark); vertical-align: -3px; }
 .frplace .ic { color: var(--mark); vertical-align: -2px; }
 .frbreak .ic { width: 11px; height: 11px; vertical-align: -1px; } .frbreak span { margin-left: 6px; }
-.frtag.crew { background: color-mix(in srgb, var(--good) 16%, transparent); color: color-mix(in srgb, var(--good) 75%, var(--ink)); }
+.frtag.crew { background: color-mix(in srgb, var(--good) 16%, transparent); color: color-mix(in srgb, var(--good) 45%, var(--ink)); }
 .frduel { display: inline-grid; place-items: center; } .frduel .ic { width: 15px; height: 15px; }
 .frfeed .fe .ic { width: 15px; height: 15px; color: var(--cobalt); }
 .frburst { font-size: 22px; line-height: 0; }

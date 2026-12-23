@@ -29,7 +29,7 @@
 .sai::before { content: ""; flex: none; width: 10px; height: 10px; margin-top: 5px; border-radius: 50% 0 50% 50%; border: 1.5px solid currentColor; }
 .sai.on { color: var(--ink); } .sai.on::before { background: var(--good); border-color: var(--good); }
 .sheetbody .sdelete { background: none; border-style: dashed; }
-.sheetbody .legalrow { padding: 4px var(--s-4) 0; }
+.sheetbody .legalrow { padding: 4px var(--s-4) 0; } .sheetbody .legalrow a { color: color-mix(in srgb, var(--cobalt) 75%, var(--ink)); }
 /* a course: its name has the line to itself, so it can always be read; its exam date and class go under it */
 #classes .crow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 6px 10px 10px 16px; border-radius: var(--r-card); border-left-width: 8px; }
 .cname { grid-column: 1 / -1; min-width: 0; width: 100%; min-height: 40px; border: 1px solid transparent; background: none; border-radius: var(--r-control); padding: 4px 8px; margin-left: -9px; font: 650 var(--fs-body) var(--display); letter-spacing: .01em; text-overflow: ellipsis; }
@@ -39,7 +39,7 @@
 
 .restorebox { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--wash, rgba(0,0,0,.03)); }
 .restorebox p { margin: 0 0 8px; }
-.crow .exam { display: inline-flex; align-items: center; gap: 6px; font: 500 var(--fs-label) var(--display); color: var(--muted); }
+.crow .exam { display: inline-flex; align-items: center; gap: 6px; font: 500 var(--fs-label) var(--display); color: color-mix(in srgb, var(--muted) 80%, var(--ink)); }
 .crow :is(.exam, .goal) input { min-height: 36px; min-width: 0; font-size: 13px; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--paper); color: var(--ink); }
 .crow .goal { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 12px; color: var(--muted); }
 .crow .goal .cgoal { width: 130px; }
