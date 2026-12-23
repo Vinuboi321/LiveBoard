@@ -244,7 +244,7 @@ const checks = {
 
   async "every size, awkward notes"(b) {
     const { ctx, p } = await seeded(b, { viewport: { width: 1280, height: 800 }, colorScheme: "light" }, smallData());
-    for (const [w, h] of [[1280, 800], [834, 1194], [390, 844], [667, 375], [507, 1194]]) {
+    for (const [w, h] of [[1280, 800], [1032, 1376], [834, 1194], [761, 1000], [390, 844], [320, 568], [667, 375], [932, 430], [507, 1194]]) {
       await p.setViewportSize({ width: w, height: h }); await openMap(p);
       await clean(p, `${w}×${h}`);
       if (w === 1280) {
@@ -255,6 +255,17 @@ const checks = {
         await p.evaluate(sel => document.querySelector(sel).click(), plant(id)); await p.waitForSelector(".mapnote.on", { state: "attached" });
         const seen = await p.evaluate(() => { const c = document.querySelector("#mapCanvas").getBoundingClientRect(), m = document.querySelector(".mapnote.on .mapmark").getBoundingClientRect(); return m.top >= c.top && m.bottom <= c.bottom && m.width >= 44; });
         const f = await p.evaluate(() => { const w = [...document.querySelectorAll(".mapnote.on .mapwords")].map(e => e.getBoundingClientRect()); return w.some((a, i) => a.left < 0 || a.right > innerWidth || w.some((b, j) => j < i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)); });
+        const head = await p.evaluate(() => {
+          const out = [], parts = [...document.querySelectorAll(".maphead h2, #mapBack, .mapzoom button, #mapClose")].map(e => [e.dataset.zoom || e.id || "title", e.getBoundingClientRect(), e]), H = document.querySelector(".maphead").getBoundingClientRect();
+          parts.forEach(([n, r, e], i) => {
+            if (r.width < 40 || r.left < 0 || r.right > innerWidth || r.bottom > H.bottom + 1) out.push(`${n} doesn't fit`);
+            if (e.id !== "mapTitle" && !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) out.push(`${n} is covered`);
+            if (e.id === "mapBack" && (e.scrollWidth > e.clientWidth + 1 || r.height > 46)) out.push("Whole map wraps");
+            for (let j = 0; j < i; j++) { const q = parts[j][1]; if (r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1) out.push(`${n} is on ${parts[j][0]}`); }
+          });
+          return out;
+        });
+        ok(!head.length, `${w}×${h}: with ${id} open, its title, Whole map, the zoom buttons and Close each have their place${head.length ? ": " + head.join(", ") : ""}`);
         ok(seen && !f, `${w}×${h}: ${id} opens on its first marker, with room for every marker's words`);
         await p.keyboard.press("Escape");
       }

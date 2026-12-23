@@ -9,23 +9,23 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
 const day = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
 const LONG = "The membrane decides what passes in and out of the cell, and it does so without spending energy whenever it can. ".repeat(13).trim(); // about 1,500 characters
 
-async function open(b, width, height, { empty = false, ai = false, thread = false } = {}) {
+async function open(b, width, height, { empty = false, ai = false, thread = false, title = "Membranes", course = "Biology", pilot = false } = {}) {
   const ctx = await b.newContext({ viewport: { width, height }, serviceWorkers: "block", reducedMotion: "reduce", hasTouch: true, isMobile: true });
   await ctx.addInitScript(day => { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", day); }, day);
   const p = await ctx.newPage(); p.setDefaultTimeout(9000);
   p.on("pageerror", e => errs.push(`pageerror: ${e.message}`));
   await p.route("**/api/marker", r => r.fulfill({ json: { ai } }));
   await p.goto(BASE); await p.waitForSelector("#dial");
-  await p.evaluate(({ empty, thread, LONG }) => new Promise((res, rej) => {
+  await p.evaluate(({ empty, thread, LONG, title, course }) => new Promise((res, rej) => {
     const now = Date.now(), r = indexedDB.open("liveboard");
     r.onsuccess = () => {
       const t = r.result.transaction(["courses", "notes", "markers"], "readwrite"), put = (s, o) => t.objectStore(s).put(o);
       for (const s of ["courses", "notes", "markers"]) t.objectStore(s).clear();
-      put("courses", { id: "c", name: "Biology", color: "#2EC4B6", updatedAt: now });
+      put("courses", { id: "c", name: course, color: "#2EC4B6", updatedAt: now });
       if (!empty) {
         const mk = id => `<span data-marker="${id}">`, pin = id => `<span data-pin="${id}"></span>`;
         const n = (id, title, html, k) => put("notes", { id, courseId: "c", title, kind: "blank", doc: null, html, plain: title, createdAt: now - k * 1000, updatedAt: now, openedAt: now - k * 1000 });
-        n("n1", "Membranes", `<p>${mk("m1")}The membrane decides what passes</span>${pin("m1")} in and out of the cell. Channels, pumps and carriers each move something different across it, and most of them only open when they are told to.</p><p>${mk("m2")}Osmosis is the movement of water</span>${pin("m2")} toward the side with more dissolved in it, which is why a cell in salt water shrinks and a cell in pure water swells.</p><p>${mk("m4")}Closed out words</span>${pin("m4")} stay readable.</p>`, 1);
+        n("n1", title, `<p>${mk("m1")}The membrane decides what passes</span>${pin("m1")} in and out of the cell. Channels, pumps and carriers each move something different across it, and most of them only open when they are told to.</p><p>${mk("m2")}Osmosis is the movement of water</span>${pin("m2")} toward the side with more dissolved in it, which is why a cell in salt water shrinks and a cell in pure water swells.</p><p>${mk("m4")}Closed out words</span>${pin("m4")} stay readable.</p>`, 1);
         n("n2", "Transport", `<p>${mk("m3")}${LONG}</span>${pin("m3")}</p>`, 2);
         const m = (id, noteId, text, o = {}) => put("markers", { id, noteId, type: "question", text, thread: [], recallQ: "Why?", recallA: "Because", mastery: 0, due: now - 1000, ivl: 1, links: [], linkNoteId: null, closedAt: null, detachedAt: null, draft: null, createdAt: now - 9000, updatedAt: now, ...o });
         m("m1", "n1", "The membrane decides what passes", { linkNoteId: "n2", links: ["m3"], createdAt: now - 10, ...(thread ? { thread: [{ role: "user", text: "Explain this simpler", at: now }, { role: "marker", text: LONG.slice(0, 460), at: now }] } : {}) }); m("m2", "n1", "Osmosis is the movement of water", { linkNoteId: "n2" });
@@ -33,9 +33,10 @@ async function open(b, width, height, { empty = false, ai = false, thread = fals
       }
       t.oncomplete = () => { r.result.close(); res(); }; t.onerror = () => rej(t.error);
     };
-  }), { empty, thread, LONG });
+  }), { empty, thread, LONG, title, course });
   await p.reload(); await p.waitForSelector("#dial");
   await p.waitForFunction(() => typeof document.querySelector("#rvBtn")?.onclick === "function"); await p.waitForTimeout(600);
+  if (pilot) await p.evaluate(() => { document.documentElement.dataset.pilot = ""; const f = document.createElement("button"); f.id = "feedbackBtn"; f.className = "btn feedbackbtn"; f.innerHTML = "<span>Feedback</span>"; document.querySelector(".top .searchbtn").before(f); }); // as src/pilot.ts adds it
   return { ctx, p };
 }
 const toNote = async (p, id, pin) => { await p.evaluate(id => { location.hash = "#note-" + id; }, id); await p.waitForSelector(`#editor .pin[data-pin="${pin}"]`); await p.waitForTimeout(500); };
@@ -109,6 +110,83 @@ async function wide(b, width, height, ai) {
   await ctx.close();
 }
 
+const LONG_TITLE = "Membranes and the regulation of transport across cells during cellular respiration and photosynthesis";
+/** The marker card's type menu, open: nothing in it is cut by the card, and its last row can be reached. */
+async function menu(b, width, height, ai) {
+  const at = `at ${width}x${height}${ai ? " with AI" : ""}`, { ctx, p } = await open(b, width, height, { ai });
+  await toNote(p, "n1", "m1");
+  await p.evaluate(() => document.querySelector('#editor .pin[data-pin="m1"]').click()); await p.waitForSelector(".mws"); await p.waitForTimeout(700);
+  await p.evaluate(() => document.querySelector("#mMore").click()); await p.waitForTimeout(150);
+  const r = await p.evaluate(() => {
+    const m = document.querySelector("#mMenu"), M = m.getBoundingClientRect(), C = document.querySelector(".mws").getBoundingClientRect();
+    const hit = e => { const q = e.getBoundingClientRect(); return [.03, .5, .97].every(x => e.contains(document.elementFromPoint(q.left + q.width * x, q.top + q.height / 2))); };
+    m.scrollTop = 0; const first = hit(m.querySelector("button")); m.scrollTop = m.scrollHeight; const last = hit(document.querySelector("#mDel"));
+    return { left: Math.round(M.left - C.left), right: Math.round(C.right - M.right), top: Math.round(M.top - C.top), first, last, cut: [...m.querySelectorAll("button")].filter(e => e.scrollWidth > e.clientWidth + 1).length };
+  });
+  ok(r.left >= 0 && r.right >= 0 && r.top >= 0 && r.first && r.last && !r.cut, `the marker type menu is whole inside the card ${at} ${JSON.stringify(r)}`);
+  await ctx.close();
+}
+
+/** A note with a long title: its marker seals keep off the words, and what's at its top takes a 44px tap. */
+async function noteTop(b, width, height, retitle) {
+  const at = `at ${width}x${height}${retitle ? ", long title and course" : ""}`, { ctx, p } = await open(b, width, height, retitle ? { title: LONG_TITLE, course: "Advanced Placement Biology" } : { title: LONG_TITLE });
+  await toNote(p, "n1", "m1"); await p.waitForFunction(() => document.querySelector("#pfp i")).catch(() => {});
+  const r = await p.evaluate(() => {
+    const q = s => { const e = document.querySelector(s), r = e?.getBoundingClientRect(); return r?.width && r.height ? r : null; }, over = (a, b) => a && b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const seals = [...document.querySelectorAll("#pfp i")].map(e => e.getBoundingClientRect()).filter(r => r.width), bad = [];
+    for (const s of ["#ptitle", "#backBtn", "#moreBtn", "#courseWrap", ".marker1", "#toolbar"]) if (seals.some(r => over(r, q(s)))) bad.push(s);
+    return { bad, off: seals.some(r => r.right > innerWidth || r.left < 0), n: seals.length };
+  });
+  ok(!r.bad.length && !r.off, `a note's marker seals keep off its title and buttons ${at} (${r.n} seals)` + (r.bad.length ? ": on " + r.bad.join(", ") : ""));
+  const s = await small(p, ".ptop :is(#backBtn, #moreBtn, #courseBtn, #dropBtn, #markTools)");
+  ok(!s.length, `what's at the top of a note takes a 44px tap ${at}` + (s.length ? ": " + s.join(", ") : ""));
+  await ctx.close();
+}
+
+/** The top line on home in each state the Focus timer has: nothing off the screen or on something else, and 44px taps. */
+async function header(b, width, height, pilot) {
+  const at = `at ${width}x${height}${pilot ? " with the Feedback button" : ""}`, { ctx, p } = await open(b, width, height, { pilot });
+  const look = async what => {
+    const r = await p.evaluate(() => {
+      const out = [], all = [...document.querySelectorAll("header.top :is(button, a)")].filter(e => e.offsetWidth).map(e => [e.id || e.className, e.getBoundingClientRect(), e]);
+      all.forEach(([n, r, e], i) => {
+        if (r.left < 0 || r.right > innerWidth) out.push(`${n} is off the side by ${Math.round(Math.max(-r.left, r.right - innerWidth))}px`);
+        else if (!e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) out.push(`${n} can't be tapped`);
+        for (let j = 0; j < i; j++) if (r.left < all[j][1].right - 1 && all[j][1].left < r.right - 1) out.push(`${n} is on ${all[j][0]}`);
+      });
+      const t = document.querySelector("#focusBtn .fbt"), box = document.querySelector("#focusBtn").getBoundingClientRect(), x = t.getBoundingClientRect();
+      if (x.width && (x.right > box.right || x.left < box.left || x.height > 24)) out.push("the time doesn't fit its button");
+      if (document.documentElement.scrollWidth > innerWidth) out.push(`the page is ${document.documentElement.scrollWidth}px wide`);
+      return out;
+    });
+    ok(!r.length, `the top line fits ${what} ${at}` + (r.length ? ": " + r.join(", ") : ""));
+  };
+  const sheet = async () => { await p.evaluate(() => document.querySelector("#focusBtn").click()); await p.waitForSelector("#focusSheet"); };
+  const shut = async () => { await p.keyboard.press("Escape"); await p.waitForSelector("#focusSheet", { state: "detached" }); await p.waitForTimeout(100); };
+  await look("with no timer");
+  if (!pilot) { const s = await small(p, "header.top :is(#discussionJoin, #settingsBtn, #focusBtn, #rvBtn)"); ok(!s.length, `Focus, Review, Classes and Settings take a 44px tap ${at}` + (s.length ? ": " + s.join(", ") : "")); }
+  for (const mins of ["25", "150"]) {
+    await sheet(); await p.fill("#fMinsIn", mins);
+    await p.evaluate(() => document.querySelectorAll("#fQuiet:checked, #fHold:checked").forEach(e => e.click())); // a quiet screen has no top line to check
+    await p.evaluate(() => document.querySelector("#fStart").click()); await p.waitForSelector("#focusSheet", { state: "detached" }); await p.waitForTimeout(200);
+    await look(`with ${mins} minutes running`);
+    await sheet(); await p.evaluate(() => document.querySelector("#fPause").click()); await shut();
+    await look(`with ${mins} minutes paused`);
+    await sheet(); await p.evaluate(() => document.querySelector("#fEnd").click()); await p.waitForSelector(".sessiondone"); await p.evaluate(() => document.querySelector("#sdNo").click()); await p.waitForTimeout(200);
+  }
+  // a break, with markers counted: the same button, as the timer writes it
+  await p.evaluate(() => { const f = document.querySelector("#focusBtn"); f.classList.add("on", "brk"); f.querySelector(".fbt").innerHTML = '<span class="fbw">Break </span>14:59'; f.querySelector(".fbn").textContent = "12"; });
+  await look("on a break");
+  // the sync line comes and goes with every save: it can be read, and nothing moves or is covered
+  const tall = () => p.evaluate(() => document.querySelector("header.top").offsetHeight), was = await tall();
+  await p.evaluate(() => { const y = document.querySelector("#syncState"); y.textContent = "Offline · 3 changes saved on this device"; y.hidden = false; });
+  await look("on a break and offline");
+  const y = await p.evaluate(() => { const y = document.querySelector("#syncState"), r = y.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), whole: y.scrollWidth <= y.clientWidth + 1, on: r.left >= 0 && r.right <= innerWidth && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === y }; });
+  const under = await small(p, "header.top :is(#discussionJoin, #settingsBtn, #focusBtn, #rvBtn)");
+  ok(y.whole && y.on && y.h < 30 && await tall() === was && !under.length, `the sync line can be read there without moving or covering anything ${at} ${JSON.stringify(y)} ${under}`);
+  await ctx.close();
+}
+
 async function note(b, width, height) {
   const at = `at ${width}x${height}`, { ctx, p } = await open(b, width, height);
   await toNote(p, "n1", "m1");
@@ -179,6 +257,9 @@ async function fresh(b, width, height) {
     () => card(b, 667, 375, "n1", "m1", "on its side"), () => card(b, 852, 393, "n1", "m1", "on its side"), () => card(b, 932, 430, "n1", "m1", "on its side"),
     () => card(b, 375, 667, "n1", "m4", "closed out"), () => card(b, 393, 852, "n2", "m3", "with a long passage"), () => card(b, 852, 393, "n2", "m3", "with a long passage"),
     () => wide(b, 852, 393), () => wide(b, 667, 375), () => wide(b, 852, 393, true), () => wide(b, 667, 375, true),
+    () => menu(b, 667, 375), () => menu(b, 667, 375, true), () => menu(b, 852, 393), () => menu(b, 375, 667), () => menu(b, 568, 320),
+    () => noteTop(b, 667, 375), () => noteTop(b, 667, 375, true), () => noteTop(b, 568, 320, true), () => noteTop(b, 852, 393, true), () => noteTop(b, 375, 667, true), () => noteTop(b, 320, 568), () => noteTop(b, 600, 900), () => noteTop(b, 834, 1194, true),
+    () => header(b, 320, 568), () => header(b, 375, 667), () => header(b, 390, 844), () => header(b, 430, 932), () => header(b, 507, 1194), () => header(b, 667, 375), () => header(b, 834, 1194), () => header(b, 375, 667, true), () => header(b, 430, 932, true),
     () => note(b, 390, 844), () => note(b, 375, 667), () => note(b, 820, 1180),
     () => home(b, 390, 844), () => home(b, 375, 667), () => home(b, 820, 1180), () => home(b, 852, 393), () => home(b, 320, 568),
     () => fresh(b, 390, 844), () => fresh(b, 375, 667), () => fresh(b, 852, 393)

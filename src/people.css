@@ -151,7 +151,7 @@
 /* ---------- Notices: one tray (src/notices.ts) ----------
    Each is a mark, what happened, one button and a way to put it off. They stack, the most pressing at the top; on a phone,
    either way up, one shows at a time and the edges of the ones waiting show under it. */
-#notices { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: var(--z-notice); display: grid; gap: 10px; width: min(400px, calc(100vw - 24px)); pointer-events: none; }
+#notices { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + var(--chip, 0px)); z-index: var(--z-notice); display: grid; gap: 10px; width: min(400px, calc(100vw - 24px)); pointer-events: none; }
 body > :is(.livenotice, .duelnotice, .updatebar, .claimbar) { position: fixed; right: 16px; bottom: 16px; z-index: var(--z-notice); } /* until the tray picks it up */
 #notices > * { position: relative; inset: auto; transform: none; z-index: auto; pointer-events: auto; width: auto; max-width: none; margin: 0; display: var(--shown, grid); grid-template-columns: 36px minmax(0, 1fr) auto auto; align-items: center; gap: 2px 12px; padding: 12px 10px 12px 14px;
   border: 1px solid var(--line); border-radius: var(--r-pop); background: var(--paper); color: var(--ink); box-shadow: var(--lift-notice); font-size: var(--fs-control); line-height: 1.3; animation: lnin var(--t-arrive) var(--ease); }
@@ -179,7 +179,7 @@ body > :is(.livenotice, .duelnotice, .updatebar, .claimbar) { position: fixed; r
 #notices[data-more]:not([data-more="0"])::before { content: ""; position: absolute; display: none; z-index: -1; left: 10px; right: 10px; bottom: -6px; height: 40px; border: 1px solid var(--line); border-radius: 0 0 var(--r-pop) var(--r-pop); background: color-mix(in srgb, var(--ink) 5%, var(--paper)); }
 #notices[data-more="2"]::before { box-shadow: 0 6px 0 -1px color-mix(in srgb, var(--ink) 11%, var(--paper)); }
 @media (max-width: 620px), (max-height: 500px) {
-  #notices { right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(20px, env(safe-area-inset-bottom, 0px)); }
+  #notices { right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + var(--chip, 0px)); }
   #notices > * ~ * { position: absolute; inset: 0; visibility: hidden; }
   #notices[data-more]:not([data-more="0"])::before { display: block; }
   #notices .btn { min-height: var(--tap); }
@@ -188,9 +188,14 @@ body > :is(.livenotice, .duelnotice, .updatebar, .claimbar) { position: fixed; r
 body:is(.focushold, :has([data-playing], [aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback, .rsback)) #notices { visibility: hidden; --shown: none; }
 /* a finished page has its moment first, where the two would meet */
 @media (max-width: 1240px) { body:has(.pagedone) #notices { opacity: 0; visibility: hidden; } }
-body:has(.driftchip) #notices { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px); }
+/* The "Marked where you drifted" chip (study.css) shares the bottom of the screen. An open card, sheet or menu keeps its
+   controls clear of it: the chip waits (so does its time, in focusDrift.ts) and comes back after. While it shows,
+   everything else down there moves up by --chip (it's 50px tall, plus a 12px gap): the tray as one, never a notice in it. */
+body:has([data-playing], [aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback, .rsback, .themepop, :is(.notemenu, .markmenu):not([hidden])) .driftchip { visibility: hidden; }
+body:has(.driftchip):not(:has([data-playing], [aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback, .rsback, .themepop, :is(.notemenu, .markmenu):not([hidden]))) { --chip: 62px; }
+body:has(.driftchip):not(:has([data-playing])) :is(#toast, .pagedone) { bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + var(--chip, 10px)); }
 /* and a toast shows above them, where it would land on them */
-@media (max-width: 1240px) { body:has(#notices > *):not(:has([data-playing], [aria-modal="true"], .mws)) #toast { bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + var(--notices, 0px) + 14px); } }
+@media (max-width: 1240px) { body:has(#notices > *):not(:has([data-playing], [aria-modal="true"], .mws)) #toast { bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + var(--notices, 0px) + var(--chip, 0px) + 14px); } }
 @media (prefers-reduced-motion: reduce) { #notices > * { animation: none; } }
 .pill.addpill { background: var(--muted); color: #fff; }
 .crow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 6%, var(--paper)); }

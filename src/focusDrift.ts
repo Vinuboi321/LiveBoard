@@ -1,4 +1,5 @@
 import { $, esc } from "./util";
+import { seenFor } from "./notices";
 
 /* Focus drift: when attention slips during a Focus block, a "Lost me here" marker is dropped at the passage the student
    was on, and the end of the session shows where in the note attention went. Everything here runs on the device.
@@ -15,7 +16,8 @@ import { $, esc } from "./util";
    profile, the Focus log or the parents' counts.
 
    Markup hooks (plain styles in study.css; Astra restyles):
-   - `.driftchip` (role="status", aria-live="polite"), fixed, shown for CHIP_MS when the student comes back:
+   - `.driftchip` (role="status", aria-live="polite"), fixed, on screen for CHIP_MS when the student comes back (it waits,
+       and so does its time, while a card, sheet or menu is open):
        `.driftchiptxt` "Marked where you drifted", `button.driftundo` "Undo". After Undo: `data-state="undone"`.
    - In the session summary (`.sessiondone`): `section.driftstrip` with `h3.drifth` "Where you drifted",
        `p.driftcount`, then per note `div.driftnote` > `small.driftname` (note title) + `div.driftbar` (the note's length,
@@ -157,15 +159,14 @@ function chip(undo: () => Promise<void>) {
   c.className = "driftchip"; c.setAttribute("role", "status"); c.setAttribute("aria-live", "polite");
   c.innerHTML = `<span class="driftchiptxt">Marked where you drifted</span><button type="button" class="driftundo">Undo</button>`;
   document.body.appendChild(c);
-  let gone = setTimeout(() => c.remove(), CHIP_MS);
+  seenFor(c, CHIP_MS, () => { if (!c.dataset.state) c.remove(); });
   const b = $("button", c) as HTMLButtonElement;
   b.onclick = async () => {
-    b.disabled = true; clearTimeout(gone);
+    b.disabled = true; c.dataset.state = "undone";
     await undo().catch(() => {});
-    c.dataset.state = "undone";
     $(".driftchiptxt", c)!.textContent = "Removed";
     b.remove();
-    gone = setTimeout(() => c.remove(), 1600);
+    setTimeout(() => c.remove(), 1600);
   };
 }
 
