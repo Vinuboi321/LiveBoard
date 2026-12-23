@@ -9,11 +9,12 @@ import { Placeholder } from "@tiptap/extensions";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
 import { Diagram, MarkerMark, MarkerOutput, Picture, Pin, repaintAll } from "./extensions";
 import { isPicture, NOTE_PICTURE_BUDGET, shrink } from "./picture";
-import { aiAvailable, closeBox, contextActions, openBox, runIntent, setOpenNote, setPendingOpen, takePendingOpen, TYPE_INFO } from "./markerBox";
+import { aiAvailable, closeBox, contextActions, openBox, runIntent, sealRow, setOpenNote, setPendingOpen, takePendingOpen, TYPE_INFO } from "./markerBox";
 import { dropFreeMarker, giveOutputIds, markRange, moveFreeMarker, outputsInDoc, pdfLayer, pinIds, setEditor } from "./ops";
 import { courseColor, deleteNote, keepUnsaved, liveCourses, liveMarkers, markersOf, newCourse, newMarker, note, onChange, onRemote, patchNote, putMarker, putMeta, putNote, recordOpened, reconcilePins, state } from "../store";
 import type { Marker, Note, Paper } from "../types";
 import { fingerprint, gradeMarker } from "../study";
+import { inkState, sealSVG } from "./markerInk";
 import { findCandidates, type Candidate } from "./suggest";
 import { $, armButton, debounce, esc, toast, uid } from "../util";
 import { stripMarkers } from "../sync";
@@ -149,9 +150,10 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       ${n.from ? `<button class="sheetx" id="sheetClose" aria-label="Close this page and go back to its marker" title="Back to the marker (Esc)">×</button>` : ""}
       ${originBar(n)}
       ${backlinks.length ? `<div class="backlinks">Linked from ${backlinks.map(m => { const src = note(m.noteId); return src ? `<button data-open="${src.id}">${esc(src.title)}</button>` : ""; }).join("")}</div>` : ""}
-      <div class="hint" id="hint">${n.pdf ? "Select words on a page to add a marker, or tap <b>+ Marker</b> to drop one on a picture or diagram." : "Select text to add a marker, or tap <b>+ Marker</b> to drop one anywhere."}</div>
-      <div class="sughint" id="sugHint" hidden></div>
+      ${n.pdf ? `<div class="hint" id="hint">Select words on a page to add a marker, or tap <b>+ Marker</b> to drop one on a picture or diagram.</div>` : ""}
       <div class="editorwrap" id="ewrap"><svg class="strings" id="strings" aria-hidden="true"></svg><div id="editor"></div><div class="stringtags" id="stringTags"></div><div class="rail" id="rail" role="region" aria-label="Markers on this page"></div></div>
+      <div class="sughint" id="sugHint" hidden></div>
+      ${n.pdf ? "" : `<div class="hint under" id="hint"><i class="homeseal" data-type="explain" data-mastery="1" aria-hidden="true">${sealSVG("explain", "1")}</i><span>Select any words to put a marker on them, or tap <b>+ Marker</b> to drop one anywhere.</span></div>`}
       <button class="tapzone" id="tapzone" aria-label="Add a line at the end">Tap here to keep writing</button>
       <button class="addpage" id="addPage" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Add page</button>
     </article>`;
@@ -956,7 +958,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   document.addEventListener("keydown", onTestKey);
   cleanup.push(() => document.removeEventListener("keydown", onTestKey));
 
-  /* ----- suggested markers: dashed dots in the margin where a passage looks worth marking ----- */
+  /* ----- suggested markers (their line is under the page, so it never pushes the words down as it comes and goes): dashed dots in the margin where a passage looks worth marking ----- */
   let candidates: Candidate[] = [];
   const NOSUG = "lb-nosuggest";
   const sugOff = () => { try { return (JSON.parse(localStorage.getItem(NOSUG) || "[]") as string[]).includes(id); } catch { return false; } };
@@ -1023,7 +1025,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       let y = p.getBoundingClientRect().top - wrapTop;
       if (y < lastY + 14) y = lastY + 14;
       lastY = y;
-      return `<button class="rdot${m.closedAt ? " closed" : ""}" data-id="${m.id}" data-type="${m.type}" data-mastery="${m.mastery}" style="top:${y}px" title="${esc(TYPE_INFO[m.type].label)}${m.text ? ": " + esc(m.text.slice(0, 60)) : ""}" aria-label="Open ${esc(TYPE_INFO[m.type].label)} marker"></button>`;
+      return `<button class="rdot${m.closedAt ? " closed" : ""}" data-id="${m.id}" data-type="${m.type}" data-mastery="${m.mastery}" style="top:${y}px" title="${esc(TYPE_INFO[m.type].label)}${m.text ? ": " + esc(m.text.slice(0, 60)) : ""}" aria-label="Open ${esc(TYPE_INFO[m.type].label)} marker">${sealSVG(m.type, inkState(m))}</button>`;
     }).join("");
     // suggestions sit on the same rail as dashed dots, kept clear of the real ones
     const taken = pins.map(p => p.getBoundingClientRect().top - wrapTop);
@@ -1040,7 +1042,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     layoutStrings();
     const ms = markersOf(id);
     const pfp = $("#pfp");
-    if (pfp) pfp.innerHTML = fingerprint(id, 24);
+    if (pfp) pfp.innerHTML = sealRow(fingerprint(id, innerWidth <= 720 ? 3 : 24));
     const tb = $("#testBtn");
     // Test me starts from the menu; the header only shows it while a test is running, as the way out
     if (tb) tb.hidden = !testing;
@@ -1061,6 +1063,34 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     }
   }
   /* ----- strings: a thin thread between connected markers ----- */
+  type Room = { l: number; t: number; r: number; b: number; bare?: boolean };
+  /** Where a link's tag can lie without covering a word: beside its marker, then after its paragraph's last line, in
+      full or as just the arrow; then after one of the next paragraphs; and at last the page's margin. */
+  function roomFor(pin: HTMLElement, a: { x: number; y: number }, title: string, wr: DOMRect, put: Room[]): Room {
+    const H = 24, full = Math.min(220, 24 + 6.9 * (Math.min(28, title.length) + 2)), W = wr.width - 22; // the rail keeps the right edge
+    const blocks: Element[] = [], words: Room[] = [], ends: { x: number; y: number }[] = [];
+    let top: Element | null = pin.closest("#editor .ProseMirror > *");
+    if (top?.previousElementSibling) blocks.push(top.previousElementSibling);
+    for (let i = 0; top && i < 4; i++, top = top.nextElementSibling) blocks.push(top);
+    for (const b of blocks) {
+      const range = document.createRange(); range.selectNodeContents(b);
+      let last: Room | null = null;
+      for (const r of range.getClientRects()) {
+        if (r.width < 2 || r.height < 8) continue;
+        const s = { l: r.left - wr.left - 4, t: r.top - wr.top, r: r.right - wr.left + 4, b: r.bottom - wr.top };
+        words.push(s);
+        if (!last || s.b > last.b + 4 || (Math.abs(s.b - last.b) <= 4 && s.r > last.r)) last = s;
+      }
+      if (last && (b.compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_PRECEDING || b.contains(pin))) ends.push({ x: last.r + 8, y: (last.t + last.b) / 2 });
+    }
+    const free = (s: Room) => s.l >= 0 && s.r <= W && ![...words, ...put].some(o => o.l < s.r && o.r > s.l && o.t < s.b - 2 && o.b > s.t + 2);
+    const at = (x: number, y: number, w: number, bare = false): Room => ({ l: x, t: y - H / 2, r: x + w, b: y + H / 2, bare });
+    const tries = (from: typeof ends, by: boolean) => [false, true].flatMap(bare => { const w = bare ? 32 : full; return [...(by ? [at(a.x + 26, a.y + 2, w, bare), at(a.x - 26 - w, a.y + 2, w, bare)] : []), ...from.map(e => at(e.x, e.y, w, bare))]; });
+    for (const s of [...tries(ends.slice(0, 1), true), ...tries(ends.slice(1), false)]) if (free(s)) return s;
+    let y = a.y + 26;
+    while (put.some(o => o.bare && Math.abs((o.t + o.b) / 2 - y) < 28)) y += 28;
+    return at(wr.width - 34, y, 32, true);
+  }
   function layoutStrings() {
     const svg = $("#strings") as SVGSVGElement | null, tags = $("#stringTags");
     const wrap = $("#ewrap");
@@ -1078,7 +1108,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     const center = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2 - wr.left, y: r.top + r.height / 2 - wr.top }; };
     const dots = new Map<string, HTMLElement>();
     document.querySelectorAll<HTMLElement>("#editor .pin[data-pin]").forEach(el => dots.set(el.dataset.pin!, el));
-    const seen = new Set<string>();
+    const seen = new Set<string>(), put: Room[] = [...dots.values()].map(el => { const r = el.getBoundingClientRect(); return { l: r.left - wr.left - 3, t: r.top - wr.top - 3, r: r.right - wr.left + 3, b: r.bottom - wr.top + 3 }; });
     let paths = "", tagHtml = "", gi = 0;
     const color = (t: string) => getComputedStyle(document.documentElement).getPropertyValue(`--t-${t}`).trim() || "#8338EC";
     for (const [mid, el] of dots) {
@@ -1103,12 +1133,13 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
             <g class="string" data-a="${mid}" data-b="${oid}" filter="url(#fuzz)"><path class="sline" d="${d}" stroke="url(#${g})"/><path class="sfiber" d="${d}" stroke="url(#${g})" transform="translate(0 -.8)"/><path class="sfiber b" d="${d}" stroke="url(#${g})" transform="translate(0 .8)"/></g>`;
         } else if (note(other.noteId) && !note(other.noteId)!.deleted) {
           // the other end lives in another note: a short dangling thread ending in a tag
-          const left = a.x > wr.width * 0.55; // near the right edge, the thread swings down and to the left
-          const ex = left ? a.x - 64 : a.x + 64, ey = a.y + 30 + (gi % 3) * 22;
+          const title = note(other.noteId)!.title, at = roomFor(el, a, title, wr, put);
+          put.push(at);
+          const ex = at.l > a.x ? at.l : at.r < a.x ? at.r : (at.l + at.r) / 2, ey = (at.t + at.b) / 2;
           gi++;
           const d = `M${a.x.toFixed(1)} ${a.y.toFixed(1)} Q${((a.x + ex) / 2).toFixed(1)} ${(ey + 16).toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
           paths += `<g class="string out" data-a="${mid}" filter="url(#fuzz)"><path class="sline" d="${d}" stroke="${color(m.type)}"/><path class="sfiber" d="${d}" stroke="${color(m.type)}"/></g>`;
-          tagHtml += `<button class="stringtag ${left ? "toleft" : ""}" data-open-marker="${oid}" data-type="${other.type}" style="left:${ex}px;top:${ey}px" title="Linked to a point in ${esc(note(other.noteId)!.title)}">↗ ${esc(note(other.noteId)!.title.slice(0, 28))}</button>`;
+          tagHtml += `<button class="stringtag${at.bare ? " bare" : ""}" data-open-marker="${oid}" data-type="${other.type}" style="left:${at.l.toFixed(1)}px;top:${ey.toFixed(1)}px;width:${(at.r - at.l).toFixed(1)}px" aria-label="Linked to a point in ${esc(title)}" title="Linked to a point in ${esc(title)}"><span>↗${at.bare ? "" : ` ${esc(title.slice(0, 28))}`}</span></button>`;
         }
       }
     }

@@ -78,7 +78,7 @@ last is on top. The home dial still uses 100 to 620 inside the page; workstream 
 ## Workstreams
 
 The learning map (`src/home/map.ts`, `src/home/map.css`, `src/home/mapModel.ts`, `src/home/mapGarden.ts`) was redesigned separately (PR #90), so no
-workstream touches it. The old map's side column rules that it left unused are still in `src/styles.css`; A removes them.
+workstream touches it. The old map's side column rules are gone (A).
 
 They share no files, so they can run at the same time. `src/styles.css` was cut up first, without changing a rule, so that each has
 its own stylesheet. They load in this order, right after `src/styles.css`: `src/home/home.css`, `src/editor/note.css`, `src/study.css`,
@@ -87,12 +87,15 @@ on one element ends up on its other side. A few rules stayed in `src/styles.css`
 `src/styles.css` belongs to A: B and C ask A for a change there, or write it in their own file. The Recall sheet is split the same way: B has
 its look (`src/study.css`), A its markup (`src/home/home.ts`).
 
-**A. Home and the note.** `src/styles.css`, `src/tokens.css`, `src/home/home.css` and `src/editor/note.css`, `src/home/home.ts`,
+**A. Home and the note** (done)**.** `src/styles.css`, `src/tokens.css`, `src/home/home.css` and `src/editor/note.css`, `src/home/home.ts`,
 `src/home/bezel.ts`, `src/home/shelf.ts`, `src/home/folders.ts`, `src/editor/noteView.ts`,
 `src/editor/formatBar.ts`, `src/editor/markerBox.ts`, `src/editor/markers.css`, `tests/layers.cjs`. The dial
 in a layer of its own; a one-row format bar on phones; the top line's four sets of rules made into one; empty home and
 empty note. *Done when* a new student's home and first note look finished at 390 and 1280; the note's first line is in the top third
 of a phone screen; `styles.css` holds only the base, the themes and shared components.
+What changed: wherever a dot stood in for a marker on home and in the note (cards, the hub, the margin, the pin), its own seal is drawn
+(`.homeseal`, `sealRow`); the dial is one layer (`z-index: 6`) with the map's sun behind it; phones and short windows are checked by
+`tests/small-screens.cjs`. `src/home/sky.ts` stays: Crew and Parents still draw with it, so its rules stay too.
 
 **B. Sheets and study.** `src/study.css` (Focus, Recall, Calendar, Courses, Cram, Search), `src/session.ts`,
 `src/home/calendar.ts`, `src/home/rotunda.ts`, `src/home/cram.ts`, `src/search.ts`, `src/review/`, `src/pro/`, `src/icons.ts`, `tests/a11y.cjs`. One sheet header; one
@@ -114,7 +117,7 @@ larger than when it started; `tests/layers.cjs` passes.
 Each workstream fixes its own in the first commits of its own PR, before anything else. There is no separate PR for them.
 
 - **A:** the marker card loses its editor and foot in landscape; the empty dial's "New folder" over the hub; the latest marker's label off
-  the left edge on phones; 44px targets for the header, format bar, edge tabs and folder colours.
+  the left edge on phones; 44px targets for the header, format bar, edge tabs and folder colours. Fixed, each with a check in `tests/small-screens.cjs`.
 - **B:** Marker Rush's question and answers apart in landscape; a long search term running out of the no-results sheet; the calendar's arrows
   under 44px.
 - **C:** a course name cut to four letters in Settings at 375; a quiz notice over a live lesson; the DEV button over Settings' backup button.

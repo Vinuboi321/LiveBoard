@@ -227,9 +227,10 @@ const words = p => p.evaluate(() => { const out = [], w = document.createTreeWal
     await ctx.close();
   }
 
-  /* ----- a marker low on a phone's page: its card is short, and every type is still in reach of a finger ----- */
+  /* ----- a card pulled short on a phone, by a marker low on the page: it stays short, and every type is still in reach of a finger ----- */
   {
     const { ctx, p } = await open(b, grid, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    await p.evaluate(() => localStorage.setItem("lb-card-size", JSON.stringify({ width: 366, height: 340 }))); await p.reload(); await p.waitForSelector('#editor .pin[data-pin="question-2"]'); await p.waitForTimeout(400);
     const cdp = await ctx.newCDPSession(p);
     await p.evaluate(() => { const e = document.querySelector('#editor .pin[data-pin="question-2"]'); scrollBy(0, e.getBoundingClientRect().top - 440); e.click(); });
     await p.waitForSelector(".mws"); await p.waitForTimeout(400);
