@@ -6,9 +6,9 @@ const errs = [];
 const fs = require("fs");
 const axe = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const day = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
-const run = async (p, label, scope, rules = {}) => {
+const run = async (p, label, scope) => {
   if (!await p.evaluate(() => !!window.axe)) await p.addScriptTag({ content: axe });
-  const r = await p.evaluate(async ([selector, rules]) => (await axe.run(selector || document, { runOnly: ["wcag2a", "wcag2aa"], rules })).violations.map(v => ({ id: v.id, impact: v.impact, n: v.nodes.length, ex: v.nodes.slice(0, 3).map(n => n.target.join(" ") + " :: " + (n.failureSummary || "").split("\n").slice(1, 2).join("").slice(0, 110)) })), [scope, rules]);
+  const r = await p.evaluate(async selector => (await axe.run(selector || document, { runOnly: ["wcag2a", "wcag2aa"] })).violations.map(v => ({ id: v.id, impact: v.impact, n: v.nodes.length, ex: v.nodes.slice(0, 3).map(n => n.target.join(" ") + " :: " + (n.failureSummary || "").split("\n").slice(1, 2).join("").slice(0, 110)) })), scope);
   if (r.length) { errs.push(label); console.log(`FAIL ${label}`); for (const v of r) console.log(`  - ${v.id} (${v.impact}) x${v.n}\n      ${v.ex.join("\n      ")}`); }
   else console.log(`ok   ${label}: no WCAG A/AA problems`);
 };
@@ -261,7 +261,7 @@ const checkSheets = async (b, pals) => {
       const { ctx, p } = await openSeeded(b, w, h, { touch, pro: true, errs, ...opts });
       try {
         await p.evaluate(() => localStorage.setItem("lb-own-colour", "#E8590C"));
-        await go(p); await p.waitForTimeout(300); await run(p, at, sel, NO_SCENERY.test(name) ? { "scrollable-region-focusable": { enabled: false } } : {});
+        await go(p); await p.waitForTimeout(300); await run(p, at, sel);
         for (const pal of pals) for (const dark of [false, true]) {
           await p.emulateMedia({ colorScheme: dark ? "dark" : "light", reducedMotion: "reduce" });
           await p.evaluate(v => { localStorage.setItem("lb-palette", v); dispatchEvent(new StorageEvent("storage", { key: "lb-palette" })); document.getAnimations().forEach(a => { try { a.finish(); } catch { /* endless */ } }); }, pal || "violet");

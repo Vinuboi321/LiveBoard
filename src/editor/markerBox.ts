@@ -5,7 +5,7 @@ import { mdToHtml, mdToNoteHtml } from "../md";
 import { reading } from "./pdfRead";
 import { course, courseName, liveMarkers, liveNotes, newMarker, newNote, note, putCourse, putMarker, putNote, state, onChange } from "../store";
 import type { Marker, MarkerType, Mastery, Note, Paper, ThreadMsg } from "../types";
-import { $, agoLong, armButton, DAY, debounce, esc, htmlText, toast } from "../util";
+import { $, agoLong, armButton, DAY, debounce, esc, htmlText, keyScroll, toast } from "../util";
 import { repaintAll, setOpenMarker } from "./extensions";
 import { inkState, inkVars, sealSVG, TYPE_NAME } from "./markerInk";
 import { getRole } from "../role";
@@ -335,6 +335,7 @@ function render() {
     </div>`;
   bindCommon();
   bindTab();
+  keyScroll(ws.querySelector(".wsanchor blockquote"));
   spinArc(arcWas);
   // the tab underline slides from where it was; a new tab's content steps in from the side you moved toward
   const now = ws.querySelector<HTMLElement>('.wstabs [aria-selected="true"]'), tabs = ws.querySelector<HTMLElement>(".wstabs"), bodyEl = $("#wsBody", ws);
