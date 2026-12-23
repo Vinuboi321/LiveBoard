@@ -13,15 +13,13 @@
 .sheetbody section { padding: 12px 0 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
 .sheetbody h3 { margin: 0; font: 600 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .sheetbody p { margin: 0; }
-.crow { display: flex; align-items: center; gap: 8px; }
-.cname { flex: 1; min-width: 0; border: 1px solid transparent; background: none; border-radius: 8px; padding: 5px 8px; font: 600 13px var(--mono); }
-.cname:focus { border-color: var(--line); background: var(--desk); }
-@media (hover: hover) { .cname:hover { border-color: var(--line); background: var(--desk); } }
+/* a course: its name has the line to itself, so it can always be read; its exam date and class go under it */
+#classes .crow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 8px 10px 10px 14px; border-left-width: 6px; }
+.cname { grid-column: 1 / -1; min-width: 0; width: 100%; min-height: 40px; border: 1px solid transparent; background: none; border-radius: var(--r-control); padding: 4px 8px; margin-left: -8px; font: 650 var(--fs-body) var(--display); letter-spacing: .01em; text-overflow: ellipsis; }
+.cname:focus { border-color: var(--line); background: var(--paper); }
+@media (hover: hover) { .cname:hover { border-color: var(--line); background: var(--paper); } }
 .code { font: 700 13px var(--mono); letter-spacing: .12em; background: color-mix(in srgb, var(--cobalt) 12%, var(--paper)); color: var(--cobalt); padding: 3px 8px; border-radius: 8px; user-select: all; }
 
-/* Signed-out notes prompt */
-.claimbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: var(--z-notice); width: min(520px, calc(100vw - 24px)); background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; box-shadow: var(--lift-notice); }
-.claimbar p { margin: 0 0 10px; font-size: 14px; }
 .restorebox { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--wash, rgba(0,0,0,.03)); }
 .restorebox p { margin: 0 0 8px; }
 .crow .exam { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
@@ -29,12 +27,11 @@
 .crow .goal { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 12px; color: var(--muted); }
 .crow .goal input { font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); }
 .crow .goal .cgoal { width: 130px; }
-#classes.noclass .crow { flex-wrap: wrap; }
+#classes .goal { grid-column: 1 / -1; }
 /* the note's course picker (.clist further down) floats; the list in Settings sits in the page */
 #classes .clist { position: static; padding: 0; max-height: none; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; animation: none; }
 .examask { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .examask label { display: grid; gap: 4px; font-size: 13px; flex: 1; }
-.updatebar { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: var(--z-notice); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; box-shadow: var(--lift-notice); font-size: 14px; max-width: calc(100vw - 24px); }
 .thread { fill: none; stroke: #fff; stroke-width: 1; stroke-dasharray: 2 4; opacity: .26; transition: opacity .2s; }
 .thread.on { opacity: .9; stroke-dasharray: none; }
 .skykey i.ln { width: 16px; height: 0; border: 0; border-top: 1.5px dashed rgba(255, 255, 255, .7); border-radius: 0; }
@@ -131,18 +128,50 @@
 }
 @media (prefers-reduced-motion: reduce) { .bpulse, .lnpulse, .bdot { animation: none; } .btab { transition: none; } }
 
-/* the live-lesson notice at the side of the screen (src/home/liveNotice.ts) */
-.livenotice { position: fixed; right: 18px; bottom: 18px; z-index: var(--z-notice); display: flex; align-items: center; gap: 12px; max-width: min(380px, calc(100vw - 36px)); padding: 12px 12px 12px 16px; border-radius: 16px; background: var(--paper); color: var(--ink); border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--line)); box-shadow: var(--lift-notice); animation: lnin .45s cubic-bezier(.2, .9, .25, 1.15); }
-@keyframes lnin { from { transform: translateX(120%); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .livenotice { animation: none; } }
-.lntext { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.lntext small { color: color-mix(in srgb, var(--bad) 72%, var(--ink)); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lntext b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lntext span { color: var(--muted); font-size: 12px; }
+/* ---------- Notices: one tray (src/notices.ts) ----------
+   Each is a mark, what happened, one button and a way to put it off. They stack, the most pressing at the top; on a phone,
+   either way up, one shows at a time and the edges of the ones waiting show under it. */
+#notices { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: var(--z-notice); display: grid; gap: 10px; width: min(400px, calc(100vw - 24px)); pointer-events: none; }
+#notices > * { position: relative; inset: auto; transform: none; z-index: auto; pointer-events: auto; width: auto; max-width: none; margin: 0; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; align-items: center; gap: 2px 12px; padding: 12px 10px 12px 14px;
+  border: 1px solid var(--line); border-radius: var(--r-pop); background: var(--paper); color: var(--ink); box-shadow: var(--lift-notice); font-size: var(--fs-control); line-height: 1.3; animation: lnin var(--t-arrive) var(--ease); }
+@keyframes lnin { from { transform: translateY(18px); opacity: 0; } }
+#notices .btn { min-height: 40px; padding-inline: 16px; }
+#notices :is(b, .lntext b) { font: 650 var(--fs-body)/1.25 var(--display); letter-spacing: -.01em; }
+.lntext { display: grid; gap: 1px; min-width: 0; }
+.lntext b { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.lntext small { font: 600 var(--fs-label)/1.3 var(--display); overflow-wrap: anywhere; }
+#notices :is(.lntext span, .duelnotice small) { font: 500 var(--fs-label)/1.35 var(--display); color: var(--muted); }
+.livenotice .lntext small { color: color-mix(in srgb, var(--bad) 72%, var(--ink)); }
+.quiznotice .lntext small { color: var(--rim); }
+/* a marker type's colour, made strong enough to read, as on the page (editor/markers.css) */
+.quiznotice, .inked { --dye: color-mix(in oklab, var(--tc) 90%, var(--cobalt)); --rim: color-mix(in oklab, var(--dye) 58%, var(--ink)); --deep: var(--rim); }
+@supports (color: light-dark(oklch(from red min(l, .5) c h), red)) { .quiznotice, .inked { --rim: light-dark(oklch(from var(--dye) min(l, .5) c h), oklch(from var(--dye) max(l, .78) c h)); } }
+/* the mark: a live lesson pulses, a quiz is a question marker's own seal, a classmate is their initial, the rest are a drop of ink */
+.lnpulse { justify-self: center; }
+.quiznotice .wsseal { width: 34px; height: 34px; }
+#notices > :is(.updatebar, .claimbar, .parentask)::before { content: ""; width: 34px; height: 34px; border-radius: 50% 0 50% 50%; background: var(--cobalt); -webkit-mask: var(--sign) center / 20px no-repeat, linear-gradient(#000 0 0); mask: var(--sign) center / 20px no-repeat, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.updatebar { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v13M6 11.500l6 6 6-6'/%3E%3C/svg%3E"); }
+.claimbar, .parentask { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8' r='3.500'/%3E%3Cpath d='M5 19c1-4 4-5.500 7-5.500s6 1.500 7 5.500'/%3E%3C/svg%3E"); }
+#notices > .claimbar { grid-template-columns: 36px minmax(0, 1fr); align-items: start; }
+.claimbar p { margin: 0 0 10px; } .claimbar .row { grid-column: 2; }
+.parentask p { margin: 0; }
+#notices[data-more]:not([data-more="0"])::before { content: ""; position: absolute; display: none; z-index: -1; left: 10px; right: 10px; bottom: -6px; height: 40px; border: 1px solid var(--line); border-radius: 0 0 var(--r-pop) var(--r-pop); background: color-mix(in srgb, var(--ink) 5%, var(--paper)); }
+#notices[data-more="2"]::before { box-shadow: 0 6px 0 -1px color-mix(in srgb, var(--ink) 11%, var(--paper)); }
+@media (max-width: 620px), (max-height: 500px) {
+  #notices { right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(20px, env(safe-area-inset-bottom, 0px)); }
+  #notices > * ~ * { display: none; }
+  #notices[data-more]:not([data-more="0"])::before { display: block; }
+  #notices .btn { min-height: var(--tap); }
+}
+/* what has the screen keeps it: a sheet, a marker's card, a game in play, a focus session. The notices wait and come back */
+body:is(.focushold, :has([data-playing], [aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback, .rsback)) #notices { visibility: hidden; }
+/* a finished page has its moment first, where the two would meet */
+@media (max-width: 1240px) { body:has(.pagedone) #notices { opacity: 0; visibility: hidden; } }
+body:has(.driftchip) #notices { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px); }
+/* and a toast shows above them, where it would land on them */
+@media (max-width: 1240px) { body:has(#notices > *):not(:has([data-playing], [aria-modal="true"], .mws)) #toast { bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + var(--notices, 0px) + 14px); } }
+@media (prefers-reduced-motion: reduce) { #notices > * { animation: none; } }
 .pill.addpill { background: var(--muted); color: #fff; }
-/* a review game in play has the screen: the lesson and quiz notices wait for the round to end, and a toast shows at the
-   top instead of over the answers */
-body:has([data-playing]) .livenotice { display: none; }
 .crow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 6%, var(--paper)); }
 .crow input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--cobalt); flex: none; margin: 0; }
 .crow .ckind { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; margin: 0 4px; }
@@ -151,10 +180,6 @@ body:has([data-playing]) .livenotice { display: none; }
 .crow.done .ctitle { text-decoration: line-through; color: var(--muted); }
 .crow.late { border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); }
 .crow.late small { color: var(--bad); }
-.quiznotice { border-color: color-mix(in srgb, var(--g2) 45%, var(--line)); bottom: 96px; }
-.quiznotice .lntext small { color: color-mix(in srgb, var(--g2) 45%, var(--ink)); }
-.qnmark { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--g2); color: #fff; font: 800 16px var(--display); }
-body.focushold .livenotice, body.focushold .quiznotice { display: none !important; }
 
 /* ---------- new note: pick the paper ---------- */
 .newpaper { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--desk) 55%, rgb(10 8 30 / .45)); -webkit-backdrop-filter: var(--scrim-blur); backdrop-filter: var(--scrim-blur); animation: npfade .18s ease-out; }

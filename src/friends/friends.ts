@@ -7,6 +7,7 @@ import { $, agoLong, esc, toast } from "../util";
 import { myWeek, points, POINTS, weekStart, watchPages, type Tally } from "./progress";
 import { mates, practiceMates, PRACTICE_ME, type CrewInfo, type Link, type Mates } from "./mates";
 import { hasIcon, ic } from "../icons";
+import { seenFor } from "../notices";
 import { qrSvg } from "./qr";
 import { initial, lobby, playDuel, type DuelEnd } from "./duel";
 import { playVsGame, raceChart } from "./vsgame";
@@ -929,11 +930,9 @@ function notice(c: Challenge) {
   el.id = "duelnotice"; el.className = "duelnotice" + (c.live ? " live" : "");
   el.setAttribute("role", "status");
   el.innerHTML = `<span class="frmav">${initial(c.them)}</span><div><b>${esc(c.them)} ${c.live ? `wants to play ${esc(gname(c))} live` : `challenged you to ${esc(gname(c))}`}</b><small>${esc(c.title || gname(c))} · ${c.game === "quiz" ? `${c.questions.length} questions` : esc(GAME_INFO[c.game].blurb)}</small></div>
-    <button class="btn small primary" data-go>${c.live ? `${ic("bolt")} Join` : "Play"}</button><button class="iconbtn" data-x aria-label="Dismiss">${ic("x")}</button>`;
+    <button class="btn small primary" data-go>${c.live ? `${ic("bolt")} Join` : "Play"}</button><button class="lnx" data-x aria-label="Dismiss">×</button>`;
   document.body.appendChild(el);
   el.querySelector<HTMLButtonElement>("[data-go]")!.onclick = () => { el.remove(); openFriends({ tab: "duels", play: c.id }); };
   el.querySelector<HTMLButtonElement>("[data-x]")!.onclick = () => el.remove();
-  const life = c.live ? 60_000 : 15_000;
-  setTimeout(() => el.isConnected && el.classList.add("out"), life);
-  setTimeout(() => el.remove(), life + 600);
+  seenFor(el, c.live ? 60_000 : 15_000, () => { el.classList.add("out"); setTimeout(() => el.remove(), 600); });
 }

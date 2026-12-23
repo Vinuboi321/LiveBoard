@@ -1,7 +1,7 @@
 import { aiHealth } from "./ai";
 import { openFeedback } from "./feedback";
 import { ACCOUNTS } from "./pilot";
-import { blockedCount, course, exportAll, liveCourses, pendingCount, putCourse, putMeta, rekeyRefused, restoreBackup, state, wipeLocal } from "./store";
+import { blockedCount, course, exportAll, liveCourses, pendingCount, putCourse, putMeta, rekeyRefused, restoreBackup, safeColor, state, wipeLocal } from "./store";
 import { createClass, currentUser, deleteAccountData, reuploadAfterErase, signIn, signOut, syncConfigured, verifyCode } from "./sync";
 import { MAX_BACKUP_BYTES, validateBackup } from "./backup";
 import { $, armButton, esc, toast } from "./util";
@@ -72,7 +72,7 @@ export async function openSettings(section?: string, onChanged?: () => void) {
     </section>
     <section id="classes" class="${school ? "" : "noclass"}"><h3>${school ? "Courses and classes" : "Notebooks"}</h3>
       <p class="muted pilothide">${school ? "Share a course as a class to get a class leaderboard. Anyone with the code can join." : "Each notebook has its own colour on the dial. Rename them here, and give one a date when you're getting ready for something: an exam, an interview, a talk."}</p>
-      <div class="clist">${courses.map(c => `<div class="crow" data-id="${c.id}"><span class="dot" style="background:${c.color}"></span><input class="cname" value="${esc(c.name)}" maxlength="32" aria-label="${school ? "Course" : "Notebook"} name">
+      <div class="clist">${courses.map(c => `<div class="crow" data-id="${c.id}" style="--c:${safeColor(c.color)}"><input class="cname" value="${esc(c.name)}" maxlength="32" aria-label="${school ? "Course" : "Notebook"} name">
         ${role === "individual" ? `<span class="goal" role="group" aria-label="What ${esc(c.name)} is getting ready for"><span>Getting ready for</span><input class="cgoal" value="${esc(c.goal || "")}" maxlength="40" placeholder="e.g. AWS exam" aria-label="What you're getting ready for with ${esc(c.name)}"><input type="date" class="cexam" value="${esc(c.examDate || "")}" aria-label="When it is"></span>`
           : `<label class="exam" title="Exam date, used by “remind me before the exam”"><span>Exam</span><input type="date" class="cexam" value="${esc(c.examDate || "")}" aria-label="Exam date for ${esc(c.name)}"></label>`}
         ${c.classCode ? `<span class="code" title="Class code">${esc(c.classCode)}</span>` : `<button class="btn small" data-share="${c.id}" ${user ? "" : "disabled title='Sign in first'"}>Share as class</button>`}</div>`).join("")}</div>

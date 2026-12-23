@@ -419,15 +419,9 @@
 @keyframes ctgain { 40% { transform: scale(1.18) translateX(-6px); } }
 @keyframes ctpts { 0% { transform: translateY(6px) scale(.6); opacity: 0; } 25% { transform: none; opacity: 1; } 100% { transform: translateY(-26px); opacity: 0; } }
 @media (max-width: 520px) { .pagedone { gap: 12px; padding: 14px 14px 12px; bottom: 14px; } .pdpage { width: 56px; height: 70px; padding: 12px 9px 0; gap: 7px; } .pagedone b { font-size: 17px; } }
-.duelnotice { position: fixed; left: 18px; bottom: 18px; z-index: var(--z-notice); display: flex; align-items: center; gap: 10px; max-width: min(440px, calc(100vw - 36px)); padding: 10px 10px 10px 12px; border-radius: 18px;
-  background: var(--paper); border: 1px solid color-mix(in srgb, var(--g6) 45%, var(--line)); box-shadow: 0 24px 60px -20px rgba(8, 8, 30, .5); animation: pdin2 .45s cubic-bezier(.2, .9, .3, 1.3) both; }
-.duelnotice.live { border-color: var(--g1); }
-.duelnotice > div { display: grid; min-width: 0; flex: 1; }
-.duelnotice b { font-size: 13.5px; }
-.duelnotice small { font-size: 12px; color: var(--muted); }
-.duelnotice .frmav { width: 36px; height: 36px; font-size: 16px; flex: 0 0 auto; }
-.duelnotice.out { opacity: 0; transform: translateY(20px); transition: .5s; }
-@keyframes pdin2 { from { transform: translateY(30px); opacity: 0; } }
+.duelnotice > div { display: grid; min-width: 0; }
+.duelnotice .frmav { width: 36px; height: 36px; font-size: 16px; }
+.duelnotice.out { opacity: 0; transition: opacity .5s; }
 
 @media (max-width: 760px) {
   .frduelhero { flex-direction: column; align-items: flex-start; }
@@ -443,7 +437,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .frring, .frtrack i, .frbar, .frpod, .frcrown, .frmedal, .dlc.right,
-  .frscreen, .frsheet, .frcard, .frk, .frempty-art span, .frburst, .frch.live, .frchst, .frcompose, .dlcount, .dlq, .dlav.waiting, .dlspark, .dlemoji, .pagedone, .pdpage, .pdstamp, .pagedone b em, .pdpass, .pdblocks i, .pdconf, #frBtn.gain, #frBtn.gain::after, .duelnotice, .frbadge, .dlp strong.bump { animation: none !important; }
+  .frscreen, .frsheet, .frcard, .frk, .frempty-art span, .frburst, .frch.live, .frchst, .frcompose, .dlcount, .dlq, .dlav.waiting, .dlspark, .dlemoji, .pagedone, .pdpage, .pdstamp, .pagedone b em, .pdpass, .pdblocks i, .pdconf, #frBtn.gain, #frBtn.gain::after, .frbadge, .dlp strong.bump { animation: none !important; }
 }
 .frcompose, .frlock, .frmetric { scroll-margin-top: 64px; }
 
