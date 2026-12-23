@@ -1,6 +1,10 @@
 import "./fonts/fonts.css";
 import "./tokens.css";
 import "./styles.css";
+import "./home/home.css"; // cut out of styles.css: this order decides ties between them, so keep it
+import "./editor/note.css";
+import "./study.css";
+import "./people.css";
 import "./editor/markers.css";
 import { applyTheme, initTheme, isDark, onTheme, setProCheck, toggleTheme } from "./theme";
 import { isPro, onPro } from "./pro/plan";

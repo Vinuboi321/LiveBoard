@@ -28,7 +28,7 @@ twelve of them in 33 themes, light and dark, for contrast. "Fixed" means fixed i
    a file at a time.*
 8. **Small print is too small.** 9px to 10.5px type appears in about 80 rules, mostly uppercase mono labels.
 9. **Two notices land in the same corner.** A pop quiz overlaps a live lesson when the lesson's text wraps; on a phone every notice shares one spot.
-10. **`src/styles.css` is 3,600 lines in the order things were built.** One component can be styled in three places (the home top
+10. **`src/styles.css` was 3,600 lines in the order things were built** (now split, see Workstreams)**.** One component can be styled in three places (the home top
     line in four), and 90 `!important`s hold it together.
 11. **Emoji stand in for icons** on Review's tiles, beside drawn icons everywhere else.
 12. **On a phone the format bar is four rows tall,** so a note's first words start halfway down the screen.
@@ -77,26 +77,30 @@ last is on top. The home dial still uses 100 to 620 inside the page; workstream 
 
 ## Workstreams
 
-The learning map (`src/home/map.ts`, `src/home/map.css`, `src/home/mapModel.ts`) is being redesigned separately, so no workstream touches it.
+The learning map (`src/home/map.ts`, `src/home/map.css`, `src/home/mapModel.ts`, `src/home/mapGarden.ts`) was redesigned separately (PR #90), so no
+workstream touches it. The old map's side column rules that it left unused are still in `src/styles.css`; A removes them.
 
-They share no files, so they can run at the same time. To make that true, `src/styles.css` belongs to A alone, and B and C move
-what they own out of it first: A merges one short PR that cuts the marked blocks below into the new files, in the same order and
-without changing a rule, and B and C start from that.
+They share no files, so they can run at the same time. `src/styles.css` was cut up first, without changing a rule, so that each has
+its own stylesheet. They load in this order, right after `src/styles.css`: `src/home/home.css`, `src/editor/note.css`, `src/study.css`,
+`src/people.css`. Between two rules that count the same the later file wins, so a rule may only move between files if nothing it could meet
+on one element ends up on its other side. A few rules stayed in `src/styles.css` for that reason, next to the shared parts and the themes.
+`src/styles.css` belongs to A: B and C ask A for a change there, or write it in their own file. The Recall sheet is split the same way: B has
+its look (`src/study.css`), A its markup (`src/home/home.ts`).
 
-**A. Home and the note.** `src/styles.css`, new `src/home/home.css` and `src/editor/note.css`, `src/home/home.ts`,
+**A. Home and the note.** `src/styles.css`, `src/tokens.css`, `src/home/home.css` and `src/editor/note.css`, `src/home/home.ts`,
 `src/home/bezel.ts`, `src/home/shelf.ts`, `src/home/folders.ts`, `src/editor/noteView.ts`,
-`src/editor/formatBar.ts`, `src/editor/markerBox.ts`. The split itself; the dial
+`src/editor/formatBar.ts`, `src/editor/markerBox.ts`, `src/editor/markers.css`, `tests/layers.cjs`. The dial
 in a layer of its own; a one-row format bar on phones; the top line's four sets of rules made into one; empty home and
 empty note. *Done when* a new student's home and first note look finished at 390 and 1280; the note's first line is in the top third
-of a phone screen; `styles.css` holds only the base and shared components; before and after shots of the split match pixel for pixel.
+of a phone screen; `styles.css` holds only the base, the themes and shared components.
 
-**B. Sheets and study.** New `src/study.css` (Focus, Recall, Calendar, Courses, Cram, Search), `src/session.ts`,
-`src/home/calendar.ts`, `src/home/rotunda.ts`, `src/home/cram.ts`, `src/search.ts`, `src/review/`, `src/pro/`, `tests/a11y.cjs`. One sheet header; one
+**B. Sheets and study.** `src/study.css` (Focus, Recall, Calendar, Courses, Cram, Search), `src/session.ts`,
+`src/home/calendar.ts`, `src/home/rotunda.ts`, `src/home/cram.ts`, `src/search.ts`, `src/review/`, `src/pro/`, `src/icons.ts`, `tests/a11y.cjs`. One sheet header; one
 segmented control and one switch in place of five; drawn icons for Review's tiles; 44px targets in Focus, Calendar and Search; raw colours,
 radii and shadows replaced by tokens. *Done when* `tests/a11y.cjs` also opens Focus, Recall, Calendar, Courses, Search, Crew, Classes and the
 marker card in every theme, light and dark, and passes; nothing in these files is under 11px or under 44px to a finger.
 
-**C. People, settings and notices.** New `src/people.css` (Classes, Settings, Themes, notices), `src/friends/`, `src/settings.ts`,
+**C. People, settings and notices.** `src/people.css` (Classes, Settings, Themes, notices), `src/friends/`, `src/settings.ts`,
 `src/themePicker.ts`, `src/devSwitch.ts`, `src/home/classes.ts`, `src/home/liveNotice.ts`, `src/paperPicker.ts`, `src/feedbackSheet.css`, new `tests/notices.cjs`. One
 place where notices stack, one at a time on a phone; Settings grouped with the common things first and course rows that fit a phone;
 Crew's small controls at 44px; empty Classes and Crew. *Done when* two notices at once never overlap at either size, a course's name is readable
@@ -107,11 +111,11 @@ larger than when it started; `tests/layers.cjs` passes.
 
 ### Bugs from the visual QA sweep (December 22, 2026), by the workstream that owns the files
 
+Each workstream fixes its own in the first commits of its own PR, before anything else. There is no separate PR for them.
+
 - **A:** the marker card loses its editor and foot in landscape; the empty dial's "New folder" over the hub; the latest marker's label off
   the left edge on phones; 44px targets for the header, format bar, edge tabs and folder colours.
 - **B:** Marker Rush's question and answers apart in landscape; a long search term running out of the no-results sheet; the calendar's arrows
   under 44px.
 - **C:** a course name cut to four letters in Settings at 375; a quiz notice over a live lesson; the DEV button over Settings' backup button.
 - **Not in a workstream:** the map's legend over a course name. It goes with the map's own redesign.
-
-These are being fixed in their own PR first; each workstream then keeps them fixed.
