@@ -146,7 +146,7 @@ function placeCard(anchor: Element | null) {
   const vw = innerWidth, vh = Math.round(visualViewport?.height || innerHeight), gap = 14;
   // a phone on its side has no height to share with the note: the card takes all of it, with its tools beside the passage
   const low = vh < LOW, top0 = low ? 8 : 64, edge = low ? 8 : 12;
-  const minH = Math.min(low ? 900 : vw < 640 ? 470 : 260, vh - top0 - edge); // never taller than the visible screen (on-screen keyboards shrink it)
+  const minH = Math.min(low ? 900 : vw < 640 ? Math.min(470, markerSize()?.height ?? 470) : 260, vh - top0 - edge); // never taller than the visible screen (on-screen keyboards shrink it)
   const W = Math.min(markerSize()?.width || (low ? 720 : 500), vw - edge * 2);
   let H = Math.min(markerSize()?.height || 680, vh - top0 - edge * 2);
   let left: number, top: number;
@@ -154,7 +154,7 @@ function placeCard(anchor: Element | null) {
   if (a && W > vw - 2 * edge - 60) {
     // narrow screen: the card goes below or above the marker; make room by scrolling the marker up if needed
     const below = vh - a.bottom - gap - edge, above = a.top - gap - top0;
-    if (!low && below < 470 && above < 470) {
+    if (!low && below < minH && above < minH) {
       document.getElementById("stage")?.scrollBy({ top: a.top - (top0 + 70) });
       a = anchor!.getBoundingClientRect();
     }

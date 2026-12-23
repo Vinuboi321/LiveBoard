@@ -36,7 +36,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.goto(BASE);
   await p.waitForSelector("#dial");
   await p.click("#info .openlink");
-  await p.waitForSelector("#editor .ProseMirror");
+  await p.waitForSelector("#editor .ProseMirror"); await p.waitForTimeout(900); // the page is still swinging in: measure it once it has landed
   const box = await (await p.$("#ewrap")).boundingBox();
   const X = box.x + 80, Y = box.y + box.height - 60;
 

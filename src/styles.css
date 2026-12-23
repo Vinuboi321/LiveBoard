@@ -91,7 +91,7 @@ button:disabled { cursor: default; opacity: .6; }
 .shaky small { font: 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 /* names: a small label under the tool, with its shortcut, on hover (or for a moment after a tap) */
 .toolbar [data-tip]::after { content: attr(data-tip) "  " attr(data-keys); white-space: pre; position: fixed; top: calc(var(--tip-y, 0px) + 8px); left: var(--tip-x, 50%); transform: translateX(-50%) translateY(-3px); z-index: 40; padding: 5px 9px; border-radius: 7px; background: #1f2430; color: #fff; font: 500 12px var(--sans, system-ui); opacity: 0; pointer-events: none; transition: opacity .12s, transform .12s; }
-.tapzone { display: block; width: 100%; margin-top: 8px; min-height: 90px; border: 0; background: none; color: transparent; font: 12px var(--mono); text-align: center; border-radius: 10px; transition: color .2s; }
+.tapzone { display: block; width: 100%; margin-top: 8px; min-height: 90px; border: 0; background: none; color: transparent; font: 500 14px var(--display); text-align: center; border-radius: 10px; transition: color .2s; }
 
 .body { font: 17px/1.75 var(--serif); outline: none; min-height: 240px; }
 @keyframes spark { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--tc) 75%, transparent); } 55% { box-shadow: 0 0 0 14px transparent; transform: scale(1.6); } 100% { transform: none; } }
@@ -196,7 +196,7 @@ button:disabled { cursor: default; opacity: .6; }
 .tip .tapagain { display: block; margin-top: 3px; opacity: .8; }
 @media (hover: none) {
   kbd { display: none !important; }
-  .tapzone { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+  .tapzone { color: color-mix(in srgb, var(--ink) 30%, var(--muted)); }
 }
 /* a plain tooltip for buttons that carry data-tip: shown when a pointer rests on them or the keyboard reaches them */
 [data-tip] { position: relative; }
@@ -477,6 +477,7 @@ body:has(.rsback) .rotunda, body:has(.calsheet) .rotunda, body:has(#shelf) .rotu
   .rvbtn ~ .probtn { display: none !important; }
 }
 @media (max-width: 350px) { :root:is([data-role="student"], [data-role="individual"]) header.top { gap: 3px; padding-inline: 8px; } header.top .brand { margin: 0; } }
+@media (max-width: 420px) { :root:is([data-role="student"], [data-role="individual"]) header.top:has(#feedbackBtn) { gap: 3px; } header.top:has(#feedbackBtn) .brand { margin: 0; } } /* a pilot build has one more button up here */
 .rvbtn:focus-visible, :is(.rvpop, .exsheet) :is(button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (hover: hover) {
   .rvbtn:hover, .rvpop button:not(:disabled):hover, .exsheet button:not(:disabled):hover { border-color: var(--cobalt); }

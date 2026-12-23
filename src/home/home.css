@@ -221,7 +221,7 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 .band { font: 600 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: color-mix(in srgb, var(--hc) 80%, var(--ink)); }
 .pill { font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--hcink, #fff); padding: 4px 11px; border-radius: 99px; box-shadow: 0 4px 12px color-mix(in srgb, var(--hc) 40%, transparent); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .stats { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
-.stat { display: flex; align-items: baseline; gap: 4px; background: color-mix(in srgb, var(--hc) 12%, var(--paper)); border-radius: 10px; padding: 4px 9px; font: 11.5px var(--mono); color: var(--muted); }
+.stat { display: flex; align-items: baseline; gap: 4px; background: color-mix(in srgb, var(--hc) 12%, var(--paper)); border-radius: 10px; padding: 4px 9px; font: 500 12.5px var(--display); color: color-mix(in srgb, var(--ink) 30%, var(--muted)); }
 .stat b { font: 700 17px var(--display); color: var(--ink); }
 .stat.due { background: color-mix(in srgb, var(--mark) 22%, var(--paper)); }
 .bignum { font: 700 clamp(40px, calc(var(--hub) * .17), 64px)/.95 var(--display); letter-spacing: -.04em; background: linear-gradient(135deg, var(--a), color-mix(in srgb, var(--a) 55%, var(--g6))); -webkit-background-clip: text; background-clip: text; color: transparent; display: flex; align-items: baseline; gap: 6px; }
@@ -506,7 +506,8 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
   .morning #lbWrap:has(#lbJoin) { display: none; }
   .morning .streakchip { padding-inline: 4px; }
   .morning .mside.right button.chip { padding: 5px 10px 5px 8px; }
-  .morning .chip small { max-width: 74px; overflow: hidden; text-overflow: ellipsis; }
+  .morning .chip small { max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
+  .morning { gap: 8px 6px; } .mrail { margin: 5px 0 -5px; padding-block: 5px; } .morning :is(.chip, .rchip) { min-height: 34px; }
 }
 /* a phone on its side: the greeting shares its line with what's due, so the dial starts sooner */
 @media (max-height: 480px) and (min-width: 641px) {
@@ -720,4 +721,5 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
   :is(.rslip, .crewtab)::after { content: ""; position: absolute; inset: 0 -8px 0 0; } .crewtab::after { inset: 0 0 0 -8px; }
   .fe-swatches { gap: 14px; padding: 7px 0; } .fe-sw::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
   .followhead .mapopen { min-height: 44px; }
+  :is(.morning, .infoin) :is(.chip, .rchip, .scopebtn, .openlink, .alllink) { position: relative; } :is(.morning, .infoin) :is(.chip, .rchip, .scopebtn, .openlink, .alllink)::after { content: ""; position: absolute; inset: -5px 0; } .morning .scopebtn::after, .infoin .openlink::after { inset: -10px 0; }
 }

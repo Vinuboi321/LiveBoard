@@ -38,7 +38,7 @@ const BANDS: Band[] = [
   { l: "Last month", s: "1–2 months", max: 62 * DAY, w: 1.1 },
   { l: "In the past", s: "2+ months", max: Infinity, w: 1.05 }
 ];
-const FOLDC: [string, string][] = [["--g1", "#fff"], ["--g2", "#2B1500"], ["--g3", "#2A2100"], ["--g4", "#032E2A"], ["--g5", "#fff"], ["--g6", "#fff"], ["--g7", "#fff"]];
+const FOLDC: [string, string][] = [["--g1", "#2B0A0C"], ["--g2", "#2B1500"], ["--g3", "#2A2100"], ["--g4", "#032E2A"], ["--g5", "#071A38"], ["--g6", "#fff"], ["--g7", "#33051D"]];
 const GAPDEG = 5, SAMEGAP = 1.5, MAXFILES = 5, LOOSE = 3;
 /** Folders you made (a course or notebook with a look of its own) sit just left of the pointer, outside the run of
  *  time: from YOURS_FROM degrees round to the pointer. Spin back from "now" and they come round. */
@@ -139,17 +139,22 @@ function measureFlag() {
   const el = $("#mPin .mplabel"), dial = $("#dial"), st = $("#stage");
   flag = null;
   if (!el || !dial || !st || !G) return;
-  let x = 0, y = 0; // where the dial's middle is with the page at the top; offsets, so the opening swing doesn't count
-  for (let n: HTMLElement | null = dial; n && n !== st; n = n.offsetParent as HTMLElement | null) { x += n.offsetLeft; y += n.offsetTop; if (n.offsetParent && !st.contains(n.offsetParent)) break; }
-  const pos = getComputedStyle(st).position === "static" ? { left: 0, top: 0 } : st.getBoundingClientRect();
-  const slip = document.querySelector<HTMLElement>("#recallSlip"), sh = slip?.offsetHeight ?? 0;
-  const len = parseFloat($("#mPin")!.style.getPropertyValue("--len")) || 110, cx = pos.left + x + G.c, rest = PIN_DEG * Math.PI / 180;
+  const slip = document.querySelector<HTMLElement>("#recallSlip"), sh = slip?.offsetHeight ?? 0, sw = innerWidth <= 640 ? 36 : 50; // the tab's resting width (home.css), so nothing moves when it arrives
+  const len = parseFloat($("#mPin")!.style.getPropertyValue("--len")) || 110, rest = PIN_DEG * Math.PI / 180, reach = pinFoot + len - 22;
+  const middle = () => { // where the dial's middle is with the page at the top; offsets, so the opening swing doesn't count
+    let x = 0, y = 0;
+    for (let n: HTMLElement | null = dial; n && n !== st && st.contains(n); n = n.offsetParent as HTMLElement | null) { x += n.offsetLeft; y += n.offsetTop; }
+    const at = getComputedStyle(st).position === "static" ? { left: 0, top: 0 } : st.getBoundingClientRect();
+    return { cx: at.left + x + G.c, cy: at.top + y + G.c };
+  };
   el.style.maxWidth = "";
-  const beside = cx + Math.sin(rest) * (pinFoot + len - 22) - 26 - el.offsetWidth > (slip?.offsetWidth ?? 0) + 8;
-  if (!beside && items[0]) el.style.maxWidth = Math.max(126, Math.min(190, cx - items[0].W * 0.55 - 14)) + "px";
-  // above the seal, it also stays above the top of the newest note, so a narrow phone shows all of both
-  const lift = beside || !items[0] ? 0 : Math.max(0, radiusAt(items[0].W, 0, false) + items[0].W * 0.4 + 14 - Math.cos(rest) * (pinFoot + len - 22) - 28);
-  flag = { w: el.offsetWidth, h: el.offsetHeight, len, cx, cy: pos.top + y + G.c, beside, lift, tab: { top: innerHeight / 2 - sh / 2, bottom: innerHeight / 2 + sh / 2, right: slip?.offsetWidth ?? 0 } };
+  const { cx } = middle(), beside = cx + Math.sin(rest) * reach - 26 - el.offsetWidth > sw + 8, W = items[0]?.W ?? 0;
+  if (!beside) el.style.maxWidth = Math.max(126, Math.min(190, cx - W * 0.55 - 14)) + "px";
+  const w = el.offsetWidth, h = el.offsetHeight;
+  // above the seal, it also stays above the top of the newest note, and the dial makes room so it stays under the top line
+  const lift = beside ? 0 : Math.max(0, radiusAt(W, 0, false) + W * 0.4 + 14 - Math.cos(rest) * reach - 28);
+  if (!beside) dial.style.marginTop = Math.max(parseFloat(dial.style.marginTop) || 0, Math.cos(rest) * reach + 28 + lift + h - G.c) + "px";
+  flag = { w, h, len, ...middle(), beside, lift, tab: { top: innerHeight / 2 - sh / 2, bottom: innerHeight / 2 + sh / 2, right: sw } };
 }
 function latestMarker() {
   return liveMarkers().filter(m => !m.closedAt && !m.detachedAt && note(m.noteId) && !note(m.noteId)!.deleted).sort((a, b) => b.createdAt - a.createdAt)[0] || null;

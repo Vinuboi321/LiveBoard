@@ -99,10 +99,10 @@ async function home(b, width, height) {
   const f = await p.evaluate(() => {
     const e = document.querySelector("#mPin .mplabel"), r = e.getBoundingClientRect(), s = document.querySelector("#recallSlip").getBoundingClientRect(), c = document.querySelector(".folder.open").getBoundingClientRect(), h = document.querySelector("#mPin .mphead").getBoundingClientRect();
     const cross = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
-    return { on: r.left >= 0 && r.right <= innerWidth && r.width > 60, slip: cross(r, s), card: cross(r, c), seal: h.left >= 0 && !!document.querySelector("#mPin .seal") };
+    return { on: r.left >= 0 && r.right <= innerWidth && r.width > 60, slip: cross(r, s), card: cross(r, c), strip: [...document.querySelectorAll(".morning :is(button, .chip)")].some(x => x.offsetWidth && cross(r, x.getBoundingClientRect())), seal: h.left >= 0 && !!document.querySelector("#mPin .seal") };
   });
   ok(f.on && f.seal, `the latest marker's flag and seal are on the screen ${at} ${JSON.stringify(f)}`);
-  ok(!f.slip && !f.card, `the flag is clear of the Recall tab and the newest note ${at}`);
+  ok(!f.slip && !f.card && !f.strip, `the flag is clear of the Recall tab, the newest note and the top line ${at}`);
   if (width >= 375 && width < 500) { const s = await small(p, "header.top button, header.top .brand"); ok(!s.length, `the header's buttons take a 44px tap ${at}` + (s.length ? ": " + s.join(", ") : "")); }
   const t = await small(p, ".rslip, .crewtab, .hbtn"); ok(!t.length, `the edge tabs and the hub's buttons take a 44px tap ${at}` + (t.length ? ": " + t.join(", ") : ""));
   ok(await p.evaluate(() => { const r = document.querySelector("#settingsBtn").getBoundingClientRect(); return r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }), `the whole header fits ${at}`);
