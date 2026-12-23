@@ -620,7 +620,11 @@ function pureRules() {
   {
     const p = await open(b, { at: new Date(2026, 11, 19, 10) });
     await games(p);
+    // the rival plays only Pencil Knights: with cards at random, a few Golems (they walk past your units) let your
+    // Knights knock its tower down early, and a won round never gets to the last stretch
+    await p.evaluate(() => { const random = Math.random; Math.random = () => 0.1; window.randomAgain = () => { Math.random = random; }; });
     await p.click("[data-mode=quick][data-g=siege]"); await p.waitForSelector(".ts[data-mode=quick] .gqc:not(:disabled)");
+    await p.evaluate(() => window.randomAgain()); // the battle keeps the one it started with
     ok(await p.$eval(".ts", t => t.dataset.boss === "none") && await p.$eval("#tsBoss", x => x.hidden), "no Deadline before the last stretch");
     // keep the tower standing with a few cards while the clock runs to the last stretch
     for (let s = 0; s < 16 && !(await p.$(".ts[data-boss=on]")); s++) { await p.clock.runFor(4000); for (const k of ["q", "w"]) await p.keyboard.press(k); }

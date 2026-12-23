@@ -1,5 +1,5 @@
 /* Keyboard only: the main screens can be reached and used with Tab, Enter and Esc, and wherever focus lands it can be
-   seen (a ring on the control or on the part of it that's drawn). Part of `npm test`. */
+   seen (a ring on the control or on the part of it that's drawn). So can text that scrolls in its own box. Part of `npm test`. */
 const { chromium } = require("playwright");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const day = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
@@ -72,6 +72,26 @@ const focusInfo = p => p.evaluate(() => {
   ok(await inSettings(), "Tab stays inside Settings while it's open");
   await p.keyboard.press("Escape"); await p.waitForTimeout(500);
   ok(!(await inSettings()) && await p.evaluate(() => document.activeElement?.id === "settingsBtn"), "Esc closes Settings and puts focus back on its button");
+
+  // text that scrolls in its own box: Tab stops on it, the arrow keys scroll it, and it's no stop once everything fits
+  const { open, SHEETS } = require("./helpers/sheets.cjs");
+  const scrolls = async (name, box, [w, h], from) => {
+    const { ctx, p } = await open(b, w, h, { touch: false, errs });
+    await SHEETS[name][1](p); await p.waitForTimeout(400);
+    ok(await p.$eval(box, e => e.scrollHeight > e.clientHeight + 1 && e.tabIndex === 0 && e.hasAttribute("tabindex")), `${name}: ${box} scrolls and is a Tab stop (${w}×${h})`);
+    await p.focus(from);
+    let on = false;
+    for (let i = 0; i < 40 && !on; i++) { await p.keyboard.press("Tab"); on = await p.evaluate(box => document.activeElement === document.querySelector(box), box); }
+    const f = on && await focusInfo(p);
+    for (let i = 0; on && i < 3; i++) await p.keyboard.press("ArrowDown");
+    await p.waitForTimeout(300);
+    ok(f?.ring && await p.$eval(box, e => e.scrollTop > 0), `${name}: Tab reaches it, focus shows, and the down arrow scrolls it`);
+    await p.setViewportSize({ width: 1280, height: 2400 }); await p.waitForTimeout(300);
+    ok(await p.$eval(box, e => (e.scrollHeight > e.clientHeight + 1) === e.hasAttribute("tabindex")), `${name}: in a tall window it's a stop only if there's still more to scroll`);
+    await ctx.close();
+  };
+  await scrolls("Marker card", ".wsanchor blockquote", [390, 844], "#mClose");
+  await scrolls("Crew", ".frfeed", [1280, 420], ".frclose");
 
   await b.close();
   console.log(errs.length ? `\n${errs.length} FAILED` : "\nkeyboard: all good");

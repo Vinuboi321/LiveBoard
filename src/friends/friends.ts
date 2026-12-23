@@ -3,7 +3,7 @@ import { CHALLENGE_GAMES, currentUser, myClasses, sessionKnown, syncConfigured, 
 import { course, liveMarkers, note, putMeta, state } from "../store";
 import { renderSky, type SkyData } from "../home/sky";
 import { gameDeck } from "../pro/deck";
-import { $, agoLong, esc, toast } from "../util";
+import { $, agoLong, esc, keyScroll, toast } from "../util";
 import { myWeek, points, POINTS, weekStart, watchPages, type Tally } from "./progress";
 import { mates, practiceMates, PRACTICE_ME, type CrewInfo, type Link, type Mates } from "./mates";
 import { hasIcon, ic } from "../icons";
@@ -164,10 +164,11 @@ function render() {
         </div>
         <div class="frpanel" role="tabpanel">${tab === "board" ? boardTab(w) : tab === "duels" ? duelsTab() : crewTab()}</div>`}
       </div>
-      <aside class="frfeed">${page ? "" : yourPages(w)}<h3>Activity</h3>${crew.feed.length ? `<ol>${crew.feed.slice(0, 16).map(e => `<li><span class="fe" aria-hidden="true">${ic(feedIcon(e.emoji))}</span><span>${esc(e.text)}<small>${agoLong(e.at)}</small></span></li>`).join("")}</ol>` : `<p class="frnone">Finished pages, games and your crew show up here.</p>`}
+      <aside class="frfeed" aria-label="Activity">${page ? "" : yourPages(w)}<h3>Activity</h3>${crew.feed.length ? `<ol>${crew.feed.slice(0, 16).map(e => `<li><span class="fe" aria-hidden="true">${ic(feedIcon(e.emoji))}</span><span>${esc(e.text)}<small>${agoLong(e.at)}</small></span></li>`).join("")}</ol>` : `<p class="frnone">Finished pages, games and your crew show up here.</p>`}
         <p class="frfine">Your goal and this feed are kept on this device. Your crew, classmates and games go through your account.</p></aside>
     </div></section>`;
   wire(el);
+  keyScroll(el.querySelector(".frfeed"));
   if (view?.kind === "profile") drawProfileMap(view.key);
   if (view?.kind === "invite") ensureInvite();
   if (!counted) { counted = true; countUp(el); }

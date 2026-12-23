@@ -39,6 +39,19 @@ export function agoLong(t: number) {
 export const wrapDeg = (a: number) => ((a % 360) + 540) % 360 - 180;
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Text that scrolls inside its own box can be reached with Tab and scrolled with the arrow keys. Only while there is
+    more than fits: otherwise it would be a stop with nothing to do. */
+export function keyScroll(el: HTMLElement | null) {
+  if (!el) return;
+  const fit = () => {
+    if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1) el.tabIndex = 0;
+    else el.removeAttribute("tabindex");
+  };
+  const ro = new ResizeObserver(fit);
+  ro.observe(el);
+  for (const c of el.children) ro.observe(c);
+}
+
 let toastTimer: number | undefined;
 export function toast(msg: string, ms = 2800) {
   const t = $("#toast");
