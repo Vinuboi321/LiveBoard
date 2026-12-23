@@ -181,7 +181,7 @@ function wirePaywall(body: HTMLElement) {
 /* ---------- games ---------- */
 /* Markup hooks on the games tab (the look is in pro.css):
      .pg > .pgintro ; .pgdaily[data-done] (today's challenge: .pgdicon .pgdtxt > .pgdtag h3 p ; .pgdrun > b small ; button#pgDaily)
-         ; .pgprog (your level: .pglvl .pgnext[data-unlock] ; totals ; by topic) ; .pgtopics
+         ; .pgprog (your level: .pglvl .pgnext[data-unlock] ; totals ; by topic, once there is one) ; .pgtopics
          ; .pgcards > article.pgcard[data-g] > .pgart ; .pgtxt ; .pgstats ; .pgmodes > button[data-mode] (:disabled + small: locked)
                     ; .pghand (Siege, once a card is unlocked: details > summary ; button[data-card][aria-pressed] ) ; .pgfoot */
 const fmt = (n: number) => n.toLocaleString();

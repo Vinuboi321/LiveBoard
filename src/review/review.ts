@@ -25,7 +25,7 @@ import { AI_PROMPT, parseExams, type FoundExam } from "./parse";
    and what was read from it (src/review/parse.ts) to confirm in one tap. Saved as exams on the calendar. Nothing is
    sent anywhere and nothing is connected.
 
-   Markup hooks (plain first styles in study.css; the look is Astra's once merged):
+   Markup hooks (the look is in study.css):
      #rvBtn.rvbtn                 the header button (aria-expanded while the menu is open)
      .rvpop                       the menu, under the button; h5 its heading
      .rvcram > .rvhead            the Exam cram section and its title line
@@ -33,7 +33,7 @@ import { AI_PROMPT, parseExams, type FoundExam } from "./parse";
      .rvlater > button[data-rv-pick]  later exams, each starting its own cram
      .rvbooks > button[data-rv-book]  notebooks to practice from, for an exam that isn't tied to one
      .rvadd                       "Add your exam dates": [data-rv=paste], [data-rv=cal]
-     .rvtiles > .rvtile[.locked]  Review games / Note review / Lecture summary; .rvlock is the ✦ Pro badge on a locked tile
+     .rvtiles > .rvtile[.locked]  Review games / Note review / Lecture summary; .rvlock is the Pro badge on a locked tile
      .rvrecall                    the "N due in Recall" link
      .exback > .exsheet           the paste card: .exprompt (code + #exCopy), #exIn, .exfound > .exrow[.past], #exSave,
                                   .exskip (lines it couldn't read), .exfine */
