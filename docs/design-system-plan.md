@@ -77,12 +77,14 @@ last is on top. The home dial still uses 100 to 620 inside the page; workstream 
 
 ## Workstreams
 
+The learning map (`src/home/map.ts`, `src/home/map.css`, `src/home/mapModel.ts`) is being redesigned separately, so no workstream touches it.
+
 They share no files, so they can run at the same time. To make that true, `src/styles.css` belongs to A alone, and B and C move
 what they own out of it first: A merges one short PR that cuts the marked blocks below into the new files, in the same order and
 without changing a rule, and B and C start from that.
 
 **A. Home and the note.** `src/styles.css`, new `src/home/home.css` and `src/editor/note.css`, `src/home/home.ts`,
-`src/home/bezel.ts`, `src/home/shelf.ts`, `src/home/folders.ts`, `src/home/map.ts`, `src/home/map.css`, `src/editor/noteView.ts`,
+`src/home/bezel.ts`, `src/home/shelf.ts`, `src/home/folders.ts`, `src/editor/noteView.ts`,
 `src/editor/formatBar.ts`, `src/editor/markerBox.ts`. The split itself; the dial
 in a layer of its own; a one-row format bar on phones; the top line's four sets of rules made into one; empty home and
 empty note. *Done when* a new student's home and first note look finished at 390 and 1280; the note's first line is in the top third
@@ -106,9 +108,10 @@ larger than when it started; `tests/layers.cjs` passes.
 ### Bugs from the visual QA sweep (December 22, 2026), by the workstream that owns the files
 
 - **A:** the marker card loses its editor and foot in landscape; the empty dial's "New folder" over the hub; the latest marker's label off
-  the left edge on phones; the map's legend over a course name; 44px targets for the header, format bar, edge tabs and folder colours.
+  the left edge on phones; 44px targets for the header, format bar, edge tabs and folder colours.
 - **B:** Marker Rush's question and answers apart in landscape; a long search term running out of the no-results sheet; the calendar's arrows
   under 44px.
 - **C:** a course name cut to four letters in Settings at 375; a quiz notice over a live lesson; the DEV button over Settings' backup button.
+- **Not in a workstream:** the map's legend over a course name. It goes with the map's own redesign.
 
 These are being fixed in their own PR first; each workstream then keeps them fixed.
