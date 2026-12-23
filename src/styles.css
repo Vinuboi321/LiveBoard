@@ -652,6 +652,9 @@ details.src mark { background: color-mix(in srgb, var(--tc) 25%, transparent); c
 .moremenu button small { grid-column: 2; font: 11px var(--mono); color: var(--muted); }
 .moremenu button.on { background: color-mix(in srgb, var(--tc) 10%, var(--paper)); }
 @media (hover: hover) { .moremenu button:hover { background: color-mix(in srgb, var(--tc) 10%, var(--paper)); } }
+/* in a card too short for the whole menu it scrolls, with a shade at the bottom while there is more below */
+.moremenu { overflow-y: auto; overscroll-behavior: contain; background: linear-gradient(var(--paper), var(--paper)) bottom / 100% 26px no-repeat local, linear-gradient(transparent, color-mix(in srgb, var(--ink) 22%, transparent)) bottom / 100% 22px no-repeat, var(--paper); }
+.moremenu > * { flex: none; }
 .moremenu .danger { display: block; color: var(--bad); margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; padding-top: 8px; }
 
 /* Settings sheet */
