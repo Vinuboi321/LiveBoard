@@ -27,7 +27,7 @@ twelve of them in 33 themes, light and dark, for contrast. "Fixed" means fixed i
    raw rgba colours. Sixteen scrims used thirteen recipes. *Scrims, dialogs, menus and notices now share tokens; the rest moves over
    a file at a time.*
 8. **Small print is too small.** 9px to 10.5px type appears in about 80 rules, mostly uppercase mono labels.
-9. **Two notices land in the same corner.** A pop quiz covers a live lesson; on a phone every notice shares one spot.
+9. **Two notices land in the same corner.** A pop quiz overlaps a live lesson when the lesson's text wraps; on a phone every notice shares one spot.
 10. **`src/styles.css` is 3,600 lines in the order things were built.** One component can be styled in three places (the home top
     line in four), and 90 `!important`s hold it together.
 11. **Emoji stand in for icons** on Review's tiles, beside drawn icons everywhere else.
@@ -82,7 +82,8 @@ what they own out of it first: A merges one short PR that cuts the marked blocks
 without changing a rule, and B and C start from that.
 
 **A. Home and the note.** `src/styles.css`, new `src/home/home.css` and `src/editor/note.css`, `src/home/home.ts`,
-`src/home/bezel.ts`, `src/home/shelf.ts`, `src/home/map.css`, `src/editor/noteView.ts`, `src/editor/formatBar.ts`. The split itself; the dial
+`src/home/bezel.ts`, `src/home/shelf.ts`, `src/home/folders.ts`, `src/home/map.ts`, `src/home/map.css`, `src/editor/noteView.ts`,
+`src/editor/formatBar.ts`, `src/editor/markerBox.ts`. The split itself; the dial
 in a layer of its own; a one-row format bar on phones; the top line's four sets of rules made into one; empty home and
 empty note. *Done when* a new student's home and first note look finished at 390 and 1280; the note's first line is in the top third
 of a phone screen; `styles.css` holds only the base and shared components; before and after shots of the split match pixel for pixel.
@@ -94,10 +95,20 @@ radii and shadows replaced by tokens. *Done when* `tests/a11y.cjs` also opens Fo
 marker card in every theme, light and dark, and passes; nothing in these files is under 11px or under 44px to a finger.
 
 **C. People, settings and notices.** New `src/people.css` (Classes, Settings, Themes, notices), `src/friends/`, `src/settings.ts`,
-`src/themePicker.ts`, `src/home/classes.ts`, `src/home/liveNotice.ts`, `src/paperPicker.ts`, `src/feedbackSheet.css`, new `tests/notices.cjs`. One
+`src/themePicker.ts`, `src/devSwitch.ts`, `src/home/classes.ts`, `src/home/liveNotice.ts`, `src/paperPicker.ts`, `src/feedbackSheet.css`, new `tests/notices.cjs`. One
 place where notices stack, one at a time on a phone; Settings grouped with the common things first and course rows that fit a phone;
 Crew's small controls at 44px; empty Classes and Crew. *Done when* two notices at once never overlap at either size, a course's name is readable
 in Settings at 390, and Crew, Classes and Settings use only shared components.
 
 Every workstream: contrast holds in every theme, light and dark; reduced motion is respected; nothing shifts as it loads; the built CSS is no
 larger than when it started; `tests/layers.cjs` passes.
+
+### Bugs from the visual QA sweep (December 22, 2026), by the workstream that owns the files
+
+- **A:** the marker card loses its editor and foot in landscape; the empty dial's "New folder" over the hub; the latest marker's label off
+  the left edge on phones; the map's legend over a course name; 44px targets for the header, format bar, edge tabs and folder colours.
+- **B:** Marker Rush's question and answers apart in landscape; a long search term running out of the no-results sheet; the calendar's arrows
+  under 44px.
+- **C:** a course name cut to four letters in Settings at 375; a quiz notice over a live lesson; the DEV button over Settings' backup button.
+
+These are being fixed in their own PR first; each workstream then keeps them fixed.

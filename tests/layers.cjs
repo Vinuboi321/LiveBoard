@@ -125,6 +125,15 @@ const closeLook = (p, sel) => p.evaluate(sel => {
     }).map(e => e.id || e.textContent.trim().slice(0, 20)));
     ok(!stolen.length, `the card's resize edges never take a button's tap ${at}` + (stolen.length ? ": " + stolen.join(", ") : ""));
     ok(await p.evaluate(() => { const r = document.querySelector(".mws").getBoundingClientRect(); return !!document.elementFromPoint(r.right - 11, r.bottom - 11)?.closest(".wsresize-se"); }), `the resize corner still takes a pull ${at}`);
+    if (touch) ok((await closeLook(p, "#mClose")).taps, `the marker card's close button has a 44px target ${at}`);
+    // the ••• menu can reach up over the head on a short card; nothing of the head shows through it
+    ok(await p.evaluate(() => {
+      const c = document.querySelector(".mws"), m = document.querySelector("#mMenu"), was = c.style.cssText; document.querySelector("#mMore").click();
+      c.style.height = "240px"; m.style.maxHeight = "none";
+      const r = m.getBoundingClientRect(), x = document.querySelector("#mClose").getBoundingClientRect(), px = Math.min(x.left + 4, r.right - 4), py = x.top + x.height / 2;
+      const reach = px > x.left && px < x.right && py > r.top && py < r.bottom, on = !!document.elementFromPoint(px, py)?.closest("#mMenu");
+      document.querySelector("#mMore").click(); c.style.cssText = was; m.style.maxHeight = ""; return reach && on;
+    }), `the ••• menu covers the card's × where they meet ${at}`);
     for (const [name, opener, sel] of [["Settings", "#settingsBtn", ".sheetwrap"], ["Pro", "#proBtn", "#pro"], ["Focus", "#focusBtn", "#focusSheet"]]) {
       await tap(p, opener); await p.waitForSelector(sel); await p.waitForTimeout(100);
       ok(await p.evaluate(sel => { const c = document.querySelector(".mws"); if (!c) return true; const r = c.getBoundingClientRect(); return document.querySelector(sel).contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }, sel), `${name} covers an open marker card ${at}`);
