@@ -5,8 +5,6 @@
 @property --y { syntax: "<number>"; inherits: true; initial-value: 0; }
 
 .mapview {
-  /* Keep the home page's edge tabs behind the open map. */
-  z-index: 821;
   --map-sky: color-mix(in srgb, var(--paper) 94%, var(--cobalt));
   --map-ink: var(--ink);
   --map-dim: color-mix(in srgb, var(--ink) 82%, var(--paper));

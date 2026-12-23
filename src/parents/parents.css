@@ -67,7 +67,7 @@
 .pdot { width: 8px; height: 8px; border-radius: 50%; background: var(--g2); animation: ppulse 1.6s ease-in-out infinite; }
 @keyframes ppulse { 50% { opacity: .35; } }
 /* add a student, and the full map, open over the dashboard */
-.pmodal, .pbigmap { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgb(15 15 30 / .4); }
+.pmodal, .pbigmap { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: 16px; background: var(--scrim-dim); }
 .pmodal .padd { margin: 0; width: min(460px, 100%); padding: 20px 22px; border-radius: 20px; background: var(--paper); box-shadow: 0 30px 60px -20px rgb(0 0 0 / .5); }
 .pbigmap { grid-template-rows: auto 1fr; place-items: stretch; padding: clamp(10px, 3vw, 34px); background: rgb(10 12 28 / .72); }
 .pbighead { display: flex; align-items: center; justify-content: space-between; color: #fff; padding: 0 4px 10px; }
@@ -94,5 +94,5 @@
 .parentrow.asking { border-color: color-mix(in srgb, var(--g2) 55%, var(--line)); background: color-mix(in srgb, var(--g2) 8%, var(--paper)); }
 .parentrow .who { flex: 1 1 200px; }
 .pcode { font: 700 22px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .14em; padding: 6px 12px; border-radius: 10px; background: color-mix(in srgb, var(--g6) 10%, var(--paper)); }
-.parentask { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 60; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 16px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 18px 40px -18px rgb(0 0 0 / .45); }
+.parentask { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: var(--z-notice); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 16px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 18px 40px -18px rgb(0 0 0 / .45); }
 .parentask p { margin: 0; flex: 1 1 240px; }

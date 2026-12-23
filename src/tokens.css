@@ -1,0 +1,44 @@
+/* The measurements every surface shares. Colours stay with the themes (styles.css: --desk, --paper, --ink, --muted, --line,
+   --cobalt, --good, --bad, --g1…7, --t-*); this file only builds on them, so a new theme needs nothing here.
+   How to use them, and which component uses what: docs/design-system-plan.md. */
+:root {
+  /* Layers, for things pinned to the window. A small number (under 100) is fine inside one component; anything that can
+     meet another surface takes one of these. Two dialogs share a layer on purpose: the one opened last is on top. */
+  --z-peek: 640;    /* a look inside a marker card on the home page */
+  --z-float: 800;   /* what follows a selection: Place marker, Test me's answer */
+  --z-tab: 820;     /* Recall, courses and Crew at the screen's edges */
+  --z-view: 830;    /* a full view under the header: the map, a folder's shelf */
+  --z-card: 900;    /* the marker card */
+  --z-notice: 920;  /* waits for you: a live lesson, a challenge, a finished page, an update. Never over a dialog */
+  --z-pop: 940;     /* pop-ups from the header: Themes, Review */
+  --z-dialog: 960;  /* anything with a scrim behind it */
+  --z-toast: 1000;  /* gone by itself in a few seconds, so it shows over everything */
+  --z-tour: 1600;   /* the tour points at all of the above */
+  --z-cover: 2000;  /* the welcome, and the page a note opens into */
+  --z-spark: 2100;  /* sparks and confetti; never takes a tap */
+
+  /* Space: 4 at a time */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px;
+
+  /* Corners: a control, a card, a pop-up, a dialog, and anything round */
+  --r-control: 10px; --r-card: 14px; --r-pop: 18px; --r-dialog: 26px; --r-round: 99px;
+
+  /* Lift: how far off the page something is. --shadow (from the theme) is a card at rest. */
+  --lift-pop: 0 20px 50px -18px rgb(10 8 30 / .45);
+  --lift-notice: 0 18px 50px -12px rgb(10 8 30 / .45);
+  --lift-dialog: 0 40px 100px -30px rgb(10 8 30 / .6);
+
+  /* What's behind a dialog: the theme's desk like frosted glass for a place you go into, a plain dim for a quick question */
+  --scrim: color-mix(in srgb, var(--desk) 58%, transparent);
+  --scrim-blur: blur(10px) saturate(1.1);
+  --scrim-dim: rgb(15 10 40 / .36);
+
+  /* Type: small print, labels, controls, body, then headings */
+  --fs-print: 11px; --fs-label: 12.5px; --fs-control: 14px; --fs-body: 15px; --fs-h3: 17px; --fs-h2: 21px; --fs-h1: 26px;
+
+  /* Motion: a press, a change of state, something arriving. Springs are for things you place or pull, not for panels. */
+  --t-press: .12s; --t-state: .2s; --t-arrive: .32s;
+  --ease: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.2, .9, .25, 1.4);
+
+  --tap: 44px; /* the least a finger gets */
+}

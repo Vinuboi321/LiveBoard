@@ -62,6 +62,8 @@ Nothing is split between agents right now. Merged on December 22, 2026; start ne
 - **The visual pass**: the end of `src/styles.css` ("Visual pass") and of `src/friends/friends.css` ("your week, tidied").
   Folders on the dial are solid, the edge tabs step aside while you read the markers under the dial, and the top line still
   tucks away small and faint (deliberate; `tests/regressions.cjs` checks it) with larger small print. Edit those rules in place; don't add another layer that overrides them.
+- **Shared measurements** (layers, corners, lift, scrims, spacing, type, motion) are in `src/tokens.css`, and what uses which is in
+  `docs/design-system-plan.md`. Anything pinned to the window takes a `--z-*` layer; `tests/layers.cjs` fails on a bare number.
 - `--p` is registered as a plain number (`src/pro/pro.css`), so `--p: 33%` is silently dropped. Use another name for a
   percentage.
 

@@ -155,8 +155,8 @@
 .mws .btn1, .mws .wstabs.toolarc button[aria-selected="true"] .tic, .mws .mastery button[aria-pressed="true"] { background: var(--deep); border-color: var(--deep); color: var(--paper); }
 .mws .wstabs.toolarc button[aria-selected="true"], .mws .mlink { color: var(--rim); }
 @media (any-pointer: coarse) {
-  .mws .chipm.status, .mws .mastpick button, .mws .mx, .mws .wsfoot .more, .mws #mCompare { position: relative; }
-  .mws :is(.chipm.status, .mastpick button, .mx, .wsfoot .more, #mCompare)::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; min-width: 44px; transform: translateY(-50%); }
+  .mws .chipm.status, .mws .mastpick button, .mws .wsfoot .more, .mws #mCompare { position: relative; }
+  .mws :is(.chipm.status, .mastpick button, .wsfoot .more, #mCompare)::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; min-width: 44px; transform: translateY(-50%); }
   .mws .moremenu button { min-height: 44px; }
 }
 

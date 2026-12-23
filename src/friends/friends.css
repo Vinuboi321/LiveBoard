@@ -1,6 +1,6 @@
 /* Study crew: friends, logged notes and kudos. */
-.frscreen { position: fixed; inset: 0; z-index: 820; display: grid; place-items: center; padding: max(12px, 3vh) max(12px, 3vw); background: color-mix(in srgb, var(--desk) 60%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.15); backdrop-filter: blur(14px) saturate(1.15); animation: fadein .22s ease-out both; }
-.frsheet { position: relative; width: min(1060px, 100%); height: min(780px, 100%); display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: 26px; overflow: hidden; box-shadow: 0 40px 100px -30px rgba(8, 8, 30, .6); animation: frin .42s cubic-bezier(.2, .9, .25, 1.15) both; }
+.frscreen { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: max(12px, 3vh) max(12px, 3vw); background: var(--scrim); -webkit-backdrop-filter: var(--scrim-blur); backdrop-filter: var(--scrim-blur); animation: fadein .22s ease-out both; }
+.frsheet { position: relative; width: min(1060px, 100%); height: min(780px, 100%); display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-dialog); overflow: hidden; box-shadow: var(--lift-dialog); animation: frin .42s cubic-bezier(.2, .9, .25, 1.15) both; }
 .frsheet::before { content: ""; position: absolute; inset: 0 0 auto; height: 5px; background: linear-gradient(90deg, var(--g4), var(--g5), var(--g6)); }
 @keyframes frin { from { opacity: 0; transform: translateY(24px) scale(.97); } }
 .frhead { display: flex; align-items: center; gap: 16px; padding: 18px clamp(14px, 2.4vw, 26px) 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -53,7 +53,7 @@
 .frweek span { font-size: 13px; color: var(--muted); }
 .frweek em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--good); margin-left: auto; }
 @keyframes frpop { 30% { transform: scale(1.25); } }
-.frburst { position: fixed; z-index: 900; pointer-events: none; font-size: 20px; transform: translate(-50%, -50%); animation: frburst .85s cubic-bezier(.2, .7, .3, 1) forwards; }
+.frburst { position: fixed; z-index: var(--z-spark); pointer-events: none; font-size: 20px; transform: translate(-50%, -50%); animation: frburst .85s cubic-bezier(.2, .7, .3, 1) forwards; }
 @keyframes frburst { to { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)) scale(.6); opacity: 0; } }
 
 .fradd { min-height: 150px; border: 2px dashed var(--line); border-radius: 20px; background: none; color: var(--muted); font: 600 14px var(--display); display: grid; place-items: center; align-content: center; gap: 4px; transition: border-color .15s, color .15s; }
@@ -376,7 +376,7 @@
 @media (prefers-reduced-motion: reduce) { .frlockart span, .frlock.nudge { animation: none !important; } }
 
 /* ---------- celebrations and notices, anywhere in LiveBoard ---------- */
-.pagedone { position: fixed; left: 50%; bottom: 26px; z-index: 880; display: flex; gap: 18px; align-items: center; width: min(470px, calc(100vw - 24px)); padding: 18px 20px 16px 18px; border-radius: 26px; pointer-events: none;
+.pagedone { position: fixed; left: 50%; bottom: 26px; z-index: var(--z-notice); display: flex; gap: 18px; align-items: center; width: min(470px, calc(100vw - 24px)); padding: 18px 20px 16px 18px; border-radius: 26px; pointer-events: none;
   background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--good) 20%, transparent), transparent 60%), var(--paper); border: 1.5px solid color-mix(in srgb, var(--good) 55%, var(--line));
   box-shadow: 0 30px 80px -24px rgba(8, 8, 30, .6), 0 0 0 6px color-mix(in srgb, var(--good) 10%, transparent); transform: translateX(-50%); animation: pdin .6s cubic-bezier(.2, .9, .3, 1.35) both; }
 .pagedone.goal { border-color: var(--mark); background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--mark) 34%, transparent), transparent 62%), var(--paper); box-shadow: 0 30px 80px -24px rgba(8, 8, 30, .6), 0 0 0 6px color-mix(in srgb, var(--mark) 18%, transparent), 0 0 60px -10px var(--mark); }
@@ -411,7 +411,7 @@
 .pdblocks i.new { animation: pdnew .7s .9s cubic-bezier(.2, .9, .3, 1.7) both; box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 30%, transparent), 0 6px 14px -4px var(--good); }
 @keyframes pdnew { 0% { transform: translateY(-34px) rotate(-30deg) scale(1.6); opacity: 0; } 60% { opacity: 1; } }
 .pagedone small { font: 11px var(--mono); color: var(--muted); margin-top: 2px; }
-.pdconf { position: fixed; z-index: 900; pointer-events: none; width: 8px; height: 12px; border-radius: 2px; transform: translate(-50%, -50%); animation: pdconf 1.3s var(--d, 0s) cubic-bezier(.15, .7, .35, 1) both; }
+.pdconf { position: fixed; z-index: var(--z-spark); pointer-events: none; width: 8px; height: 12px; border-radius: 2px; transform: translate(-50%, -50%); animation: pdconf 1.3s var(--d, 0s) cubic-bezier(.15, .7, .35, 1) both; }
 @keyframes pdconf { 0% { opacity: 1; } 100% { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y) + 120px)) rotate(var(--r)); opacity: 0; } }
 /* the Crew tab takes the points */
 #frBtn.gain { animation: ctgain .7s cubic-bezier(.2, .9, .3, 1.6); }
@@ -419,7 +419,7 @@
 @keyframes ctgain { 40% { transform: scale(1.18) translateX(-6px); } }
 @keyframes ctpts { 0% { transform: translateY(6px) scale(.6); opacity: 0; } 25% { transform: none; opacity: 1; } 100% { transform: translateY(-26px); opacity: 0; } }
 @media (max-width: 520px) { .pagedone { gap: 12px; padding: 14px 14px 12px; bottom: 14px; } .pdpage { width: 56px; height: 70px; padding: 12px 9px 0; gap: 7px; } .pagedone b { font-size: 17px; } }
-.duelnotice { position: fixed; left: 18px; bottom: 18px; z-index: 870; display: flex; align-items: center; gap: 10px; max-width: min(440px, calc(100vw - 36px)); padding: 10px 10px 10px 12px; border-radius: 18px;
+.duelnotice { position: fixed; left: 18px; bottom: 18px; z-index: var(--z-notice); display: flex; align-items: center; gap: 10px; max-width: min(440px, calc(100vw - 36px)); padding: 10px 10px 10px 12px; border-radius: 18px;
   background: var(--paper); border: 1px solid color-mix(in srgb, var(--g6) 45%, var(--line)); box-shadow: 0 24px 60px -20px rgba(8, 8, 30, .5); animation: pdin2 .45s cubic-bezier(.2, .9, .3, 1.3) both; }
 .duelnotice.live { border-color: var(--g1); }
 .duelnotice > div { display: grid; min-width: 0; flex: 1; }
@@ -581,7 +581,6 @@
 
 /* ---- crew: line icons, invite links and QR codes, read-only friends, asking before removing ---- */
 .frclose .ic { width: 20px; height: 20px; }
-.frscreen .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .frscreen .btn .ic { width: 16px; height: 16px; }
 .frlbl { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 /* your week: the goal is set here, and changes in place */
@@ -682,14 +681,14 @@
 .frjoincard .row { justify-content: center; margin-top: 6px; }
 .frjoincard.plain .frinvic { margin-bottom: 4px; }
 /* asking before someone leaves the crew */
-.frconfirm { position: fixed; inset: 0; z-index: 840; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--ink) 30%, transparent); animation: fadein .15s; }
+.frconfirm { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: 16px; background: var(--scrim-dim); animation: fadein .15s; }
 .frconfirm.out { opacity: 0; transition: opacity .15s; }
-.frcbox { width: min(400px, 100%); display: grid; justify-items: center; text-align: center; gap: 8px; padding: 24px 22px 18px; border-radius: 22px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .55); animation: frpop .28s cubic-bezier(.2, .9, .3, 1.3); }
+.frcbox { width: min(400px, 100%); display: grid; justify-items: center; text-align: center; gap: 8px; padding: 24px 22px 18px; border-radius: var(--r-dialog); background: var(--paper); border: 1px solid var(--line); box-shadow: var(--lift-dialog); animation: frpop .28s cubic-bezier(.2, .9, .3, 1.3); }
 .frcic { width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, var(--paper)); }
 .frcbox h3 { margin: 4px 0 0; font: 800 19px/1.2 var(--display); }
 .frcbox p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
 .frcrow { display: flex; gap: 8px; width: 100%; margin-top: 10px; }
-.frcrow .btn { flex: 1; display: inline-flex; justify-content: center; }
+.frcrow .btn { flex: 1; }
 .frcyes { background: var(--bad); border-color: var(--bad); color: #fff; }
 @media (hover: hover) { .frcyes:hover { filter: brightness(1.07); } }
 @media (max-width: 620px) {
