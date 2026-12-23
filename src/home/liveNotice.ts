@@ -2,6 +2,8 @@ import type { ClassPing, MyClass, Quiz } from "../sync";
 import { classes as src } from "../classSource";
 import { getRole } from "../role";
 import { esc } from "../util";
+import { sealSVG } from "../editor/markerInk";
+import { watchNotices } from "../notices";
 import { goLive } from "./classes";
 
 /* When a teacher starts a live lesson for one of your classes, a card slides in at the side of the screen with a
@@ -50,13 +52,14 @@ export const knownClasses = () => list;
 export function startLiveNotices() {
   if (started) return;
   started = true;
+  watchNotices();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
     if (hiddenAt && Date.now() - hiddenAt > AWAY) void check(true);
     hiddenAt = 0;
   });
   addEventListener("lb-role-switched", () => void check());
-  addEventListener("hashchange", () => { if (location.hash === "#classes") show(null); else paint(); });
+  addEventListener("hashchange", () => { if (location.hash === "#classes") { show(null); document.querySelector("#quizNotice")?.remove(); } else paint(); });
   void check();
 }
 
@@ -109,12 +112,13 @@ function show(c: MyClass | null) {
 
 /** The card for a pop quiz that just arrived. Take it starts it in the recall sheet. */
 function quizCard(q: Quiz) {
-  if (getRole() !== "student") return;
+  if (getRole() !== "student" || location.hash === "#classes") return; // Classes lists the quiz itself
   document.querySelector("#quizNotice")?.remove();
   const card = document.createElement("aside");
   card.id = "quizNotice"; card.className = "livenotice quiznotice";
+  card.dataset.type = "question"; // drawn in a question marker's colour, with its seal
   card.setAttribute("role", "status"); card.setAttribute("aria-label", `Pop quiz from ${q.className}`);
-  card.innerHTML = `<span class="qnmark" aria-hidden="true">?</span><div class="lntext"><small>Pop quiz · ${esc(q.className)}${q.required ? " · required" : ""}</small><b>${esc(q.title)}</b><span>${q.questions.length} question${q.questions.length === 1 ? "" : "s"}${q.teacher ? ` from ${esc(q.teacher)}` : ""}</span></div>
+  card.innerHTML = `<i class="wsseal" data-mastery="1" aria-hidden="true">${sealSVG("question", "1")}</i><div class="lntext"><small>Pop quiz · ${esc(q.className)}${q.required ? " · required" : ""}</small><b>${esc(q.title)}</b><span>${q.questions.length} question${q.questions.length === 1 ? "" : "s"}${q.teacher ? ` from ${esc(q.teacher)}` : ""}</span></div>
     <button class="btn primary" id="qnGo">Take it</button><button class="lnx" id="qnX" aria-label="Later">×</button>`;
   document.body.appendChild(card);
   card.querySelector<HTMLButtonElement>("#qnGo")!.onclick = () => { card.remove(); dispatchEvent(new CustomEvent("lb-take-quiz", { detail: q.id })); };

@@ -26,6 +26,8 @@ export function installDevSwitch() {
     #devSwitch button[aria-pressed="true"]{background:#fff;color:#16131f}
     #devSwitch .devopts{display:none;gap:4px}
     #devSwitch.open .devopts{display:flex}
+    body:has([aria-modal="true"]:not(.welcome *)) #devSwitch:not(.open){display:none} /* a sheet's own buttons sit in this corner */
+    @media (max-width:620px){body:has(#notices > *) #devSwitch:not(.open){display:none}}
     @media print{#devSwitch{display:none}}
   </style><button class="devdot" id="devDot" aria-expanded="false" title="${sides.length ? "Developer: switch between Just me, Student, Teacher and Parent, or start over (remove before launch)" : "Developer: start over as a new user (remove before launch)"}">DEV</button>
   <span class="devopts" role="group" aria-label="${sides.length ? "Developer: switch side" : "Developer"}">${sides.map(r => `<button data-dev="${r}" aria-pressed="${getRole() === r}">${NAMES[r]}</button>`).join("")}<button data-dev="welcome" title="${sides.length ? "Forget the choice and show the welcome dial" : "Start over as a new user on this device"}">Start over</button></span>`;
