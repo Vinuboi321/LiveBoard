@@ -40,13 +40,15 @@ async function open(b, width, height, { empty = false, ai = false, thread = fals
   return { ctx, p };
 }
 const toNote = async (p, id, pin) => { await p.evaluate(id => { location.hash = "#note-" + id; }, id); await p.waitForSelector(`#editor .pin[data-pin="${pin}"]`); await p.waitForTimeout(500); };
-/** Buttons whose full 44px square (as a finger would hit it) isn't theirs. Clipped by the window's edge is fine. */
+/** Buttons whose full 44px square (as a finger would hit it) isn't theirs. Clipped by the window's edge is fine, and on a
+    crowded top line so is stopping half way to the next button (tests/top-line.cjs). */
 const small = (p, sel) => p.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => e.offsetWidth && !e.disabled).map(e => {
   const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
   const mine = (dx, dy) => { const X = x + dx, Y = y + dy; if (X < 1 || Y < 1 || X > innerWidth - 1 || Y > innerHeight - 1) return true; const t = document.elementFromPoint(X, Y); return t === e || e.contains(t); };
   const reach = (ux, uy) => { let n = 0; while (n < 30 && mine(ux * (n + 1), uy * (n + 1))) n++; return n; };
   const w = reach(1, 0) + reach(-1, 0) + 1, h = reach(0, 1) + reach(0, -1) + 1;
-  return w < 43 || h < 43 ? `${e.id || e.dataset.cmd || e.dataset.color || String(e.className).split(" ")[0]} ${w}x${h}` : "";
+  const top = e.closest("header.top"), least = top ? Math.min(43, r.width + parseFloat(getComputedStyle(top).columnGap) - 1) : 43;
+  return w < least || h < 43 ? `${e.id || e.dataset.cmd || e.dataset.color || String(e.className).split(" ")[0]} ${w}x${h}` : "";
 }).filter(Boolean), sel);
 
 async function card(b, width, height, note, pin, what) {

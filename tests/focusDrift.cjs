@@ -131,6 +131,16 @@ const S = 1000, MIN = 60 * S;
       await p.clock.runFor(20 * S);
       await p.evaluate(() => document.querySelector("#sClose").click()); await p.waitForSelector("#sClose", { state: "detached" }); await settle();
       ok(!s2 && !c2.length && await chipShows(), `and while Settings is open at ${vw}x${vh} (${c2.join(", ") || "nothing covered"})`);
+      // and every menu on the top line and the note, down to its last row, one straight after the other
+      const bad = [];
+      for (const [btn, pop, what] of [["#rvBtn", ".rvpop", "Review"], ["#paletteBtn", ".themepop", "the theme picker"], ["#moreBtn", "#noteMenu", "the note's menu"], ["#markTools", "#markMenu", "the tools menu"], ["#courseBtn", "#courseList", "the course list"]]) {
+        await p.evaluate(b => document.querySelector(b).click(), btn); await p.waitForSelector(pop); await settle();
+        await p.evaluate(s => { const m = document.querySelector(s); m.scrollTop = m.scrollHeight; }, pop);
+        const c3 = await covered(`${pop} :is(button, [role=option])`), s3 = await chipShows();
+        if (s3 || c3.length) bad.push(`${what}: ${c3.join(", ") || "the chip shows"}`);
+      }
+      await p.evaluate(() => document.querySelector("#courseBtn").click()); await settle();
+      ok(!bad.length && await chipShows(), `and while a menu is open at ${vw}x${vh} (${bad.join("; ") || "nothing covered"})`);
     }
     await p.setViewportSize({ width: w, height: h });
 

@@ -1,5 +1,6 @@
 import { hasSeasonArt, seasonArt } from "./seasonArt";
 import { canUse, canUseSeasonal, goldenOf, inSeason, isDark, nextHoliday, onTheme, ownColour, paletteChoice, paletteOf, PALETTES, SEASON_MONTHS, SEASONAL, setOwnColour, setPalette, setTheme, themeChoice, type Palette, type ThemeChoice } from "./theme";
+import { oneMenu } from "./util";
 
 /* Choosing a theme, from the Themes button in the header. A card for each theme, drawn in its own colours (a little desk,
    sheet and accent; a season or holiday shows its scene or pattern), in groups: Seasons, Holidays (soonest first),
@@ -107,9 +108,10 @@ function place() {
 /** The header's Themes pop-up, attached to its button, over everything on the desk (the dial and notes included). */
 export function toggleThemePicker(anchor: HTMLElement) {
   if (pop) { closeThemePicker(); return; }
+  oneMenu(closeThemePicker);
   btn = anchor;
   pop = document.createElement("div");
-  pop.className = "themepop";
+  pop.className = "themepop"; pop.dataset.pop = "";
   pop.setAttribute("role", "dialog");
   pop.setAttribute("aria-label", "Themes");
   const body = document.createElement("div");

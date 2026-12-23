@@ -63,9 +63,31 @@ button:disabled { cursor: default; opacity: .6; }
 @media (max-width: 350px) { header.top .syncstate { padding-inline: 5px; font-size: 10px; } }
 .iconbtn { border: 1px solid var(--line); background: var(--paper); border-radius: 50%; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; }
 .iconbtn svg { width: 18px; height: 18px; }
-/* fingers: the header's buttons keep their size and take a 44px tap, with room between them so no two share it */
+/* The top line. What it holds is fitted to the room there is by src/topLine.ts, which puts the steps it needed in data-fit. */
+header.top { --gap: 14px; gap: var(--gap); min-width: 0; overflow-x: clip; } /* so a line that isn't fitted yet never widens a phone's page, which is what it's fitted to */
+@media (max-width: 850px) { header.top { --gap: 8px; } }
+header.top > :not(.spacer, .syncstate) { flex: none; }
+header.top[data-fit~="date"] .today, header.top[data-fit~="name"] .brandname, header.top[data-fit~="search"] .searchbtn :is(span, kbd),
+header.top[data-fit~="pro"] .probtn b, header.top[data-fit~="light"] #themeBtn, header.top[data-fit~="nopro"] .probtn, header.top[data-fit~="nofeedback"] .feedbackbtn { display: none; }
+header.top[data-fit~="review"] .rvbtn { padding: 0; width: 36px; }
+header.top[data-fit~="review"] .rvbtn b { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+header.top[data-fit~="search"] .searchbtn { padding: 9px; }
+header.top[data-fit~="feedback"] .feedbackbtn { padding: 0 7px; font-size: 12px; }
+header.top[data-fit~="feedback"] .feedbackbtn::before { content: none; }
+header.top[data-fit~="feedicon"] .feedbackbtn { width: 36px; height: 36px; min-height: 0; padding: 0; justify-content: center; }
+header.top[data-fit~="feedicon"] .feedbackbtn span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+header.top[data-fit~="feedicon"] .feedbackbtn::before { content: ""; width: 18px; height: 18px; border-radius: 0; opacity: 1; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5'/%3E%3C/svg%3E") center / contain no-repeat; }
+header.top[data-fit~="pro"] .probtn { padding: 7px 0; min-width: 36px; justify-content: center; }
+@media (max-width: 420px) { .rvbtn ~ .probtn { display: none !important; } } /* a phone has Review alone, which leads to Pro */
+header.top[data-fit~="edge"] { padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px)); }
+header.top[data-fit~="snug"] .discussion-join { padding-inline: 5px; }
+/* fingers: the buttons keep their size and take a 44px tap, or as much of it as the gap gives. Each reaches half way to the
+   next (and over its own border), so a tap on one is never its neighbour's. */
 @media (pointer: coarse) {
-  header.top :is(button, a) { position: relative; flex: none; } header.top :is(button, a)::after { content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: max(100%, 44px); height: 44px; } header.top .brand { margin-right: 10px; }
+  header.top :is(button, a) { position: relative; }
+  header.top :is(button, a)::after { content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: clamp(100%, 44px, 100% + 2px + var(--gap)); height: 44px; }
+  header.top .brand { margin-right: 6px; } header.top .brand::after { left: -12px; right: calc(-4px - var(--gap) / 2); width: auto; translate: 0 -50%; }
+  header.top[data-fit~="snug"] .brand { margin-right: 0; } header.top[data-fit~="snug"] .brand::after { right: calc(var(--gap) / -2); }
 }
 .themebtn .moon { display: none; }
 :root[data-theme="dark"] .themebtn .sun { display: none; }
@@ -214,9 +236,7 @@ button:disabled { cursor: default; opacity: .6; }
 .discussion-join { display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:99px; background:var(--paper); color:var(--ink); padding:5px 10px; font:600 12px var(--display); text-decoration:none; white-space:nowrap; }
 @media (hover: hover) { .discussion-join:hover { border-color:var(--cobalt); color:var(--cobalt); } }
 .classroom-row { margin: 0 0 10px; } .classroom-link { color: var(--cobalt); text-underline-offset: 3px; }
-@media (max-width:560px) { .top { gap:7px; } .discussion-join { padding-inline:8px; } .discussion-join .wide { display:none; } .top .today { display:none; } }
-/* on a phone the header keeps its mark and drops the wordmark, so Join class and the tools all fit without sideways scroll */
-@media (max-width: 440px) { .brand .brandname { display: none; } }
+@media (max-width:560px) { .discussion-join { padding-inline:8px; } .discussion-join .wide { display:none; } }
 
 /* Student or teacher: chosen once per device (src/role.ts). Students see study tools; teachers see their teaching tools. */
 :root:not([data-role="teacher"]) .teacheronly, :root[data-role="teacher"] .studentonly { display: none !important; }
@@ -314,8 +334,6 @@ body:has(.rsback) .rotunda, body:has(.calsheet) .rotunda, body:has(#shelf) .rotu
 .stage.sheeting .ptop { padding-right: 46px; }
 @media (max-width: 600px) { .stage.sheeting { padding: 6px 6px 8px; } }
 @media (prefers-reduced-motion: reduce) { .stage.sheeting > .paper { animation: none; } }
-/* a phone header holds Feedback, Search, Classes and Settings; light or dark is in Settings → Appearance there */
-@media (max-width: 430px) { .top #themeBtn { display: none; } }
 .rchip.map { --rc: var(--g6); font-weight: 600; }
 .rchip.map svg { width: 13px; height: 13px; fill: var(--g6); }
 
@@ -325,7 +343,6 @@ body:has(.rsback) .rotunda, body:has(.calsheet) .rotunda, body:has(#shelf) .rotu
 
 :root[data-role="teacher"] .probtn, :root[data-role="parent"] .probtn { display: none !important; }
 .probtn b { font: inherit; }
-@media (max-width: 420px) { .probtn { padding: 7px 9px; } .probtn b { display: none; } header.top { gap: 5px; } } /* a phone's header: just the ✦, a little closer (header.top: teacher/workspace.css sets .top's gap later) */
 .stage.sheeting .marker1 .b3.drop, .stage.sheeting .marker1 .b3.mtools { height: 36px; font-size: 14px; }
 .stage.sheeting > .paper { border-inline: 1.5px solid color-mix(in srgb, var(--ink) 20%, var(--line)); }
 
@@ -468,31 +485,6 @@ body:has(.rsback) .rotunda, body:has(.calsheet) .rotunda, body:has(#shelf) .rotu
 .rvbtn[aria-expanded="true"] svg { color: inherit; }
 .probtn[hidden], :root[data-role="teacher"] .rvbtn, :root[data-role="parent"] .rvbtn { display: none !important; }
 
-/* Give the study controls room before dropping the separate upgrade button. */
-@media (max-width: 940px) {
-  :root:is([data-role="student"], [data-role="individual"]) header.top .today { display: none; }
-}
-@media (max-width: 850px) {
-  :root:is([data-role="student"], [data-role="individual"]) header.top { gap: 6px; }
-  .rvbtn { padding: 0; width: 36px; flex: none; }
-  .rvbtn b { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-}
-@media (max-width: 710px) {
-  :root:is([data-role="student"], [data-role="individual"]) header.top .brandname { display: none; }
-}
-@media (max-width: 420px) {
-  :root:is([data-role="student"], [data-role="individual"]) header.top { gap: 8px; }
-  .rvbtn ~ .probtn { display: none !important; }
-}
-@media (max-width: 350px) { :root:is([data-role="student"], [data-role="individual"]) header.top { gap: 3px; padding-inline: 8px; } header.top .brand { margin: 0; } }
-/* a pilot build has one more button up here: it's smaller on a phone, and on the smallest, or while the Focus timer runs, it's in Settings only */
-@media (max-width: 430px) {
-  :root:is([data-role="student"], [data-role="individual"]) header.top:has(#feedbackBtn) { gap: 3px; } header.top:has(#feedbackBtn) .brand { margin: 0; }
-  header.top .feedbackbtn { padding: 0 8px; } header.top .feedbackbtn::before { content: none; }
-  header.top:has(#feedbackBtn) .probtn, header.top:has(.focusbtn.on) :is(.probtn, .feedbackbtn) { display: none; }
-  header.top:is(:has(#feedbackBtn), :has(.focusbtn.on)) .discussion-join { padding-inline: 5px; } header.top:has(.focusbtn.on) .brand { margin: 0; }
-}
-@media (max-width: 350px) { header.top .feedbackbtn { display: none; } }
 .rvbtn:focus-visible, :is(.rvpop, .exsheet) :is(button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (hover: hover) {
   .rvbtn:hover, .rvpop button:not(:disabled):hover, .exsheet button:not(:disabled):hover { border-color: var(--cobalt); }

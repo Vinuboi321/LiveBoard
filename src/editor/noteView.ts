@@ -16,7 +16,7 @@ import type { Marker, Note, Paper } from "../types";
 import { fingerprint, gradeMarker } from "../study";
 import { inkState, sealSVG } from "./markerInk";
 import { findCandidates, type Candidate } from "./suggest";
-import { $, armButton, debounce, esc, toast, uid } from "../util";
+import { $, armButton, debounce, esc, oneMenu, toast, uid } from "../util";
 import { stripMarkers } from "../sync";
 import { bindNoteMenu } from "./noteMenu";
 import { destroyPdf, mountPdf } from "./pdfPages";
@@ -113,7 +113,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
           </button>
           <div class="prow2">
             <span class="nmwrap"><button class="orb" id="moreBtn" aria-label="Menu" aria-expanded="false" aria-controls="noteMenu" aria-haspopup="true"><i class="orbring" aria-hidden="true"></i><i class="orbcore" aria-hidden="true"><span class="bars"><u></u><u></u><u></u></span></i><i class="orbdue" aria-hidden="true"></i><span class="orblabel" aria-hidden="true">Menu</span></button>
-            <div class="notemenu" id="noteMenu" role="menu" hidden>
+            <div class="notemenu" id="noteMenu" data-pop role="menu" hidden>
               <div id="noteMenuTop"></div>
               <div class="nmquick">
                 <button class="nmtile lost" id="captureLost" data-close title="Capture confusion at your selection or cursor"><i aria-hidden="true">◌</i><b>Lost me here</b><small>Flag the spot that confused you</small></button>
@@ -126,7 +126,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
             </div></span>
             <div class="coursesel" id="courseWrap"><span class="dot" id="cdot" style="background:${courseColor(n.courseId)}"></span>
               <button type="button" class="cbtn" id="courseBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="courseList" aria-label="Course"><span id="courseName">${esc(courses.find(c => c.id === n.courseId)?.name || "Course")}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-              <ul class="clist" id="courseList" role="listbox" aria-label="Course" hidden></ul>
+              <ul class="clist" id="courseList" data-pop role="listbox" aria-label="Course" hidden></ul>
               <select id="courseSel" class="csel" aria-hidden="true" tabindex="-1">${courses.map(c => `<option value="${c.id}" ${c.id === n.courseId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}<option value="__new">+ New course…</option></select>
               <input id="newCourse" placeholder="Course name" hidden maxlength="32"></div>
           </div>
@@ -136,7 +136,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
         <div class="big3 marker1" role="group" aria-label="Marker">
           <button class="b3 drop" id="dropBtn" aria-pressed="false" title="Drop a marker anywhere on the page (or select words first)"><i class="b3dot" aria-hidden="true"></i><span>Marker</span></button>
           <button class="b3 mtools ${state.meta.showTools ? "on" : ""}" id="markTools" aria-haspopup="true" aria-expanded="false" aria-controls="markMenu" title="Tools: write and draw, insert, Format bar, Focus"><b aria-hidden="true">Aa</b><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3"/></svg><span class="vh">More tools</span></button>
-          <div class="markmenu" id="markMenu" role="dialog" aria-label="Tools" hidden>
+          <div class="markmenu" id="markMenu" data-pop role="dialog" aria-label="Tools" hidden>
             <p class="mmhint">Select words, then <b>Marker</b>, to explain, draw, calculate or quiz yourself on them. For the whole page:</p>
             <button class="mmi" id="toolsBtn" aria-pressed="${state.meta.showTools}"><b class="mmic serif" aria-hidden="true">Aa</b><span><b>Format bar</b><small>Headings, lists, highlight colours</small></span></button>
             <button class="mmi" id="mmFocus"><b class="mmic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="7"/><path d="M12 9.500V13l2.500 1.500M10 3h4"/></svg></b><span><b>Focus</b><small>A study timer, then a quiz on what you marked</small></span></button>
@@ -446,12 +446,14 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   const courseOpts = () => [...clist.querySelectorAll<HTMLLIElement>("[role=option]")];
   const outside = (e: Event) => { if (!cwrap.contains(e.target as Node)) closeCourses(); };
   const closeCourses = (focus = false) => { clist.hidden = true; cbtn.setAttribute("aria-expanded", "false"); cwrap.classList.remove("open"); removeEventListener("pointerdown", outside, true); if (focus) cbtn.focus(); };
+  const shutCourses = () => closeCourses();
   const pickCourse = (v: string) => { closeCourses(true); if (v !== sel.value || v === "__new") { sel.value = v; sel.dispatchEvent(new Event("change")); } };
   const courseItem = (o: HTMLOptionElement) => o.value === "__new"
     ? `<li role="option" tabindex="-1" class="cnew" data-v="__new" aria-selected="false"><span>${esc(o.text)}</span></li>`
     : `<li role="option" tabindex="-1" data-v="${esc(o.value)}" aria-selected="${o.value === sel.value}"><i style="background:${courseColor(o.value)}"></i><span>${esc(o.text)}</span></li>`;
   cbtn.onclick = () => {
     if (!clist.hidden) { closeCourses(); return; }
+    oneMenu(shutCourses);
     clist.innerHTML = [...sel.options].map(courseItem).join("");
     clist.hidden = false; cbtn.setAttribute("aria-expanded", "true"); cwrap.classList.add("open");
     const cur = courseOpts().find(o => o.getAttribute("aria-selected") === "true") || courseOpts()[0];
@@ -542,6 +544,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     markMenu.classList.toggle("fixed", on && from === fbTools);
     markMenu.style.top = markMenu.style.right = "";
     if (!on) return;
+    oneMenu(shutMarkMenu);
     if (from === fbTools) { const r = fbTools.getBoundingClientRect(); markMenu.style.top = `${Math.round(r.bottom + 8)}px`; markMenu.style.right = `${Math.round(innerWidth - r.right)}px`; }
     // keep it on screen: on a phone the Marker control can sit at the left, where a right-aligned menu would hang off
     markMenu.style.translate = "";
@@ -550,6 +553,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     else if (r.right > innerWidth - edge) markMenu.style.translate = `${Math.round(innerWidth - edge - r.right)}px 0`;
     markMenu.querySelector<HTMLElement>(".mmi")?.focus({ preventScroll: true });
   };
+  const shutMarkMenu = () => showMarkMenu(false);
   markTools.onclick = e => { e.stopPropagation(); showMarkMenu(markMenu.hidden); };
   fbTools.onclick = e => { e.stopPropagation(); showMarkMenu(markMenu.hidden, fbTools); };
   const seeMarker = new IntersectionObserver(([en]) => { fbTools.hidden = en.isIntersecting; if (en.isIntersecting && markMenu.classList.contains("fixed")) showMarkMenu(false); }, { root: stage });

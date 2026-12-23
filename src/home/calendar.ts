@@ -311,7 +311,7 @@ function tell(box: HTMLElement, redraw: () => void, start: () => void, end: () =
 /** The bubble under the calendar chip while the chip is held (and for a moment after, with Undo). */
 function holdBubble() {
   let b = document.querySelector<HTMLElement>("#calHold");
-  if (!b) { b = document.createElement("div"); b.id = "calHold"; b.className = "vhold"; b.setAttribute("role", "status"); document.body.appendChild(b); }
+  if (!b) { b = document.createElement("div"); b.id = "calHold"; b.className = "vhold"; b.dataset.pop = ""; b.setAttribute("role", "status"); document.body.appendChild(b); }
   b.classList.remove("gone");
   const chip = document.querySelector<HTMLElement>("#calBtn")?.getBoundingClientRect();
   if (chip) { b.style.left = Math.max(8, Math.min(innerWidth - 328, chip.left + chip.width / 2 - 160)) + "px"; b.style.top = chip.bottom + 10 + "px"; }
