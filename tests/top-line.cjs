@@ -1,7 +1,7 @@
 /* The top line and its menus, headless. Every width from 320 to 1100 in steps of 5, in the app and in the testing build
    (PILOT_URL), with the Focus timer idle, running and paused: Classes and Settings are on the screen, and a tap on any
    part of a button opens that button. One page is resized, not reloaded. Then one menu at a time: opening any pop-up on
-   the top line, on home or on a note closes the one that was open.
+   the top line, on home or on a note closes the one that was open. And the first paint, before the script has run, fits a phone.
    Part of `npm test`. ENGINE=webkit runs it in Safari's engine. */
 const pw = require("playwright");
 const BASE = process.env.BASE_URL || "http://localhost:4173/", PILOT = process.env.PILOT_URL || "http://localhost:4175/";
@@ -68,6 +68,36 @@ async function sweep(b, url, build, state) {
   await ctx.close();
 }
 
+/** The first paint: with the app's script held back, the styles alone give a line that fits, and starting barely moves it. */
+async function firstPaint(b, url, build, width) {
+  const at = `${build} at ${width}px`, ctx = await b.newContext({ viewport: { width, height: 800 }, serviceWorkers: "block", reducedMotion: "reduce", hasTouch: true, isMobile: true });
+  const p = await ctx.newPage(); p.setDefaultTimeout(9000);
+  let start, held = 0; const until = new Promise(r => start = r);
+  await p.route(/\/assets\/main-[^/]*\.js/, async r => { held++; await until; await r.continue(); });
+  await p.goto(url, { waitUntil: "commit" }); await p.waitForSelector("#settingsBtn", { state: "attached" });
+  await p.waitForFunction(() => getComputedStyle(document.querySelector("header.top")).display === "flex"); await p.waitForTimeout(300);
+  const look = () => p.evaluate(w => {
+    const all = [...document.querySelectorAll("header.top :is(button, a)")].filter(e => e.offsetWidth), at = {}, off = [];
+    for (const e of all) {
+      const r = e.getBoundingClientRect(), y = r.top + r.height / 2, n = e.id || e.classList[0]; at[n] = [r.left, r.right];
+      if (r.left < 0 || r.right > w) off.push(`${n} by ${Math.ceil(Math.max(-r.left, r.right - w))}px`);
+      else if (![r.left + 1, r.right - 1].every(x => e.contains(document.elementFromPoint(x, y)))) off.push(`${n} is covered`);
+    }
+    return { at, off, fitted: "fit" in document.querySelector("header.top").dataset };
+  }, width);
+  const a = await look();
+  ok(held && !a.fitted, `the script is held back, ${at}`);
+  ok(!a.off.length && a.at.settingsBtn && a.at.discussionJoin, `before the script runs no button is cut off, ${at}` + (a.off.length ? ": " + a.off.join(", ") : a.at.discussionJoin ? "" : ": Classes is missing"));
+  start(); await p.waitForSelector("#dial"); await p.waitForTimeout(500);
+  const z = await look(), moved = n => a.at[n] && z.at[n] ? Math.round(Math.max(...[0, 1].map(i => Math.abs(a.at[n][i] - z.at[n][i])))) : 999;
+  ok(z.fitted && moved("settingsBtn") <= 10, `Settings stays where it was once it runs, ${at} (${moved("settingsBtn")}px)`);
+  if (build === "the app") { // the testing build's script adds Feedback, which the rest makes room for
+    const far = [...new Set([...Object.keys(a.at), ...Object.keys(z.at)])].filter(n => moved(n) > 10);
+    ok(!far.length, `and so does every other button, ${at}` + (far.length ? ": not " + far.join(", ") : ""));
+  }
+  await ctx.close();
+}
+
 const POPS = ".themepop, .rvpop, .notemenu, .markmenu, .clist, .fbpop, .lbpop, .inkpop";
 /** Opens each of these after each of the others, by keyboard (no pointer to close things) and by tap. */
 async function menus(b, width, height, note) {
@@ -111,6 +141,7 @@ async function menus(b, width, height, note) {
   const b = await pw[process.env.ENGINE || "chromium"].launch();
   const jobs = [];
   for (const [url, build] of [[BASE, "the app"], [PILOT, "testing build"]]) for (const s of ["idle", "running", "paused"]) jobs.push(() => sweep(b, url, build, s));
+  for (const [url, build] of [[BASE, "the app"], [PILOT, "testing build"]]) for (const w of [320, 375, 430]) jobs.push(() => firstPaint(b, url, build, w));
   for (const [w, h] of [[667, 375], [390, 844], [1280, 800]]) jobs.push(() => menus(b, w, h, true), () => menus(b, w, h, false));
   const next = async () => { for (let j; (j = jobs.shift());) await j().catch(e => ok(false, e.message.split("\n")[0])); };
   await Promise.all([next(), next(), next(), next()]);

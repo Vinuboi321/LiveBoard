@@ -81,6 +81,18 @@ header.top[data-fit~="pro"] .probtn { padding: 7px 0; min-width: 36px; justify-c
 @media (max-width: 420px) { .rvbtn ~ .probtn { display: none !important; } } /* a phone has Review alone, which leads to Pro */
 header.top[data-fit~="edge"] { padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px)); }
 header.top[data-fit~="snug"] .discussion-join { padding-inline: 5px; }
+/* Until src/topLine.ts has measured it (no data-fit yet: the script is still loading), a narrow line starts where the fit
+   usually ends. This only spares a flash: a pixel off here is put right by the first fit, which then decides alone. */
+@media (max-width: 760px) {
+  header.top:not([data-fit]) :is(.today, .brandname, .fbt, .searchbtn span, .searchbtn kbd, .rvbtn b, .probtn b) { display: none; }
+  header.top:not([data-fit]) .focusbtn { justify-content: center; min-width: 36px; padding: 5px 7px; }
+  header.top:not([data-fit]) .searchbtn { padding: 9px; }
+  header.top:not([data-fit]) .rvbtn { padding: 0; width: 36px; }
+  header.top:not([data-fit]) .probtn { padding: 7px 0; min-width: 36px; justify-content: center; }
+}
+@media (max-width: 404px), (min-width: 421px) and (max-width: 448px) { header.top:not([data-fit]) #themeBtn { display: none; } } /* Pro takes its place from 421 */
+@media (max-width: 360px) { header.top:not([data-fit]) { padding-inline: 8px; } }
+@media (max-width: 344px) { header.top:not([data-fit]) { --gap: 6px; } header.top:not([data-fit]) .discussion-join { padding-inline: 5px; } header.top:not([data-fit]) .brand { margin-right: 0; } }
 /* fingers: the buttons keep their size and take a 44px tap, or as much of it as the gap gives. Each reaches half way to the
    next (and over its own border), so a tap on one is never its neighbour's. */
 @media (pointer: coarse) {
@@ -243,7 +255,7 @@ header.top[data-fit~="snug"] .discussion-join { padding-inline: 5px; }
 .top a.teacheronly { text-decoration: none; }
 .linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; }
 /* Who sees what: study tools for anyone taking notes, class things for students only, teaching tools for teachers. */
-:root:not([data-role="student"]) .classonly { display: none !important; }
+:root[data-role]:not([data-role="student"]) .classonly { display: none !important; } /* there from the first paint, before the side is set: everyone is on the student one */
 .cday.today { border-color: var(--line); font-weight: 700; background: color-mix(in srgb, var(--cobalt) 10%, transparent); }
 .crowd small { font: 11px var(--mono); color: var(--muted); white-space: nowrap; }
 .fedit .field input { border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font: 15px var(--display); padding: 9px 12px; }
