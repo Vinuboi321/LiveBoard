@@ -161,9 +161,10 @@ const checkReview = async (b, scheme, pal) => {
   if (!pal) {
     for (const width of [390, 420, 421, 480, 768, 820, 1280]) {
       await p.setViewportSize({ width, height: 844 });
+      await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); // the top line refits on the resize event, which comes with the next frame
       const fits = await p.evaluate(() => document.querySelector("#settingsBtn").getBoundingClientRect().right <= innerWidth
         && !!document.querySelector("#rvBtn").offsetWidth && !!document.querySelector("#proBtn").offsetWidth === (innerWidth > 420));
-      if (!fits) errs.push(`Review header ${width} ${scheme}`);
+      if (!fits) { errs.push(`Review header ${width} ${scheme}`); console.log(`FAIL the header fits, with Review, ${width} ${scheme}`); }
     }
   }
   const date = offset => {

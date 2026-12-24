@@ -86,6 +86,7 @@ for (const [said, want] of [["2027-05-14", "2027-05-14"], ["May 14, 2027", "2027
       const { p, ctx } = await open("student");
       ok(await shown(p, "#rvBtn") && await shown(p, "#proBtn"), "without Pro the header has Review and a small ✦ Pro beside it");
       await p.setViewportSize({ width: 390, height: 844 });
+      await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
       ok(await shown(p, "#rvBtn") && !(await shown(p, "#proBtn")) && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "on a phone only Review fits, and the header doesn't run off the side");
       await p.setViewportSize({ width: 1280, height: 800 });
       await menu(p);
