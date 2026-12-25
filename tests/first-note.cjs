@@ -24,7 +24,7 @@ const still = p => p.waitForFunction(sel => {
 }, BLANK);
 const home = async (p, covered) => { await saved(p); await p.evaluate(() => { location.hash = ""; }); await p.waitForSelector("#dial"); await p.waitForTimeout(300); if (!covered) await still(p); };
 const typing = p => p.evaluate(() => !!document.activeElement?.closest("#editor .ProseMirror"));
-const blank = async p => { await p.click(BLANK); await p.waitForSelector(ED); };
+const blank = async p => { await still(p); await p.click(BLANK); await p.waitForSelector(ED); };
 
 (async () => {
   // Safari's engine too, where it's installed (CI has only Chromium)
