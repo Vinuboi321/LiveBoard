@@ -173,7 +173,9 @@ const checks = {
     await b.close();
   };
   await run(chromium, "chromium", names);
-  await run(webkit, "webkit", names.filter(n => ["settings", "marker", "back"].includes(n)));
+  // Safari's engine too, where it's installed (CI has only Chromium)
+  if (!require("fs").existsSync(webkit.executablePath())) console.log("(WebKit isn't installed here: Chromium only)");
+  else await run(webkit, "webkit", names.filter(n => ["settings", "marker", "back"].includes(n)));
   if (errs.length) { console.error("\ngoogle: " + errs.length + " failed\n" + errs.join("\n")); process.exit(1); }
   console.log("\ngoogle: all good");
 })();

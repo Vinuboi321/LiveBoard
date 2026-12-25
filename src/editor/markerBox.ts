@@ -116,7 +116,7 @@ function bindSign(m: Marker) {
     signEl = document.createElement("div");
     signEl.className = "msign"; signEl.dataset.key = key;
     signEl.innerHTML = `<h3>${{ ask: "Sign in for the answer", page: "Sign in to have the page written", recall: "Sign in for a better question" }[job.kind]}</h3>
-      <p class="sub">${{ ask: "Your question is saved here, and gets answered as soon as you're back.", page: "It's written as soon as you're back.", recall: "It's written as soon as you're back." }[job.kind]} Math, formatting, links and reminders work without an account.</p>
+      <p class="sub">${{ ask: "Your question is saved, and answered as soon as you're back.", page: "It's written as soon as you're back.", recall: "It's written as soon as you're back." }[job.kind]}</p>
       ${signInHTML()}<button class="textlink" type="button" id="msNo">${job.kind === "page" ? "Start the page from the passage instead" : "Not now"}</button>`;
     bindSignIn(signEl, () => ({ note: m.noteId, marker: m.id, job }));
     $("#msNo", signEl)!.onclick = () => {
@@ -933,7 +933,7 @@ function bindTab() {
 }
 
 /* ---------- actions ---------- */
-const showSign = () => signEl?.scrollIntoView({ block: "nearest" });
+const showSign = () => signEl?.scrollIntoView({ block: "start" });
 async function addToNote(i: number) {
   if (!current) return;
   const t = current.thread[i];

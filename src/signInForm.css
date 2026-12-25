@@ -7,13 +7,15 @@
 .gbtn:disabled { opacity: .6; cursor: default; }
 @media (hover: hover) { .gbtn:not(:disabled):hover { background: #f8faff; } }
 @media (pointer: coarse) { .gbtn { height: 44px; border-radius: 22px; } }
-.signor { margin: 8px 0; font-size: 13px; color: var(--muted); }
+form.signin .signor { margin: 10px 0 8px; font-size: 13px; color: var(--muted); }
 /* in a marker's card */
 .msign { margin: 12px 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
-.msign h3 { margin: 0 0 4px; }
+.msign { scroll-margin-top: 8px; }
+.wsbody .msign h3 { margin: 0 0 6px; }
+.wsbody .msign .sub { margin: 0 0 8px; }
 .msign .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
 .msign [hidden] { display: none; }
 .msign .row input { flex: 1 1 170px; min-width: 0; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--paper); color: var(--ink); font: inherit; font-size: 16px; }
-.msign .signor { margin-bottom: 0; }
+form.signin .signor + .row { margin-top: 0; }
 .msign .textlink { margin-top: 10px; }
 @media (pointer: coarse) { .msign .row input, .msign .textlink { min-height: var(--tap); } }
