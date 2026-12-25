@@ -99,7 +99,7 @@ export function skyHTML(g: Sky, s: Stars, live: boolean) {
       const ms = c.stars.map(q => s.byId.get(q.id)!), done = ms.filter(isLearned).length, due = ms.filter(m => m.due && !m.closed).length, full = learnedAll(c, s);
       const stars = c.stars.map((q, n) => { const d = big + ms[n].weight * 4; return `<span class="mapmark" ${dataOf(ms[n], s.next)}${live ? ` aria-hidden="true"` : ""} style="left:${f(q.x)}px;top:${f(q.y)}px;--d:${f(d)}px">${ms[n].closed ? TICK : ""}</span>`; }).join("");
       return `<div class="mapnote${full ? " full" : ""}" data-note="${esc(c.id)}" style="--i:${i++}">${live ? `<button class="mapnote-hit" type="button" tabindex="-1" aria-label="${esc(`${c.title}. ${plural(ms.length, "marker")}, ${done} learned${due ? `, ${due} due` : ""}${s.next && c.stars.some(q => q.id === s.next) ? ", look at this next" : ""}.`)}" style="left:${f(c.box.x + 3)}px;top:${f(c.box.y)}px;width:${f(c.box.w - 6)}px;height:${f(c.box.h - 12)}px"></button>` : ""}
-        <span class="mapnote-name" aria-hidden="true" style="left:${f(c.name.x + c.name.w / 2)}px;top:${f(c.name.y)}px;width:${f(Math.min(c.box.w - 14, c.name.w + 34))}px">${full ? `${TICK}&#8288;` : ""}${esc(c.title)}</span>${stars}</div>`;
+        <span class="mapnote-name${/\S{17}/.test(c.title) ? " longword" : ""}" aria-hidden="true" style="left:${f(c.name.x + c.name.w / 2)}px;top:${f(c.name.y)}px;width:${f(Math.min(c.box.w - 14, c.name.w + 34))}px">${full ? `${TICK}&#8288;` : ""}${esc(c.title)}</span>${stars}</div>`;
     }).join("")}</div>`;
   }).join("");
 }

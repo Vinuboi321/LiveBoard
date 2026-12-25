@@ -44,6 +44,7 @@
 .mapnote-hit:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .mapnote-name { position: absolute; transform: translateX(-50%); box-sizing: border-box; font: 550 13px/1.25 var(--display); text-align: center; text-wrap: balance; color: rgb(255 255 255 / .82); pointer-events: none;
   overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; text-shadow: 0 0 4px var(--night), 0 0 4px var(--night); }
+.mapnote-name.longword { word-break: break-all; }
 .mapmini .mapnote-name { font-size: 12px; }
 .mapnote.full .mapnote-name { color: #fff; }
 .mapnote-name svg { width: 13px; height: 13px; margin-right: 3px; vertical-align: -2px; color: var(--settled); }
