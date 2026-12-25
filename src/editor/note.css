@@ -4,9 +4,6 @@
 @keyframes land { from { opacity: .4; transform: perspective(1400px) translateZ(90px) rotateX(3deg); } }
 
 /* ---------- Note page ---------- */
-.paper { --page: var(--paper); position: relative; max-width: 800px; margin: 0 auto; background: var(--paper); border-radius: 14px; box-shadow: var(--shadow), 0 30px 80px -40px color-mix(in srgb, var(--cc, var(--cobalt)) 55%, transparent); padding: 26px clamp(18px, 6vw, 64px) 20px; }
-.paper::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; border-radius: 14px 14px 0 0; background: var(--line); }
-.readbar { position: absolute; left: 0; top: 0; width: 100%; height: 3px; z-index: 6; pointer-events: none; transform-origin: left; transform: scaleX(var(--read, 0)); transition: transform .15s linear; background: linear-gradient(90deg, var(--g6), var(--g7), var(--g2)); }
 .tbtn.test { color: var(--ink); border-color: color-mix(in srgb, var(--g7) 55%, var(--line)); background: color-mix(in srgb, var(--g7) 10%, var(--paper)); font-weight: 600; }
 .tbtn.test.on { background: linear-gradient(135deg, var(--g6), var(--g7)); color: #fff; border-color: transparent; }
 /* Test me: marked passages are covered until tapped */
@@ -15,7 +12,7 @@
 .paper.testing .mout { filter: blur(7px); opacity: .5; pointer-events: none; user-select: none; }
 .paper.testing .rail, .paper.testing .strings, .paper.testing .stringtags { opacity: .2; pointer-events: none; }
 .paper.testing .body { caret-color: transparent; }
-.paper.testing .tapzone, .paper.testing #dropBtn, .paper.testing #toolsBtn, .paper.testing #delNote, .paper.testing .toolbar, .paper.testing .sughint { display: none; }
+.paper.testing .tapzone, .paper.testing #delNote, .desk:has(.paper.testing) :is(.marker1, .toolbar), .paper.testing .sughint { display: none; }
 .testpill { position: fixed; z-index: var(--z-float); display: flex; align-items: center; gap: 6px; background: var(--paper); border: 1px solid color-mix(in srgb, var(--tc) 40%, var(--line)); border-radius: 99px; padding: 5px 6px 5px 13px; box-shadow: var(--shadow); font: 12px var(--mono); color: var(--muted); animation: pop .25s cubic-bezier(.2, .9, .3, 1.3); }
 .testpill button { border: 0; border-radius: 99px; padding: 6px 13px; font: 600 13px var(--display); background: var(--desk); color: var(--ink); }
 .testpill .yes { background: var(--good); color: #fff; }
@@ -32,35 +29,12 @@
 .sughint b { color: var(--ink); font-weight: 600; }
 .sughint button { position: relative; border: 0; background: none; color: var(--muted); font: 600 13px var(--display); text-decoration: underline; padding: 0; flex: 0 0 auto; }
 .ptop { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 10px; margin-bottom: 14px; }
-.pleft { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
 .prow2 { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-/* Return to dial: a book tab at the note's top-left corner. It starts outside the page's edge and wraps round it (the
-   small fold underneath), and the words ride a current that runs through the tab toward the edge. Resting on it pulls
-   the tab out a little and quickens the flow. Still a real button underneath. */
-.pleft { padding-top: 44px; }
-.stream { position: absolute; left: -16px; top: 18px; z-index: 2; display: inline-flex; align-items: center; height: 38px; padding: 0 20px 0 28px; border: 0; cursor: pointer; overflow: visible;
-  color: var(--ink); background: color-mix(in srgb, var(--ink) 9%, var(--paper)); border-radius: 3px 19px 19px 3px;
-  transition: translate .28s cubic-bezier(.2, .9, .25, 1.4), background-color .2s, padding .28s cubic-bezier(.2, .9, .25, 1.4); }
-/* the fold: the bit of the tab that goes round the page's edge and behind it */
-.stream::before { content: ""; position: absolute; left: 0; top: 100%; border-style: solid; border-width: 0 16px 10px 0; border-color: transparent color-mix(in srgb, var(--ink) 38%, var(--paper)) transparent transparent; }
-.streamtxt { position: relative; z-index: 1; display: inline-flex; font: 700 15.5px/1 var(--display); letter-spacing: .005em; white-space: nowrap; transition: translate .3s cubic-bezier(.2, .9, .25, 1.3); }
-/* the letters stand still; resting on the tab sends one small ripple through them, once */
-.streamtxt i { font-style: normal; display: inline-block; }
-@media (hover: hover) { .stream:hover .streamtxt i { animation: ride .5s ease-in-out calc(var(--i) * 28ms) 1; } }
-@keyframes ride { 50% { translate: 0 -2px; } }
-.stream:focus-visible { translate: -7px 0; padding-right: 27px; background: color-mix(in srgb, var(--ink) 14%, var(--paper)); }
-@media (hover: hover) { .stream:hover { translate: -7px 0; padding-right: 27px; background: color-mix(in srgb, var(--ink) 14%, var(--paper)); } }
-.stream:focus-visible .streamtxt { translate: -3px 0; }
-@media (hover: hover) { .stream:hover .streamtxt { translate: -3px 0; } }
-.stream:active { translate: -11px 0; }
-.stream:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-@media (max-width: 720px) { .stream { left: -10px; padding-left: 20px; } .stream::before { border-width: 0 10px 8px 0; } }
-.ptop .tbtn.back { height: 40px; padding: 0 16px; font: 600 14.5px var(--display); }
 .ptop .coursesel { height: 36px; padding: 0 8px 0 12px; }
-/* fingers: the way back and the course keep their size and take a 44px tap (the course's covers its whole pill) */
+/* fingers: the course keeps its size and takes a 44px tap (over its whole pill) */
 @media (pointer: coarse) {
-  .ptop :is(.stream, .tbtn, .cbtn)::after { content: ""; position: absolute; inset: 50% 0 auto; height: 44px; translate: 0 -50%; }
-  .ptop :is(.tbtn, .cbtn) { position: relative; } .ptop .cbtn::after { inset-inline: -24px -8px; }
+  .ptop .cbtn::after { content: ""; position: absolute; inset: 50% 0 auto; height: 44px; translate: 0 -50%; }
+  .ptop .cbtn { position: relative; } .ptop .cbtn::after { inset-inline: -24px -8px; }
 }
 .coursesel { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 99px; padding: 2px 6px 2px 10px; background: var(--paper); }
 .coursesel select { border: 0; background: transparent; font: 500 12px var(--mono); letter-spacing: .04em; padding: 3px 2px; max-width: 170px; }
@@ -74,12 +48,11 @@
 /* the Format bar: grouped tools in the Google Docs order, each with its name and shortcut on hover */
 :root { --hl-yellow: rgba(255, 214, 10, .38); --hl-green: rgba(52, 199, 89, .28); --hl-blue: rgba(64, 140, 255, .26); --hl-pink: rgba(255, 92, 168, .26); }
 /* One row, always. Where it doesn't fit it scrolls sideways under the finger, with a soft edge while there is more. */
-.toolbar { display: flex; align-items: center; gap: 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 4px 6px; margin: 4px 0 10px; position: sticky; top: -16px; background: var(--page); z-index: 5; }
+.toolbar { display: flex; align-items: center; gap: 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 4px 6px; background: var(--page); }
 .toolbar[hidden] { display: none; }
 .toolbar::-webkit-scrollbar { display: none; }
 .toolbar::after { content: ""; position: sticky; right: -7px; flex: 0 0 36px; align-self: stretch; margin-left: -36px; pointer-events: none; opacity: 0; background: linear-gradient(90deg, transparent, var(--page) 85%); transition: opacity .15s; }
 .toolbar.runson::after { opacity: 1; }
-.toolbar .fbtools { position: sticky; right: 0; z-index: 2; flex: none; box-shadow: 0 0 0 4px var(--page), -16px 0 12px 2px var(--page); }
 .fbgroup, .fbstyle, .toolbar .fb { flex: none; }
 .fbgroup { display: flex; align-items: center; gap: 1px; padding: 0 4px; }
 .fbgroup + .fbgroup { border-left: 1px solid var(--line); }
@@ -106,8 +79,7 @@
 @media (pointer: coarse) {
   .toolbar { padding-block: 0; }
   .toolbar :is(.fb, .fb.fbcaret) { width: 44px; height: 44px; margin: 0; } .fbgroup { gap: 0; }
-  .fbstyle select, .toolbar .fbtools { height: 44px; }
-  .toolbar .fbtools { height: 36px; } .toolbar .fbtools::before { content: ""; position: absolute; inset: -4px 0; }
+  .fbstyle select { height: 44px; }
   .fbpop button { width: 44px; height: 44px; }
 }
 .body hr { border: 0; border-top: 1.5px solid var(--line); margin: 1.2em 0; }
@@ -368,9 +340,7 @@ button.moutlabel { border: 0; background: none; padding: 0; font: 11px var(--mon
 @media (pointer: coarse) { .wsgrab { min-height: 26px; } }
 
 /* ---------- Opening a note: its card on the dial grows into the page, and shrinks back ---------- */
-.paper { view-transition-name: note; }
 /* Opening from a marker card: the screen swings away to the right and the note is behind it (see swipeTo). */
-.vt-swipe .paper { view-transition-name: none; }
 .wstabs { position: relative; }
 .wstabs button { position: relative; z-index: 1; }
 /* the selected tab's highlight is one piece that slides between tabs */
@@ -668,9 +638,6 @@ button.chipm { border: 0; cursor: pointer; }
 
 /* Wide displays: the page grows with the screen so it fills most of it (it stopped at 800px, about half a laptop).
    The text grows a step with it so lines stay a comfortable length to read. Upright tablets already fill. */
-/* The page is the screen: full width less a small gutter (room for Return to dial to stick out), and at least the
-   screen's height, at every size. */
-.paper { max-width: min(1800px, calc(100% - 2 * clamp(4px, 2.4vw, 40px))); min-height: 100%; box-sizing: border-box; }
 @media (min-width: 900px) { .paper .body p { max-width: none; } }
 @media (min-width: 1440px) { .paper .body { font-size: 18.5px; } .paper { padding-left: clamp(48px, 5vw, 96px); padding-right: clamp(48px, 5vw, 96px); } }
 @media (min-width: 1700px) { .paper .body { font-size: 20px; } }
@@ -739,7 +706,6 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .paper[data-paper="ruled"] .body :is(p, h1, h2, h3, li, blockquote, pre) { line-height: var(--lh); }
 .paper[data-paper="ruled"] .body :is(ul, ol, li, li p, blockquote p) { margin-top: 0; margin-bottom: 0; }
 .paper[data-paper="ruled"] .body h1 { font-size: 1.45em; }
-.paper[data-paper="ruled"] .editorwrap { box-shadow: inset 2px 0 0 color-mix(in srgb, #e5484d 35%, transparent); padding-left: 14px; }
 .paper[data-paper="graph"] .body { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 22px 22px; }
 .sw { display: inline-block; width: 26px; height: 32px; border-radius: 4px; background-color: var(--paper); border: 1px solid var(--line, rgb(127 127 127 / .35)); flex: none; }
 .sw.ruled { background-image: linear-gradient(to bottom, transparent 5px, color-mix(in srgb, var(--cobalt, #3b6cff) 45%, transparent) 5px 6px, transparent 6px); background-size: 100% 6px; }
@@ -761,13 +727,6 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 @media print { .originbar { display: none; } }
 
 /* ---------- a page from a marker opens as a sheet over its note (the note stays behind, dimmed, at the marker) ---------- */
-.sheetback { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: color-mix(in srgb, var(--desk, var(--bg)) 70%, #000 4%); }
-.sheetback .ghost { max-width: min(1800px, calc(100% - 2 * clamp(4px, 2.4vw, 40px))); margin: 16px auto 0; opacity: .62; filter: saturate(.8); transform-origin: top center; transition: transform .4s cubic-bezier(.2, .8, .2, 1); }
-.sheetback .ghost { padding: 14px 16px 20px; }
-.sheetback .ghost .body { font-size: 16px; }
-.sheetback .ghosttitle { font: 700 clamp(26px, 3vw, 36px)/1.1 var(--display); margin: 26px 0 14px; letter-spacing: -.015em; }
-.sheetback .ghostbody .ghosthere, .sheetback .ghostbody [data-pin].ghosthere { box-shadow: 0 0 0 6px color-mix(in srgb, var(--mark) 35%, transparent); }
-.sheetx { position: absolute; top: 14px; right: 14px; z-index: 5; }
 
 /* pages in the learning map: a small cluster tethered to the marker each page came from */
 .tether { fill: none; stroke: var(--c, #fff); stroke-width: 1.2; stroke-dasharray: 1 3; stroke-linecap: round; opacity: .55; }
@@ -782,26 +741,10 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .pdfpage > canvas.pdfink { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: 0; }
 .paper.inking .editorwrap, .paper.inking .pdfpage { cursor: crosshair; -webkit-user-select: none; user-select: none; touch-action: none; }
 .paper.inking[data-inktool="erase"] .editorwrap, .paper.inking[data-inktool="erase"] .pdfpage { cursor: cell; }
-.inkbar { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line, rgb(127 127 127 / .3)); box-shadow: 0 14px 40px -12px rgb(0 0 0 / .45); }
-.inkbar[hidden] { display: none; }
-.inkbar .ib { width: 40px; height: 40px; border-radius: 50%; border: 0; background: none; color: var(--ink); display: grid; place-items: center; cursor: pointer; font: 600 18px var(--sans, system-ui); padding: 0; }
-.inkbar .ib svg { width: 22px; height: 22px; }
-.inkbar .ib.ink i { width: 18px; height: 18px; border-radius: 50%; background: var(--ic); box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px color-mix(in srgb, var(--ic) 40%, transparent); }
-.inkbar .ib[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 10%, transparent); }
-.inkbar .ib.ink[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ic); }
-.inkbar .ib:disabled { opacity: .35; cursor: default; }
-.inkbar .ib.done { width: auto; padding: 0 14px; border-radius: 999px; font-size: 13px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.inkbar .ibsizes:not(.inkpop) { display: flex; align-items: center; gap: 0; padding: 0 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.inkbar .ibsizes[hidden] { display: none; }
-.inkbar .ib.size { width: 32px; height: 32px; }
-.inkbar .ib.size i { width: var(--z); height: var(--z); border-radius: 50%; border: 1.5px solid currentColor; }
-.inkbar .ib.size[aria-pressed="true"] i { background: currentColor; }
 /* the eraser's bubble: exactly what it will rub out */
 .erasebubble { position: fixed; left: 0; top: 0; z-index: 69; pointer-events: none; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent); background: color-mix(in srgb, var(--paper) 45%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--paper) 70%, transparent); }
 .erasebubble[hidden] { display: none; }
 .paper[data-inktool="erase"].inking .ProseMirror, .paper[data-inktool="erase"].inking .pdfpage { cursor: none; }
-.inkbar .ibsep { width: 1px; height: 24px; background: var(--line, rgb(127 127 127 / .3)); margin: 0 4px; }
-@media (max-width: 600px) { .inkbar { gap: 0; padding: 4px; } .inkbar .ib { width: 36px; height: 36px; } }
 
 /* the marker's tool arc (src/editor/markerBox.ts): a slice of a dial, the tool in use turned to the middle */
 .mws .wstabs.toolarc { display: flex; gap: 0; padding: 8px calc(50% - 34px) 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain;
@@ -879,8 +822,6 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 @media (prefers-reduced-motion: reduce) { .clist { animation: none; } }
 
 /* ---------- the paper's edges: clearly drawn on both sides, day and night ---------- */
-.paper { border-inline: 1.5px solid color-mix(in srgb, var(--ink) 20%, var(--line)); }
-.paper[data-paper="ruled"] { border-inline-color: color-mix(in srgb, var(--cobalt) 34%, var(--line)); }
 
 /* ---------- dotted paper (bullet journal) ---------- */
 .paper { --dot: color-mix(in srgb, var(--ink) 22%, transparent); }
@@ -889,12 +830,6 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .papers { grid-template-columns: repeat(4, 1fr); }
 
 /* ---------- notebook tools on the pen bar: pen sizes, highlighter colors and gradients, shapes, text boxes, lasso select ---------- */
-.inkbar { max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; row-gap: 2px; }
-.inkbar .ibgroup { display: flex; align-items: center; gap: 0; padding: 0 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.inkbar .ibgroup[hidden] { display: none; }
-.inkbar .ib.size.txt { font-family: var(--display); font-weight: 700; }
-.inkbar .ib.size.txt[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 12%, transparent); }
-.inkbar [data-t="hl"] svg path { transition: fill .15s; }
 .inkcanvas { z-index: 3; }
 .inktext { position: absolute; z-index: 6; margin: 0; padding: 0 2px; min-width: 2em; border: 1.5px dashed color-mix(in srgb, var(--g6) 70%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--paper) 82%, transparent); outline: none; resize: none; overflow: hidden; white-space: pre; box-shadow: 0 0 0 4px color-mix(in srgb, var(--g6) 12%, transparent); }
 .paper.inking[data-inktool="text"] .editorwrap, .paper.inking[data-inktool="text"] .pdfpage { cursor: text; }
@@ -910,10 +845,9 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .inkselbar button.danger { color: var(--bad); }
 @media (hover: hover) { .inkselbar button:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); } }
 /* centered without halving its room: a fixed bar at left:50% only gets half the screen before it wraps */
-.inkbar { left: 0; right: 0; margin-inline: auto; width: max-content; transform: none; }
 /* black ink is drawn light on a night page; its swatch says so */
-:root[data-theme="dark"] :is(.inkbar .ib.ink[data-c="#1f2430"], .inkselbar .isw[data-rc="#1f2430"]) { --ic: #e9e9f2 !important; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.inkbar .ib.ink[data-c="#1f2430"], .inkselbar .isw[data-rc="#1f2430"]) { --ic: #e9e9f2 !important; } }
+:root[data-theme="dark"] :is(.inkselbar .isw[data-rc="#1f2430"]) { --ic: #e9e9f2 !important; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.inkselbar .isw[data-rc="#1f2430"]) { --ic: #e9e9f2 !important; } }
 
 /* ---------- the top toolbar of a note (Goodnotes-style): tools, the tool's colors and thickness, its options, undo/redo.
    It sits with the Format bar in one sticky stack, so the two never overlap. ---------- */
@@ -980,28 +914,12 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .popbtn { border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 10px; padding: 7px 10px; font: 600 12.5px var(--display); text-align: left; }
 @media (hover: hover) { .popbtn:hover, .tgl:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); } }
 /* the pen bar: each tool with options carries its pop-up, which rises above the bar */
-.inkbar .ibwrap { position: relative; display: inline-flex; }
-.inkbar .inkpop { position: absolute; bottom: calc(100% + 16px); left: 50%; transform: translateX(calc(-50% + var(--px, 0px))); z-index: 2; max-width: calc(100vw - 16px); animation-name: popup; }
 @keyframes popup { from { opacity: 0; transform: translate(calc(-50% + var(--px, 0px)), 6px) scale(.98); } }
-.inkbar .ib[aria-expanded="true"] { background: linear-gradient(135deg, color-mix(in srgb, var(--g5) 25%, transparent), color-mix(in srgb, var(--g7) 25%, transparent)); }
-.inkbar [data-t="pen"] svg [fill^="var(--"], .nt[data-t="pen"] svg [fill^="var(--"] { fill-opacity: .25; }
+.nt[data-t="pen"] svg [fill^="var(--"] { fill-opacity: .25; }
 @media (prefers-reduced-motion: reduce) { .ntpop, .inkpop { animation: none; } }
 
 /* ---------- the pen bar: the tool in hand (tap for the others), its colors and sizes, ⋯ for everything else ---------- */
-.inkbar { max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; border-radius: 26px; }
-.inkbar .ib.ibtool { width: auto; gap: 6px; padding: 0 10px 0 8px; border-radius: 999px; display: inline-flex; align-items: center; font: 600 13px var(--display); color: #fff;
-  background: linear-gradient(135deg, var(--g5), var(--g6) 55%, var(--g7)); box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--g6) 80%, transparent); }
-.inkbar .ib.ibtool[aria-expanded="true"] { background: linear-gradient(135deg, var(--g7), var(--g6) 45%, var(--g5)); }
-.inkbar .ibtool .ibtico { display: grid; place-items: center; }
-.inkbar .ibtool .ibtico svg { width: 20px; height: 20px; }
-.inkbar .ibtool .chev, .nt .chev { width: 11px; height: 11px; opacity: .8; }
-.inkbar .iopts { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 3px; min-height: 40px; }
-.inkbar .iopts .ibsep { height: 20px; margin: 0 3px; }
-.inkbar .iopts .segc button { padding: 5px 9px; }
-.inkbar .iopts .tgl { padding: 4px 6px; font-size: 12px; }
-.inkbar .iopts .tgl i { width: 26px; height: 16px; }
-.inkbar .iopts .tgl i::after { width: 12px; height: 12px; }
-.inkbar .iopts .tgl[aria-pressed="true"] i::after { transform: translateX(10px); }
+.nt .chev { width: 11px; height: 11px; opacity: .8; }
 .ibword { border: 1px solid var(--line); background: none; color: var(--ink); border-radius: 999px; padding: 6px 10px; font: 600 12px var(--display); white-space: nowrap; }
 .ibhint { font: 12px var(--mono); color: var(--muted); padding: 0 6px; max-width: 280px; white-space: normal; text-align: center; }
 @media (hover: hover) { .ibword:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); } }
@@ -1025,18 +943,7 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .nt.nttrans[aria-pressed="true"] { color: #fff; background: linear-gradient(135deg, var(--g5), var(--g6) 55%, var(--g7)); }
 @media (max-width: 700px) { .nt.ntword span { display: none; } .nt.ntword { width: 34px; padding: 0; justify-content: center; } }
 
-/* ---------- the page's edges: a clear line down each side of the writing; nothing on the page goes past them ---------- */
-.editorwrap { padding-left: 14px; }
-.editorwrap::before, .editorwrap::after { content: ""; position: absolute; top: 0; bottom: 0; width: 2px; z-index: 2; pointer-events: none; border-radius: 2px;
-  background: color-mix(in srgb, var(--cc, var(--cobalt)) 75%, var(--ink) 10%); }
-.editorwrap::before { left: 0; }
-.editorwrap::after { right: 22px; }
-.paper[data-paper="ruled"] .editorwrap { box-shadow: none; }
-.paper[data-paper="ruled"] .editorwrap::before, .paper[data-paper="ruled"] .editorwrap::after { background: color-mix(in srgb, #e5484d 80%, var(--line)); }
 .rail { border-left: 0; }
-@media (max-width: 760px) { .editorwrap::after { right: 16px; } }
-.paper.testing .editorwrap::before, .paper.testing .editorwrap::after { opacity: .4; }
-@media print { .editorwrap::before, .editorwrap::after { display: none; } }
 /* a text box wraps at the right edge instead of running past it */
 .inktext { white-space: pre-wrap; overflow-wrap: anywhere; }
 .inktext.sticky { border: 0; border-radius: 6px; color: #1f2430; box-shadow: 0 6px 16px -6px rgb(0 0 0 / .35), 0 0 0 2px color-mix(in srgb, var(--g6) 50%, transparent); }
@@ -1065,38 +972,6 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .lmode[aria-pressed="true"] small { color: rgb(255 255 255 / .85); }
 .segc button:disabled { opacity: .4; }
 .nt.ntstyle { display: inline-flex; align-items: center; }
-@media (max-width: 600px) { .inkbar > .ibsep, .inkbar .iopts > .ibsep:last-child { display: none; } }
-
-/* ---------- the sheet: the writing sits on one even sheet of paper, like a page in Goodnotes or Notability ----------
-   The note card around it is the desk. The sheet has the same margin on both sides, one soft edge all the way round,
-   and its pattern (lines, grid or dots) runs edge to edge, centred so both sides match. Ink, text boxes and markers
-   stay inside the sheet. Pages of a set size are separate sheets with a gap between them. */
-.paper.sheeted { --sheet-edge: color-mix(in srgb, var(--ink) 13%, var(--line)); --sheetpad: 30px; --page: color-mix(in srgb, var(--ink) 3%, var(--desk)); background: var(--page); border: 1px solid var(--line); }
-.paper.sheeted .editorwrap { padding: 26px var(--sheetpad); background: var(--paper); border: 1px solid var(--sheet-edge); border-radius: 12px; isolation: isolate;
-  box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 10px 28px -14px rgb(0 0 0 / .22); }
-.paper.sheeted .editorwrap::before, .paper.sheeted .editorwrap::after { display: none; }
-.paper.sheeted .body { background: none !important; overflow-wrap: anywhere; }
-.paper.sheeted .body :is(img, video, iframe, table) { max-width: 100%; }
-.paper.sheeted .rail { z-index: 4; }
-.paper.sheeted .pglayer { top: 0; left: 0; right: 0; bottom: 0; border-radius: inherit; }
-.paper.sheeted .pg { border-radius: 11px; }
-/* patterns, centred */
-.paper.sheeted .pg[data-paper="ruled"] { padding: 0; background-origin: padding-box;
-  background-image: linear-gradient(90deg, transparent calc(var(--sheetpad) - 9px), color-mix(in srgb, #e5484d 55%, transparent) calc(var(--sheetpad) - 9px) calc(var(--sheetpad) - 7.5px), transparent calc(var(--sheetpad) - 7.5px)),
-    linear-gradient(to bottom, transparent 29px, var(--rule) 29px);
-  background-size: 100% 100%, 100% 30px; background-position: 0 0, 0 var(--rl, 0px); background-repeat: no-repeat, repeat; }
-.paper.sheeted .pg[data-paper="graph"] { background-position: center var(--rl, 0px); }
-.paper.sheeted .pg[data-paper="dotted"] { background-image: radial-gradient(circle at 50% 50%, var(--dot) 1.15px, transparent 1.6px); background-position: center var(--rl, 0px); }
-/* pages of a set size: each one its own sheet, the desk showing between them */
-.paper.sheeted.paged .editorwrap { background: none; border-color: transparent; box-shadow: none; padding-top: 26px; padding-bottom: 26px; }
-.paper.sheeted.paged .editorwrap > #editor { min-height: calc(var(--pages-h, 52px) - 52px); }
-.paper.sheeted.paged .pg { background-color: var(--paper); border: 1px solid var(--sheet-edge); box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 10px 28px -14px rgb(0 0 0 / .22); }
-.paper.sheeted .pg + .pg::before { display: none; }
-.paper.sheeted .pgno { top: auto; bottom: 8px; right: auto; left: 50%; transform: translateX(-50%); font-size: 10px; opacity: .65; }
-.paper.sheeted .tapzone { margin-top: 10px; }
-.paper.dropping.sheeted .editorwrap { outline-offset: 4px; border-radius: 12px; }
-@media (max-width: 760px) { .paper.sheeted { --sheetpad: 24px; } }
-@media print { .paper.sheeted, .paper.sheeted .editorwrap { background: none; border: 0; box-shadow: none; } }
 
 /* ---------- the Page menu and the More menu on the top bar ---------- */
 .ntpop.pagemenu { width: 290px; }
@@ -1120,21 +995,19 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .ntpop > * { flex-shrink: 0; }
 
 /* ---------- note themes: the colour of a note's sheet (sheets.ts). Only the sheet changes; the app around it keeps its theme. ---------- */
-.paper[data-sheet="white"] .editorwrap { --paper: #FFFFFF; --ink: #1D1B2E; --muted: #6C6A80; --line: #E4E3EC; --rule: rgb(91 75 255 / .22); --grid: rgb(91 75 255 / .22); --dot: rgb(29 27 46 / .24); color-scheme: light; }
-.paper[data-sheet="cream"] .editorwrap { --paper: #FBF5E6; --ink: #2B2620; --muted: #7A6F62; --line: #E8DCC4; --rule: rgb(150 110 60 / .28); --grid: rgb(150 110 60 / .28); --dot: rgb(90 70 40 / .3); color-scheme: light; }
-.paper[data-sheet="legal"] .editorwrap { --paper: #FFF6BF; --ink: #22221C; --muted: #6D6640; --line: #E8DC8A; --rule: rgb(60 120 200 / .38); --grid: rgb(60 120 200 / .38); --dot: rgb(60 90 140 / .35); color-scheme: light; }
-.paper[data-sheet="rose"] .editorwrap { --paper: #FDEEF1; --ink: #3A1F29; --muted: #8A5F6C; --line: #F2D3DA; --rule: rgb(210 90 120 / .28); --grid: rgb(210 90 120 / .28); --dot: rgb(140 60 85 / .3); color-scheme: light; }
-.paper[data-sheet="mint"] .editorwrap { --paper: #E9F6EF; --ink: #1C2E25; --muted: #557263; --line: #CDE8D9; --rule: rgb(40 140 90 / .28); --grid: rgb(40 140 90 / .28); --dot: rgb(30 90 60 / .3); color-scheme: light; }
-.paper[data-sheet="sky"] .editorwrap { --paper: #EAF3FD; --ink: #13263D; --muted: #557089; --line: #D2E3F7; --rule: rgb(40 110 210 / .28); --grid: rgb(40 110 210 / .28); --dot: rgb(30 70 130 / .3); color-scheme: light; }
-.paper[data-sheet="kraft"] .editorwrap { --paper: #D9BC91; --ink: #2E2112; --muted: #6E5638; --line: #C6A577; --rule: rgb(70 45 15 / .3); --grid: rgb(70 45 15 / .3); --dot: rgb(60 40 15 / .38); color-scheme: light; }
-.paper[data-sheet="blueprint"] .editorwrap { --paper: #1F4F8A; --ink: #EAF2FF; --muted: #A8C3E8; --line: #3A6AA6; --rule: rgb(255 255 255 / .2); --grid: rgb(255 255 255 / .2); --dot: rgb(255 255 255 / .35); color-scheme: dark; }
-.paper[data-sheet="chalk"] .editorwrap { --paper: #22392E; --ink: #EEF3EA; --muted: #A9BBA9; --line: #3A5446; --rule: rgb(255 255 255 / .15); --grid: rgb(255 255 255 / .15); --dot: rgb(255 255 255 / .3); color-scheme: dark; }
-.paper[data-sheet="night"] .editorwrap { --paper: #16161F; --ink: #E8E8F0; --muted: #9C9CB0; --line: #2E2E3E; --rule: rgb(255 255 255 / .13); --grid: rgb(255 255 255 / .13); --dot: rgb(255 255 255 / .26); color-scheme: dark; }
-.paper[data-sheet] .editorwrap { color: var(--ink); --sheet-edge: color-mix(in srgb, var(--ink) 18%, var(--paper)); }
+.desk[data-sheet="white"] { --paper: #FFFFFF; --ink: #1D1B2E; --muted: #6C6A80; --line: #E4E3EC; --rule: rgb(91 75 255 / .22); --grid: rgb(91 75 255 / .22); --dot: rgb(29 27 46 / .24); color-scheme: light; }
+.desk[data-sheet="cream"] { --paper: #FBF5E6; --ink: #2B2620; --muted: #7A6F62; --line: #E8DCC4; --rule: rgb(150 110 60 / .28); --grid: rgb(150 110 60 / .28); --dot: rgb(90 70 40 / .3); color-scheme: light; }
+.desk[data-sheet="legal"] { --paper: #FFF6BF; --ink: #22221C; --muted: #6D6640; --line: #E8DC8A; --rule: rgb(60 120 200 / .38); --grid: rgb(60 120 200 / .38); --dot: rgb(60 90 140 / .35); color-scheme: light; }
+.desk[data-sheet="rose"] { --paper: #FDEEF1; --ink: #3A1F29; --muted: #8A5F6C; --line: #F2D3DA; --rule: rgb(210 90 120 / .28); --grid: rgb(210 90 120 / .28); --dot: rgb(140 60 85 / .3); color-scheme: light; }
+.desk[data-sheet="mint"] { --paper: #E9F6EF; --ink: #1C2E25; --muted: #557263; --line: #CDE8D9; --rule: rgb(40 140 90 / .28); --grid: rgb(40 140 90 / .28); --dot: rgb(30 90 60 / .3); color-scheme: light; }
+.desk[data-sheet="sky"] { --paper: #EAF3FD; --ink: #13263D; --muted: #557089; --line: #D2E3F7; --rule: rgb(40 110 210 / .28); --grid: rgb(40 110 210 / .28); --dot: rgb(30 70 130 / .3); color-scheme: light; }
+.desk[data-sheet="kraft"] { --paper: #D9BC91; --ink: #2E2112; --muted: #6E5638; --line: #C6A577; --rule: rgb(70 45 15 / .3); --grid: rgb(70 45 15 / .3); --dot: rgb(60 40 15 / .38); color-scheme: light; }
+.desk[data-sheet="blueprint"] { --paper: #1F4F8A; --ink: #EAF2FF; --muted: #A8C3E8; --line: #3A6AA6; --rule: rgb(255 255 255 / .2); --grid: rgb(255 255 255 / .2); --dot: rgb(255 255 255 / .35); color-scheme: dark; }
+.desk[data-sheet="chalk"] { --paper: #22392E; --ink: #EEF3EA; --muted: #A9BBA9; --line: #3A5446; --rule: rgb(255 255 255 / .15); --grid: rgb(255 255 255 / .15); --dot: rgb(255 255 255 / .3); color-scheme: dark; }
+.desk[data-sheet="night"] { --paper: #16161F; --ink: #E8E8F0; --muted: #9C9CB0; --line: #2E2E3E; --rule: rgb(255 255 255 / .13); --grid: rgb(255 255 255 / .13); --dot: rgb(255 255 255 / .26); color-scheme: dark; }
+.desk[data-sheet] { color: var(--ink); }
 .paper[data-sheet] .editorwrap .body :is(code, pre) { background: color-mix(in srgb, var(--ink) 8%, var(--paper)); }
-.paper.sheeted[data-sheet] .editorwrap, .paper.sheeted.paged[data-sheet] .pg { border-color: color-mix(in srgb, var(--ink) 16%, var(--paper)); }
-.paper.sheeted[data-sheet="kraft"]:not(.paged) .editorwrap { background-image: radial-gradient(rgb(90 60 20 / .08) 1px, transparent 1.4px); background-size: 7px 7px; }
-.paper[data-sheet="chalk"] .editorwrap { box-shadow: inset 0 0 60px rgb(0 0 0 / .28), 0 10px 28px -14px rgb(0 0 0 / .3); }
+.paper[data-sheet="kraft"] { background-image: radial-gradient(rgb(90 60 20 / .08) 1px, transparent 1.4px); background-size: 7px 7px; }
 .paper[data-sheet="blueprint"] .pg[data-paper="blank"] { background-image: linear-gradient(rgb(255 255 255 / .06) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .06) 1px, transparent 1px); background-size: 22px 22px; background-position: center 0; }
 
 /* the Sheet colour swatches in the Page menu */
@@ -1155,46 +1028,6 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .notetools.inmenu .ntacts { flex-wrap: nowrap; }
 .notetools.inmenu .nt.ntword { padding: 0 8px; }
 .notetools.inmenu .ntpop { position: static; width: auto; margin: 6px 2px 2px; max-height: none; overflow: visible; box-shadow: none; animation: none; }
-.paper.testing ~ * .notetools.inmenu, .testing .notetools.inmenu { display: none; }
-.markmenu.fixed { position: fixed; z-index: 60; }
 
 /* a marker dropped on a PDF page shows the words it read there */
 .wsanchor .readfrom { display: block; margin-bottom: 4px; font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-
-/* ---------- a note on a phone: the way back and the Marker share one line, so the writing starts high on the screen ---------- */
-@media (max-width: 720px) {
-  .stage:has(> .paper):not(.sheeting) { padding-top: 8px; }
-  .paper:not(.sheeting *) { padding: 10px 14px 16px; }
-  .paper:not(.sheeting *) .pleft { padding-top: 46px; }
-  .paper:not(.sheeting *) .stream { top: 13px; height: 38px; padding: 0 16px 0 20px; }
-  .paper:not(.sheeting *) .marker1 { position: absolute; top: 10px; right: 12px; }
-  .paper:not(.sheeting *) .ptop { margin-bottom: 4px; }
-  .paper:not(.sheeting *) .ptitle { margin: 4px 0 2px; font-size: 25px; }
-  /* its markers sit at the end of the menu's line; the count in words is in the menu */
-  .paper:not(.sheeting *) .coursesel .cbtn { max-width: min(104px, 100vw - 292px); }
-  .paper:not(.sheeting *) :is(.toolbar, .toolstack) { top: -8px; }
-  .paper .toolbar { margin: 4px 0 8px; }
-  .paper.sheeted:not(.paged, .sheeting *) .editorwrap { padding-top: 14px; }
-}
-/* (not on its side: the header is one line there, and the markers keep their own under the title) */
-@media (max-width: 720px) and (min-height: 481px), (max-width: 559px) {
-  .paper:not(.sheeting *) .pulse:not(:has(.lostbtn)) { position: absolute; top: 56px; right: 16px; height: 44px; margin: 0; }
-  .paper:not(.sheeting *) .pulse:not(:has(.lostbtn)) .mcount { display: none; }
-}
-/* undo and redo go to the far end, so the row starts with what's used most */
-@media (max-width: 720px) { .fbgroup:first-child { order: 1; border-left: 1px solid var(--line); } .fbgroup:first-child + .fbgroup { border-left: 0; } .toolbar::after, .toolbar .fbtools { order: 2; } }
-@media (max-width: 350px) { .paper:not(.sheeting *) .ptitle { font-size: 22px; } .paper:not(.sheeting *) .coursesel .cbtn { max-width: 78px; } .paper:not(.sheeting *) .coursesel { padding: 0 6px 0 9px; } .paper .pulse:not(:has(.lostbtn)) { display: none; } .paper .streamtxt { font-size: 13.5px; } .paper .marker1 .b3.drop span { display: none; } }
-/* on its side, the header is one line: back, menu, course, Marker */
-@media (max-height: 480px) and (min-width: 560px) {
-  .stage:has(> .paper):not(.sheeting) { padding-top: 8px; }
-  .paper:not(.sheeting *) { padding-top: 10px; }
-  .paper:not(.sheeting *) .pleft { padding: 0 0 0 calc(158px - clamp(18px, 6vw, 64px)); }
-  .paper:not(.sheeting *) .stream { top: 13px; }
-  .paper:not(.sheeting *) .ptop { margin-bottom: 0; }
-  .paper:not(.sheeting *) .ptitle { margin: 4px 0 2px; font-size: 24px; }
-  .paper:not(.sheeting *) .pulse { margin: 0 0 4px; }
-  .paper:not(.sheeting *) :is(.toolbar, .toolstack) { top: -8px; }
-  .paper.sheeted:not(.paged, .sheeting *) .editorwrap { padding-top: 14px; }
-}
-/* and on the smallest of those the Marker button needs the room: Menu is its icon, and a long course name is cut shorter */
-@media (max-height: 480px) and (min-width: 560px) and (max-width: 640px) { .paper:not(.sheeting *) .orblabel { display: none; } .paper:not(.sheeting *) .coursesel .cbtn { max-width: calc(100vw - 498px); } }

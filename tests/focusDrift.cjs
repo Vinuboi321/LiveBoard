@@ -5,6 +5,7 @@
    nothing about drift goes into the synced profile. The chip, the notices and a toast stack at the bottom without covering
    one another, and the chip waits while a card or sheet is open. Part of `npm test`. ENGINE=webkit runs it in Safari's engine. */
 const pw = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
@@ -23,7 +24,7 @@ const S = 1000, MIN = 60 * S;
       Object.defineProperty(document, "hidden", { get: () => vis === "hidden", configurable: true });
       window.__setVis = v => { vis = v; document.dispatchEvent(new Event("visibilitychange")); };
     });
-    const p = await ctx.newPage();
+    const p = lineTop(await ctx.newPage());
     p.on("pageerror", e => errs.push(`${w}px pageerror: ${e.message}`));
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));

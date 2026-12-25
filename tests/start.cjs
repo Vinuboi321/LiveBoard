@@ -50,7 +50,7 @@ async function run(eng, name) {
     await p.keyboard.type("My own words"); await p.waitForTimeout(700);
     await p.evaluate(() => { location.hash = ""; }); await p.waitForSelector("#dial"); await p.waitForTimeout(700);
     const later = await seen();
-    ok(["#rvBtn", "#focusBtn", "#calBtn", ".folder.addf"].every(s => later.includes(s)) && !(await p.$("#showAll")) && !/day streak/.test(await p.textContent("#morning")), `after their first note the rest is there, and a streak still waits for a first recall ${at}`);
+    ok(["#rvBtn", "#focusBtn", "#calBtn", ".streakchip", ".mrail", ".folder.addf"].every(s => later.includes(s)) && !(await p.$("#showAll")), `after their first note the rest of home is there ${at}`);
     ok((await hub()).words && (await p.textContent("#hub")).includes("New note"), `the two buttons stay ${at}`);
 
     // a lecture dropped on the hub comes in

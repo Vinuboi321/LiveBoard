@@ -2,6 +2,7 @@
    device id; signed in it sends under the account; only what was answered goes, plus a usage line; errors from the
    server are shown; what you type is kept until it's sent. Part of `npm test`. */
 const { chromium } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const BASE = process.env.SYNC_URL || "http://localhost:4174";
 const KEY = "sb-sb-auth-token", ME = "cccccccc-0000-4000-8000-00000000000c";
@@ -22,7 +23,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const open = async (uid, w = 1200) => {
     const ctx = await b.newContext({ viewport: { width: w, height: 860 }, serviceWorkers: "block" });
     await ctx.addInitScript(([key, session]) => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); if (session && !localStorage.getItem(key)) localStorage.setItem(key, session); } catch {} }, [KEY, uid ? JSON.stringify(FakeSupabase.session(uid)) : ""]);
-    const p = await ctx.newPage(); p.setDefaultTimeout(10000);
+    const p = lineTop(await ctx.newPage()); p.setDefaultTimeout(10000);
     p.on("pageerror", e => errs.push("pageerror: " + e.message));
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));

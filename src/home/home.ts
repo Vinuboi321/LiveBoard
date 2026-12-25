@@ -169,7 +169,7 @@ function markerRail() {
   const all = liveMarkers().filter(m => !m.closedAt && !m.detachedAt);
   const unsure = all.filter(m => m.mastery === 0).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4);
   const label = (m: Marker) => { const t = (m.text || note(m.noteId)?.title || "A marker").replace(/\s+/g, " ").trim(); return t.length > 34 ? t.slice(0, 32) + "…" : t; };
-  if (!all.length) return ""; // the line above says how to place the first one
+  if (!all.length) return `<div class="mrail" aria-label="Your markers"><button class="rchip first" id="railFirst">Mark your first passage<span aria-hidden="true">→</span></button></div>`;
   return `<div class="mrail" aria-label="Your markers">${unsure.length ? `<span class="rlabel">Still unsure</span>${unsure.map(m => `<button class="rchip" data-rail="${m.id}" style="--rc:${courseColor(note(m.noteId)?.courseId)}" title="Open this marker in ${esc(note(m.noteId)?.title || "its note")}">${esc(label(m))}</button>`).join("")}`
     : `<span class="rlabel">Nothing unsure right now</span>`}<button class="rchip map" id="railMap" title="Every marker, as a map"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.500l1.600 4.200 4.400.3-3.400 2.800 1.100 4.300L8 10.700l-3.700 2.400 1.100-4.300L2 6l4.400-.3z"/></svg>${all.length} marker${all.length === 1 ? "" : "s"} · map</button></div>`;
 }
@@ -256,14 +256,12 @@ async function renderMorning() {
   const scopePick = `<span class="lbwrap"><button class="scopebtn" id="scopeBtn" data-popbtn="scope" aria-expanded="${pop === "scope"}" title="Choose what to recall from">${esc(scopeWord)}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="lbpop scopepop" data-pop="scope" ${pop === "scope" ? "" : "hidden"}><h3>Recall from</h3><div class="scope" role="group" aria-label="Recall from">${(["due", "night", "week", "unit"] as const).map(s => `<button data-s="${s}" aria-pressed="${s === state.meta.scope}">${{ due: "Everything due", night: "Last night", week: "This week", unit: "This course" }[s]}</button>`).join("")}</div></div></span>`;
   const line = isFresh() ? `Write a note or bring in ${role === "individual" ? "a file" : "a lecture"}, then mark what you want to remember.`
-    : !liveMarkers().length ? "Open a note and select any words to place your first marker."
     : q.length ? `<b class="qn">${q.length}</b> marker${q.length > 1 ? "s" : ""} to recall from ${scopePick}${overdue ? `<span class="od">${overdue} overdue</span>` : ""}`
     : doneToday() && state.meta.scope === "due" ? `Today's recall is done · ${scopePick}` : `Nothing due from ${scopePick}`;
   const broke = brokenStreak();
-  // each part of this line is here because it has something to say; for someone just starting, almost none of it does
-  const fresh = isFresh(), streaked = state.meta.studyDays.length > 0, coming = fc.reduce((t, d) => t + d.n, 0);
+  const fresh = isFresh(); // the greeting, one line and the hub: the rest of this line comes in with the first note
   document.body.classList.toggle("newhome", fresh);
-  el.innerHTML = `<div class="mside left">${!streaked && (fresh || !coming) ? "" : `<div class="lbwrap"><button class="chip streakchip${broke ? " broken" : ""}" data-popbtn="fc" aria-expanded="${pop === "fc"}" title="${broke ? `Your ${broke.was}-day streak broke. Tap to see how to restore it.` : streaked ? "Study streak: days you finished a recall. Tap for what's coming up." : "What's coming up to recall this week."}">${streaked ? `<b>${st}</b><small>day streak</small><span class="wk" aria-hidden="true">${wk}</span>` : `<b>${coming}</b><small>coming up</small>`}${broke ? `<span class="mend" aria-hidden="true">${ic("restore")}</span>` : ""}</button>
+  el.innerHTML = `<div class="mside left">${fresh ? "" : `<div class="lbwrap"><button class="chip streakchip${broke ? " broken" : ""}" data-popbtn="fc" aria-expanded="${pop === "fc"}" title="${broke ? `Your ${broke.was}-day streak broke. Tap to see how to restore it.` : "Study streak: days you finished a recall. Tap for what's coming up."}"><b>${st}</b><small>day streak</small><span class="wk" aria-hidden="true">${wk}</span>${broke ? `<span class="mend" aria-hidden="true">${ic("restore")}</span>` : ""}</button>
       <div class="lbpop fcpop" data-pop="fc" ${pop === "fc" ? "" : "hidden"}>${broke ? restoreBox(broke) : ""}<h3>Coming up · next 7 days</h3>
         <div class="fcbars">${fc.map((d, i) => `<div class="fcd ${i === 0 ? "today" : ""}" title="${d.n} marker${d.n === 1 ? "" : "s"} due ${i === 0 ? "today" : d.day.toLocaleDateString(undefined, { weekday: "long" })}"><b>${d.n || ""}</b><i style="height:${d.n ? Math.max(8, Math.round(56 * d.n / fcMax)) : 3}px"></i><small>${i === 0 ? "Today" : d.day.toLocaleDateString(undefined, { weekday: "narrow" })}</small></div>`).join("")}</div>
         <div class="note">${studiedOn(Date.now()) ? "Today is done. " : ""}Each time you get one right, it comes back later: a day, then a few days, then a week.</div></div></div>`}</div>
@@ -282,12 +280,13 @@ async function renderMorning() {
       ? `<button class="chip lbchip" id="lbBtn" data-popbtn="lb" aria-expanded="${pop === "lb"}" aria-controls="lbPop"><span class="lbico" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.4" fill="currentColor"/><path d="M1.6 13c.3-2.5 2-3.9 4.4-3.9s4.1 1.4 4.4 3.9z" fill="currentColor"/><circle cx="11.6" cy="6.2" r="1.8" fill="currentColor" opacity=".6"/><path d="M11 9.4c2 .1 3.2 1.3 3.5 3.6h-2.6" fill="currentColor" opacity=".6"/></svg></span><b id="lbRank">#–</b><small>in ${esc(c.name)}</small></button><div class="lbpop" id="lbPop" data-pop="lb" ${pop === "lb" ? "" : "hidden"}><h3>${esc(c.name)} · this week</h3><div id="lbRows">Loading…</div></div>`
       : `<button class="chip lbchip" id="lbJoin" title="Your classes and their leaderboards"><span class="lbico" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.4" fill="currentColor"/><path d="M1.6 13c.3-2.5 2-3.9 4.4-3.9s4.1 1.4 4.4 3.9z" fill="currentColor"/><circle cx="11.6" cy="6.2" r="1.8" fill="currentColor" opacity=".6"/><path d="M11 9.4c2 .1 3.2 1.3 3.5 3.6h-2.6" fill="currentColor" opacity=".6"/></svg></span><small>Classes</small><svg class="lbgo" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}</div>`}</div>`;
   el.querySelectorAll<HTMLButtonElement>(".scope button").forEach(b => b.onclick = async e => { e.stopPropagation(); pop = null; await putLocalMeta({ scope: b.dataset.s as "due" }); renderMorning(); });
-  if (q.length || doneToday() || (!fresh && liveMarkers().length)) renderSlip(q.length, overdue); else document.querySelector("#recallSlip")?.remove();
+  if (fresh && !q.length) document.querySelector("#recallSlip")?.remove(); else renderSlip(q.length, overdue);
   renderCrewTab();
   el.querySelectorAll<HTMLButtonElement>("[data-rail]").forEach(b => b.onclick = () => {
     const m = state.markers.get(b.dataset.rail!);
     if (m && note(m.noteId)) { setPendingOpen(m.id); handlers?.openNote(m.noteId); }
   });
+  el.querySelector<HTMLButtonElement>("#railFirst")?.addEventListener("click", () => { const n = [...liveNotes()].sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))[0]; if (n) handlers?.openNote(n.id); else handlers?.newBlank(); });
   el.querySelector<HTMLButtonElement>("#railMap")?.addEventListener("click", () => $("#follow")?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }));
   el.querySelectorAll<HTMLButtonElement>("[data-popbtn]").forEach(b => b.onclick = e => {
     e.stopPropagation(); setPop(b.dataset.popbtn!);
@@ -350,7 +349,13 @@ function renderFollow() {
   if (!el) return;
   const all = liveMarkers().filter(m => !m.closedAt); // closed-out markers live in the map, not on the home page
   const recent = [...all].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6);
-  if (!recent.length || isFresh()) { el.innerHTML = ""; return; } // it comes with the first marker
+  if (isFresh()) { el.innerHTML = ""; return; }
+  if (!recent.length) {
+    el.innerHTML = `<div class="followhead"><h2>Recent markers</h2></div><div class="followempty">
+      <p>Select any words in a note and place a marker. Its badge fills as you learn the point.</p>
+      <ol class="inksteps">${(["0", "1", "2"] as const).map((k, i) => `<li><i class="homeseal" data-type="explain" data-mastery="${k}">${sealSVG("explain", k)}</i>${["Unsure", "Getting it", "Mastered"][i]}</li>`).join("")}</ol></div>`;
+    return;
+  }
   el.innerHTML = `<div class="followhead"><h2>Recent markers</h2><span>${all.length} marker${all.length === 1 ? "" : "s"}</span>
       <button class="mapopen" id="mapOpen" title="See every marker and how you're doing overall">Open your map<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="mapmini" id="sky"></div>
@@ -856,7 +861,7 @@ function updateInfo() {
   } else {
     setHc(fc[0], el);
     said = `In front: ${f.custom ? titleCase(f.label) : f.more ? "More recent" : f.label}, ${f.ns.length ? `${f.ns.length} note${f.ns.length === 1 ? "" : "s"}` : "Empty"}.`;
-    acts = f.custom ? `<button class="alllink" id="hubNewIn">New note here</button><button class="alllink" id="hubLook">Customize</button>${all}` : all;
+    acts = f.custom ? `<button class="alllink" id="hubNewIn">+ New note here</button><button class="alllink" id="hubLook">Customize</button>${all}` : all;
   }
   el.innerHTML = `<span class="vh">${esc(said)}</span>${acts ? `<div class="minebtns">${acts}</div>` : ""}`;
   const does = (id: string, go: () => void) => { const b = el.querySelector<HTMLButtonElement>(id); if (b) b.onclick = go; };

@@ -5,6 +5,7 @@
    development (src/role.ts), teachers land on the presentations with their own tour and a Feedback button that asks
    teaching questions. */
 const { chromium } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const BASE = process.env.PILOT_URL || "http://localhost:4175/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
@@ -15,7 +16,7 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
   for (const [w, h] of [[1366, 860], [390, 844]]) {
     const tag = `(${w}px)`;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
-    const p = await ctx.newPage();
+    const p = lineTop(await ctx.newPage());
     p.on("pageerror", e => errs.push(`${w}px pageerror: ${e.message}`));
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -33,6 +34,7 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     if (w > 600) { ok(await shown(p, "#searchBtn"), `Search is there ${tag}`); }
     // the whole app is there, one press away for someone with no notes yet, except the developer switch
     await p.click("#showAll"); await p.waitForTimeout(300);
+    if (w > 600) ok(await shown(p, ".streakchip"), `the streak is there ${tag}`);
     if (w > 600) for (const [sel, what] of [["#focusBtn", "Focus"], ["#discussionJoin", "Classes"]]) ok(await shown(p, sel), `${what} is there ${tag}`);
     ok(!(await p.$("#devSwitch")) || !(await shown(p, "#devSwitch")), `the developer switch is hidden ${tag}`);
     // feedback
@@ -71,7 +73,7 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     // with the sides on (kept for later, src/role.ts), a teacher lands on the presentations, with a tour that ends on Feedback
     const tctx = await b.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
     await tctx.addInitScript(() => { try { localStorage.setItem("lb-roles", "1"); } catch {} });
-    const t = await tctx.newPage();
+    const t = lineTop(await tctx.newPage());
     t.on("pageerror", e => errs.push(`${w}px teacher pageerror: ${e.message}`));
     await t.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await t.goto(BASE); await t.waitForSelector(".welcome .wopt");

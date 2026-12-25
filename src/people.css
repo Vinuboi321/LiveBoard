@@ -1,7 +1,7 @@
 /* People and settings: the settings sheet, Classes, new-note paper, the theme picker and notices. Loads after styles.css, home.css,
    note.css and study.css (main.ts sets the order). */
-:is(.mx, .lnx, .rsclose, .sheetx, .npx, .exclose, .proclose, .frclose, #compareClose, #cueX)::after { content: ""; position: absolute; left: 50%; top: 50%; width: var(--tap); height: var(--tap); translate: -50% -50%; border-radius: 50%; } .lnx { margin: 0 -6px 0 -8px; }
-@media (hover: hover) { :is(.mx, .lnx, .rsclose, .sheetx, .npx, .exclose, .proclose, .frclose, #compareClose, #cueX):hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, var(--paper)); } }
+:is(.mx, .lnx, .rsclose, .npx, .exclose, .proclose, .frclose, #compareClose, #cueX)::after { content: ""; position: absolute; left: 50%; top: 50%; width: var(--tap); height: var(--tap); translate: -50% -50%; border-radius: 50%; } .lnx { margin: 0 -6px 0 -8px; }
+@media (hover: hover) { :is(.mx, .lnx, .rsclose, .npx, .exclose, .proclose, .frclose, #compareClose, #cueX):hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, var(--paper)); } }
 
 /* Settings sheet */
 .sheetwrap { position: fixed; inset: 0; z-index: var(--z-dialog); background: var(--scrim-dim); display: flex; justify-content: flex-end; }

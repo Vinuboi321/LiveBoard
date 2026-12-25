@@ -1,6 +1,7 @@
 // End-to-end check of LiveBoard against `vite preview` with the AI endpoint mocked.
 // Usage: npx vite preview --port 4173 & node tests/e2e.cjs
 const { chromium } = require("./helpers/all.cjs");
+const lineTop = require("./helpers/top.cjs");
 const fs = require("fs");
 const path = require("path");
 const OUT = process.env.SHOTS || path.join(__dirname, "shots");
@@ -23,7 +24,7 @@ const quizAsks = [];
   async function setup(w, h, dark) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: dark ? "dark" : "light", serviceWorkers: "block" });
     await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); } catch {} }); // the role picker is covered on its own
-    const p = await ctx.newPage();
+    const p = lineTop(await ctx.newPage());
     p.on("pageerror", e => errs.push(`[${w}] pageerror: ${e.message}`));
     p.on("console", m => { if (m.type() === "error" && !/fonts\.g|ERR_TUNNEL|net::/.test(m.text())) errs.push(`[${w}] console: ${m.text()}`); });
     await p.route("**/api/marker", async route => {
@@ -102,7 +103,7 @@ const quizAsks = [];
     await p.keyboard.press("Escape");
 
     // blank-space marker on a new line
-    await p.click("#tapzone");
+    await p.click("#tapzone", { force: true });
     await p.waitForTimeout(250);
     check(await p.isVisible(".floatbtn.plus"), "empty line shows the + marker button");
     await p.click(".floatbtn.plus");
@@ -159,6 +160,7 @@ const quizAsks = [];
     await p.keyboard.press("Escape");
 
     // the Format bar's text tools are at the top; everything else is in the Marker menu
+    await p.click("#editor .ProseMirror p"); await p.waitForTimeout(200);
     check(await p.isVisible("#toolbar") && !(await p.$(".toolstack .notetools")), "the top of a note has only the Format bar's text tools");
     await p.click("#markTools"); await p.waitForSelector("#markMenu:not([hidden])");
     check(await p.isVisible("#toolsBtn") && await p.isVisible("#mmFocus") && await p.isVisible('#markMenu .notetools [data-t="pen"]') && await p.isVisible('#markMenu .notetools [data-t="lasso"]') && await p.isVisible('#markMenu .notetools [data-a="insert"]'), "the Marker control's menu holds the Format bar switch, Focus and the notebook tools (pen, lasso, Insert…)");
@@ -166,8 +168,9 @@ const quizAsks = [];
     check(await p.evaluate(() => { const r = document.querySelector("#markMenu").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), "and it opens fully on screen");
     await p.click("#toolsBtn");
     check(await p.isHidden("#markMenu"), "and closes once one is picked");
+    await p.waitForTimeout(60);
     check(await p.isHidden("#toolbar"), "Aa hides the Format bar");
-    await p.click("#markTools"); await p.click("#toolsBtn");
+    await p.click("#markTools"); await p.click("#toolsBtn"); await p.click("#editor .ProseMirror p"); await p.waitForTimeout(200);
     check(await p.isVisible("#toolbar"), "and shows it again");
     // the Format bar: Google Docs order, every tool named with its shortcut, and they do what they say
     const names = await p.$$eval("#toolbar [data-tip]", e => e.map(x => x.dataset.tip));
@@ -210,7 +213,7 @@ const quizAsks = [];
     check((await p.inputValue("#ptitle")) === "Week 5: Elasticity", "text file imports as a note, called after its first line");
 
     // import a PDF made on the fly
-    const pdfPage = await ctx.newPage();
+    const pdfPage = lineTop(await ctx.newPage());
     await pdfPage.setContent("<h1>Lecture 9: Sequences</h1><p>A sequence converges if its terms approach a single limit.</p><p>Monotone and bounded implies convergent.</p>");
     const pdfPath = path.join(OUT, "Lecture-9.pdf");
     await pdfPage.pdf({ path: pdfPath });
@@ -395,7 +398,7 @@ const quizAsks = [];
     await p.click("#testBtn");
     check(await p.evaluate(() => document.querySelector("#editor .ProseMirror").isContentEditable && !document.querySelector(".paper.testing")), "leaving Test me unlocks the note");
 
-    await p.click("#tapzone");
+    await p.click("#tapzone", { force: true });
     await p.waitForFunction(() => !!document.activeElement?.closest("#editor")); // the editor takes focus on the next frame
     await p.keyboard.type("Osmosis is defined as the movement of water across a membrane toward the side with more solute.");
     await p.waitForSelector(".rdot.ghost", { timeout: 5000 });
@@ -407,7 +410,7 @@ const quizAsks = [];
     await p.click("#mClose");
     await p.waitForTimeout(300);
 
-    await p.click("#tapzone");
+    await p.click("#tapzone", { force: true });
     await p.keyboard.type("Diffusion spreads particles from crowded places to empty ones.");
     await p.keyboard.down("Shift");
     for (let i = 0; i < 12; i++) await p.keyboard.press("ArrowLeft");

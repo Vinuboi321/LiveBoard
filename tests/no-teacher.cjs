@@ -5,6 +5,7 @@
      with its code, see the leaderboard and leave; a teacher's class code is refused; and someone already in a teacher's
      class still sees it, what it shares, and Leave, and is only out when they say so. Part of `npm test`. */
 const { chromium } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const { FakeRooms } = require("./fake-rooms.cjs");
 const { FakeClasses } = require("./fake-classes.cjs");
@@ -35,7 +36,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
       const d = new Date(); localStorage.setItem("lb-recall-auto", `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
       if (session && !localStorage.getItem("sb-sb-auth-token")) localStorage.setItem("sb-sb-auth-token", session);
     } catch {} }, uid ? JSON.stringify(FakeSupabase.session(uid)) : "");
-    const p = await ctx.newPage();
+    const p = lineTop(await ctx.newPage());
     p.on("pageerror", e => errs.push("pageerror: " + e.message));
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
     await fake.attach(p);

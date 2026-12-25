@@ -39,14 +39,14 @@ async function welcome(p, pick) {
     await until(p, /Select a sentence/);
     if (w > 600) {
       // do it yourself: drag across the first sentence
-      const r = await p.$eval("#editor .ProseMirror p", e => { const x = e.getBoundingClientRect(); return { x: x.left + 2, y: x.top + x.height / 2, w: x.width }; });
+      const r = await p.$eval("#editor .ProseMirror p", e => { const x = e.getBoundingClientRect(); return { x: x.left + 2, y: x.top + 14, w: x.width }; });
       await p.mouse.move(r.x, r.y); await p.mouse.down(); await p.mouse.move(r.x + r.w * 0.6, r.y, { steps: 8 }); await p.mouse.up();
     } else await p.click("#tourSelect");
     await until(p, /Place a marker/);
     ok(true, `selecting ${w > 600 ? "by dragging" : "with Select it for me"} moves on to Place marker ${tag}`);
     // dropping the selection goes back a step
     if (w > 600) {
-      await p.click("#editor .ProseMirror p:nth-child(2)"); await until(p, /Select a sentence/);
+      await p.click("#editor .ProseMirror p:nth-child(2)", { position: { x: 20, y: 12 } }); await until(p, /Select a sentence/);
       ok(true, `losing the selection goes back to Select ${tag}`);
       await p.click("#tourSelect"); await until(p, /Place a marker/);
     }

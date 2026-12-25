@@ -4,6 +4,7 @@
    the top line, on home or on a note closes the one that was open. And the first paint, before the script has run, fits a phone.
    Part of `npm test`. ENGINE=webkit runs it in Safari's engine. */
 const pw = require("./helpers/all.cjs");
+const lineTop = require("./helpers/top.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/", PILOT = process.env.PILOT_URL || "http://localhost:4175/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
@@ -12,7 +13,7 @@ const day = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0"
 async function open(b, url, width, height, role = "student") {
   const ctx = await b.newContext({ viewport: { width, height }, serviceWorkers: "block", reducedMotion: "reduce", hasTouch: true, isMobile: true });
   await ctx.addInitScript(([day, role]) => { localStorage.setItem("liveboard-role", role); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", day); }, [day, role]);
-  const p = await ctx.newPage(); p.setDefaultTimeout(9000);
+  const p = lineTop(await ctx.newPage()); p.setDefaultTimeout(9000);
   p.on("pageerror", e => errs.push(`pageerror: ${e.message}`));
   await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
   await p.goto(url); await p.waitForSelector("header.top");
@@ -71,7 +72,7 @@ async function sweep(b, url, build, state) {
 /** The first paint: with the app's script held back, the styles alone give a line that fits, and starting barely moves it. */
 async function firstPaint(b, url, build, width) {
   const at = `${build} at ${width}px`, ctx = await b.newContext({ viewport: { width, height: 800 }, serviceWorkers: "block", reducedMotion: "reduce", hasTouch: true, isMobile: true });
-  const p = await ctx.newPage(); p.setDefaultTimeout(9000);
+  const p = lineTop(await ctx.newPage()); p.setDefaultTimeout(9000);
   let start, held = 0; const until = new Promise(r => start = r);
   await p.route(/\/assets\/main-[^/]*\.js/, async r => { held++; await until; await r.continue(); });
   await p.goto(url, { waitUntil: "commit" }); await p.waitForSelector("#settingsBtn", { state: "attached" });
@@ -105,12 +106,13 @@ async function menus(b, width, height, note) {
   if (note) {
     await p.evaluate(() => document.querySelector(".hbtn[data-act='blank']").click());
     await p.waitForSelector("#editor .ProseMirror"); await p.waitForTimeout(500);
+    await p.evaluate(() => { document.querySelector("#barPull").click(); document.querySelector("#editor .ProseMirror").focus(); }); await p.waitForTimeout(500);
     if (!(await p.isVisible("#fbHlMore"))) { await p.evaluate(() => document.querySelector("#toolsBtn").click()); await p.waitForTimeout(200); await p.evaluate(() => { const m = document.querySelector("#markMenu"); if (!m.hidden) document.querySelector("#markTools").click(); }); }
-    await p.evaluate(() => { document.querySelector(".inkbar").hidden = false; }); // the pen's bar, as writing brings it up
+    await p.evaluate(() => { document.querySelector(".penbar").hidden = false; }); // the pen's bar, as writing brings it up
   } else await p.waitForSelector("#dial");
   const btns = await p.evaluate(sel => { const out = []; document.querySelectorAll(sel).forEach((e, i) => { if (e.offsetWidth) { e.dataset.probe = e.id || e.dataset.a || `strip${i}`; out.push(e.dataset.probe); } }); return out; },
-    note ? "#paletteBtn, #rvBtn, #moreBtn, #courseBtn, #markTools, #fbHlMore, .inkbar [data-a='tools'], .inkbar [data-a='opts']" : "#paletteBtn, #rvBtn, #morning [data-popbtn]");
-  ok(btns.length >= (note ? 7 : 3), `there are menus to open ${where} (${btns.join(", ")})`);
+    note ? "#paletteBtn, #rvBtn, #moreBtn, #courseBtn, #markTools, #fbHlMore, .penbar [data-a='opts']" : "#paletteBtn, #rvBtn, #morning [data-popbtn]");
+  ok(btns.length >= (note ? 6 : 3), `there are menus to open ${where} (${btns.join(", ")})`);
   const shown = () => p.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => e.offsetHeight && getComputedStyle(e).visibility === "visible").map(e => e.id || e.dataset.pop || e.dataset.for || e.className), POPS);
   const press = (t, tap) => tap ? p.tap(`[data-probe="${t}"]`, { timeout: 1500 }) : p.evaluate(t => document.querySelector(`[data-probe="${t}"]`).click(), t);
   const clear = () => p.evaluate(({ btns, sel }) => { for (const t of btns) { const e = document.querySelector(`[data-probe="${t}"]`); if (e.getAttribute("aria-expanded") === "true") e.click(); } return [...document.querySelectorAll(sel)].filter(e => e.offsetHeight).length; }, { btns, sel: POPS });
@@ -126,7 +128,7 @@ async function menus(b, width, height, note) {
     await clear();
     const over = await p.evaluate(async () => { // the drift chip, with the pen's bar up: over it, not on it
       const c = document.createElement("div"); c.className = "driftchip"; c.style.animation = "none"; c.innerHTML = '<span>Marked where you drifted</span><button class="driftundo">Undo</button>'; document.body.append(c);
-      await new Promise(r => setTimeout(r, 100)); const gap = document.querySelector(".inkbar").getBoundingClientRect().top - c.getBoundingClientRect().bottom; c.remove(); return Math.round(gap);
+      await new Promise(r => setTimeout(r, 100)); const gap = document.querySelector(".penbar").getBoundingClientRect().top - c.getBoundingClientRect().bottom; c.remove(); return Math.round(gap);
     });
     ok(over >= 4, `the drift chip sits above the pen's bar ${where} (${over}px)`);
   }

@@ -11,6 +11,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const { buildSync } = require("esbuild");
 const { chromium } = require("./helpers/all.cjs");
+const lineTop = require("./helpers/top.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 
 const errs = [];
@@ -177,7 +178,7 @@ async function appChecks(b) {
         if (session && !localStorage.getItem("sb-sb-auth-token")) localStorage.setItem("sb-sb-auth-token", session);
       } catch {}
     }, [opts.clock, day(), opts.session || null]);
-    const p = await ctx.newPage();
+    const p = lineTop(await ctx.newPage());
     p.on("pageerror", e => errs.push("pageerror: " + e.message));
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -278,7 +279,7 @@ async function appChecks(b) {
       for (let i = 0; i < 60; i++) { try { if ((await fetch(url)).ok) break; } catch {} await new Promise(r => setTimeout(r, 500)); }
       const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
       await ctx.addInitScript(d => { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", d); }, day());
-      const p = await ctx.newPage();
+      const p = lineTop(await ctx.newPage());
       await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
       await p.route("**/api/**", r => r.fulfill({ json: { ai: false, checkout: false } }));
       // a date the real clock hasn't reached, and one long past: both must be ignored

@@ -2,6 +2,7 @@
 // exam-date reminders, the sandboxed calculator and the all-due recall default.
 // Usage: npx vite preview --port 4173 & node tests/safety.cjs
 const { chromium } = require("./helpers/all.cjs");
+const lineTop = require("./helpers/top.cjs");
 const fs = require("fs"), os = require("os"), path = require("path");
 const BASE = process.env.BASE || "http://localhost:4173";
 
@@ -11,7 +12,7 @@ const BASE = process.env.BASE || "http://localhost:4173";
   const ok = (c, msg) => { if (c) console.log("ok  ", msg); else errs.push(msg); };
   const ctx = await b.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); } catch {} }); // the role picker is covered on its own
-  const p = await ctx.newPage();
+  const p = lineTop(await ctx.newPage());
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -147,7 +148,7 @@ const BASE = process.env.BASE || "http://localhost:4173";
   /* Two tabs editing the same note keep both edits */
   await p.keyboard.press("Escape");
   const noteHash = await p.evaluate(() => location.hash);
-  const p2 = await ctx.newPage();
+  const p2 = lineTop(await ctx.newPage());
   await p2.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p2.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
   await p2.goto(BASE + "/" + noteHash);

@@ -329,6 +329,8 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 @media (hover: hover) { .ffront .seeall:hover { background: color-mix(in srgb, var(--ft) 28%, transparent); transform: translateX(2px); } }
 .folder.small .ffront .seeall { display: none; }
 .folder.small.open .ffront .seeall { display: block; font-size: .7em; }
+.followempty { max-width: 460px; color: var(--muted); } .followempty p { margin: 0 0 16px; font-size: 15.5px; line-height: 1.5; }
+.inksteps { display: flex; flex-wrap: wrap; gap: 12px 26px; margin: 0; padding: 0; list-style: none; font: 600 14px var(--display); color: var(--ink); } .inksteps li { display: flex; align-items: center; gap: 9px; } .inksteps .homeseal { width: 26px; height: 26px; }
 .spinmid .alllink { font: 600 14px var(--display); color: var(--ink); min-height: 44px; margin: 0; padding: 0 10px; }
 .alllink { border: 0; background: none; margin-top: -2px; padding: 2px 6px; font: 12px var(--mono); color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 @media (hover: hover) { .alllink:hover { color: var(--ink); } }

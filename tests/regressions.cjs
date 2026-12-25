@@ -1,6 +1,7 @@
 // Regression checks for reported bugs and the marker features built on them.
 // Usage: npx vite preview --port 4173 & node tests/regressions.cjs
 const { chromium } = require("./helpers/all.cjs");
+const lineTop = require("./helpers/top.cjs");
 const BASE = process.env.BASE || "http://localhost:4173";
 
 /** Marks today's automatic recall as already shown, so it doesn't open over what a check is looking at. */
@@ -12,7 +13,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   const ctx = await b.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: "block" });
   await ctx.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); } catch {} }); // the role picker is covered on its own
-  const p = await ctx.newPage();
+  const p = lineTop(await ctx.newPage());
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.route("**/api/marker", r => r.request().method() === "GET"
@@ -391,7 +392,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   ok((await p.$$("#editor img")).length === 1 && !(await p.$("#editor img:not([src^='data:image/'])")), "pasting a web page keeps its words but never an image that loads from the web");
 
   // The note header: three tools on the page, everything else in the menu, which always opens fully on screen.
-  ok((await p.$$(".big3 > .b3")).length === 2 && await p.isVisible("#dropBtn") && await p.isVisible("#markTools") && !(await p.isVisible("#toolsBtn")) && /Return to dial/.test((await p.textContent("#backBtn")).replace(/\u00a0/g, " ")) && (await p.$$("#moreBtn .bars u")).length === 3 && !(await p.isVisible("#delNote")), "the header has Return to dial and a three-bar Menu on the left, and one Marker control on the right (its menu holds Format); Delete lives in the menu");
+  ok((await p.$$(".big3 > .b3")).length === 2 && await p.isVisible("#dropBtn") && await p.isVisible("#markTools") && !(await p.isVisible("#toolsBtn")) && (await p.getAttribute("#backBtn", "aria-label")) === "Return to dial" && (await p.$$("#moreBtn .bars u")).length === 3 && !(await p.isVisible("#delNote")), "the bar has the way back to the dial and one Marker control on the right (its menu holds Format); the page has a three-bar Menu, where Delete lives");
   const joined = await p.evaluate(() => { const a = document.querySelector("#dropBtn").getBoundingClientRect(), b = document.querySelector("#markTools").getBoundingClientRect(); return Math.abs(a.right - b.left) < 3 && Math.abs(a.top - b.top) < 2; });
   ok(joined, "Marker and its tools menu read as one control");
   for (const w of [1280, 700, 520, 380]) {
@@ -457,7 +458,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     const c2 = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     await c2.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
     await c2.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); } catch {} }); // the role picker is covered on its own
-    const q = await c2.newPage();
+    const q = lineTop(await c2.newPage());
     q.on("pageerror", e => errs.push("pageerror: " + e.message));
     let posts = 0;
     await q.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
@@ -491,7 +492,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     const c3 = await b.newContext({ ...devices["iPad Pro 11 landscape"], serviceWorkers: "block" });
     await c3.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
     await c3.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); } catch {} }); // the role picker is covered on its own
-    const t = await c3.newPage();
+    const t = lineTop(await c3.newPage());
     t.on("pageerror", e => errs.push("pageerror: " + e.message));
     await t.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await t.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -523,7 +524,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   {
     const ca = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     await ca.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
-    const r = await ca.newPage();
+    const r = lineTop(await ca.newPage());
     r.on("pageerror", e => errs.push("pageerror: " + e.message));
     await r.route(/fonts\.(googleapis|gstatic)\.com/, x => x.abort());
     await r.route("**/api/marker", x => x.fulfill({ json: { ai: false } }));
@@ -555,7 +556,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     const c4 = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     await c4.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
     await c4.addInitScript(() => { try { localStorage.setItem("lb-roles", "1"); } catch {} });
-    const r = await c4.newPage();
+    const r = lineTop(await c4.newPage());
     r.on("pageerror", e => errs.push("pageerror: " + e.message));
     await r.route(/fonts\.(googleapis|gstatic)\.com/, x => x.abort());
     await r.route("**/api/marker", x => x.fulfill({ json: { ai: false } }));
@@ -664,7 +665,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     const c5 = await b.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: "block" });
     await c5.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
     await c5.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); } catch {} });
-    const h = await c5.newPage();
+    const h = lineTop(await c5.newPage());
     h.on("pageerror", e => errs.push("pageerror: " + e.message));
     await h.route(/fonts\.(googleapis|gstatic)\.com/, x => x.abort());
     await h.route("**/api/marker", x => x.fulfill({ json: { ai: false } }));
@@ -703,7 +704,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     const c5 = await b.newContext({ viewport: { width: 1366, height: 850 }, serviceWorkers: "block" });
     await c5.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
     await c5.addInitScript(() => { try { localStorage.setItem("lb-roles", "1"); localStorage.setItem("liveboard-role", "individual"); } catch {} }); // Just me, kept for later (src/role.ts)
-    const f = await c5.newPage();
+    const f = lineTop(await c5.newPage());
     f.on("pageerror", e => errs.push("pageerror: " + e.message));
     await f.route(/fonts\.(googleapis|gstatic)\.com/, x => x.abort());
     await f.route("**/api/marker", x => x.fulfill({ json: { ai: false } }));
@@ -774,7 +775,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   {
     const c6 = await b.newContext({ viewport: { width: 1366, height: 850 }, serviceWorkers: "block" });
     await c6.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
-    const r = await c6.newPage();
+    const r = lineTop(await c6.newPage());
     await r.route("**/api/marker", rt => rt.fulfill({ json: { ai: false } }));
     await r.goto(BASE); await r.waitForSelector("#dial");
     await r.evaluate(() => new Promise(res => { const q = indexedDB.open("liveboard"); q.onsuccess = () => { const t = q.result.transaction("markers", "readwrite"), st = t.objectStore("markers"); st.getAll().onsuccess = e => { for (const m of e.target.result) st.put({ ...m, due: 0, recallOff: false }); }; t.oncomplete = () => { q.result.close(); res(); }; }; }));
@@ -792,7 +793,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     const c8 = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
     await c8.addInitScript(noAutoRecall);
     await c8.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
-    const r = await c8.newPage(), base = new URL(BASE).origin, outside = new Set();
+    const r = lineTop(await c8.newPage()), base = new URL(BASE).origin, outside = new Set();
     r.on("request", q => { const u = new URL(q.url()); if (/^https?:$/.test(u.protocol) && u.origin !== base) outside.add(u.origin); });
     await r.goto(BASE); await r.waitForSelector("#dial"); await r.waitForTimeout(3300);
     await r.click(".hbtn[data-act='blank']").catch(() => {}); await r.waitForTimeout(800);
@@ -808,7 +809,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     const c9 = await b.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: "block" });
     await c9.addInitScript(noAutoRecall);
     await c9.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true })); } catch {} });
-    const r = await c9.newPage();
+    const r = lineTop(await c9.newPage());
     await r.goto(BASE); await r.waitForSelector("#dial"); await r.waitForTimeout(3300);
     await r.click("#rvBtn"); await r.click('.rvtile[data-rv="games"]'); await r.waitForSelector("#proBody > *");
     const inset = await r.evaluate(() => { const s = document.querySelector(".prosheet").getBoundingClientRect(), c = document.querySelector("#proBody").firstElementChild.getBoundingClientRect(); return Math.round(Math.min(c.left - s.left, s.right - c.right)); });
@@ -827,7 +828,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
     const cg = await b.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
     await cg.addInitScript(noAutoRecall);
     await cg.addInitScript(() => { try { if (sessionStorage.getItem("rg")) return; sessionStorage.setItem("rg", "1"); localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: false })); localStorage.setItem("lb-game-stats", JSON.stringify({ xp: 2800, games: {}, topics: {}, vs: { w: 0, l: 0, t: 0 } })); } catch {} });
-    const r = await cg.newPage();
+    const r = lineTop(await cg.newPage());
     const perr = []; r.on("pageerror", e => perr.push(e.message));
     await r.goto(BASE); await r.waitForSelector("#dial"); await r.waitForTimeout(1500);
     await r.click("#rvBtn"); await r.click('.rvtile[data-rv="games"]'); await r.waitForSelector(".pgcards");
@@ -852,7 +853,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   {
     const c7 = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
     await c7.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date())); } catch {} });
-    const r = await c7.newPage();
+    const r = lineTop(await c7.newPage());
     await r.goto(BASE); await r.waitForSelector("#dial"); await r.waitForTimeout(3300);
     await r.click("#paletteBtn"); await r.waitForSelector(".themepop");
     const through = await r.evaluate(() => {

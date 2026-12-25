@@ -3,6 +3,7 @@
    student's questions arriving in their notes. Runs against the sync-test build (Supabase at http://sb.test) with the
    live-class functions faked in tests/fake-rooms.cjs; tests/sql/check.sql checks the real ones. Part of `npm test`. */
 const { chromium } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const fs = require("node:fs");
 const { FakeRooms } = require("./fake-rooms.cjs");
 const BASE = process.env.SYNC_URL || "http://localhost:4174";
@@ -20,7 +21,7 @@ const tokens = p => p.evaluate(() => { const c = getComputedStyle(document.docum
     const ctx = await b.newContext({ viewport: { width, height: 860 }, serviceWorkers: "block", colorScheme: "light" });
     await ctx.addInitScript(setRole, role); await rooms.attach(ctx);
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-    const p = await ctx.newPage();
+    const p = lineTop(await ctx.newPage());
     p.on("pageerror", e => errs.push(role + " pageerror: " + e.message));
     return p;
   };

@@ -75,6 +75,8 @@ export interface Stroke {
       (for an 800px page) and `ar` its height over its width. */
   src?: string;
   ar?: number;
+  /** Drawn since the page went full-screen, on its narrower column (pageLayout.ts, oldInk). Ink without it keeps the column it was drawn on. */
+  f?: 1;
 }
 export interface NotePdf {
   fileId: string; // key in the device's `files` table (a hash of the bytes, so re-adding the same PDF finds it)

@@ -4,6 +4,7 @@
    marker on it, and on a PDF page ink is kept per page. A real iPad and Pencil (pressure feel, Scribble staying off)
    can't be checked here. Part of `npm test`. */
 const { chromium } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const fs = require("fs"), path = require("path"), os = require("os");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
@@ -13,10 +14,10 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
-  const p = await ctx.newPage();
+  const p = lineTop(await ctx.newPage());
   p.setDefaultTimeout(15000);
   /* the notebook tools live in the note's Marker menu: open it first when a click is aimed at them */
-  { const raw = p.click.bind(p); p.click = async (sel, o) => { if (/\.notetools/.test(sel) && await p.waitForTimeout(80).then(() => p.$("#markMenu[hidden]"))) await raw(await p.isVisible("#fbTools") ? "#fbTools" : "#markTools"); return raw(sel, o); }; }
+  { const raw = p.click.bind(p); p.click = async (sel, o) => { if (/\.notetools/.test(sel) && await p.waitForTimeout(80).then(() => p.$("#markMenu[hidden]"))) await raw("#markTools"); return raw(sel, o); }; }
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -38,35 +39,35 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click(".folder.open .file.solo");
   await p.waitForSelector("#editor .ProseMirror"); await p.waitForTimeout(900); // the page is still swinging in: measure it once it has landed
   const box = await (await p.$("#ewrap")).boundingBox();
-  const X = box.x + 80, Y = box.y + box.height - 60;
+  const X = box.x + 80, Y = Math.min(box.y + box.height, p.viewportSize().height) - 240; // clear of the pen's bar
 
   /* ----- the pencil writes, no mode needed ----- */
-  ok(await p.isHidden(".inkbar"), "no pen bar until the pencil is used");
+  ok(await p.isHidden(".penbar"), "no pen bar until the pencil is used");
   await stroke(line(X, Y, X + 220, Y + 10));
   await p.waitForTimeout(300);
   let s = await ink();
   ok(s.length === 1 && s[0].tool === "pen" && s[0].page === undefined && s[0].pts.length >= 9 && s[0].pts.every((v, i) => i % 3 === 2 ? v > 0 && v <= 1 : v >= 0 && v < 5), "a pencil stroke is saved with the note as points (as fractions of the writing area, with pressure)");
   ok(await inked("#ewrap .inkcanvas"), "and drawn on the page");
-  ok(await p.isVisible(".inkbar"), "using the pencil brings up the pen bar");
+  ok(await p.isVisible(".penbar"), "using the pencil brings up the pen bar");
   ok(await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("outbox").objectStore("outbox").getAll(); q.onsuccess = () => { res(q.result.some(o => o.key === "notes:" + location.hash.replace("#note-", ""))); r.result.close(); }; }; })), "the handwriting goes into the upload queue with the note, so it syncs");
 
   /* ----- pencil mode: the pencil locks the text (no Scribble), a finger unlocks it to type ----- */
   const editable = () => p.$eval("#editor .ProseMirror", e => e.getAttribute("contenteditable"));
   ok(await editable() === "false" && await p.evaluate(() => document.querySelector("#paper").classList.contains("penmode")), "once the pencil has written, the text is locked, so iPadOS Scribble has nothing to turn into text");
-  const para = await (await p.$("#editor p")).boundingBox();
-  await p.evaluate(([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 9, pointerType: "touch", clientX: x, clientY: y })), [para.x + 30, para.y + 8]);
-  ok(await editable() === "true", "a finger on the text unlocks it for typing, selecting and markers");
+  await p.waitForTimeout(700); // a touch right after the pencil is the hand that holds it (tests/pencil.cjs)
+  await p.evaluate(() => { const e = [...document.querySelectorAll("#editor p")].find(e => !e.querySelector(".mk, .pin") && e.textContent.trim()) || document.querySelector("#editor p"), r = e.getBoundingClientRect(); for (const k of ["pointerdown", "pointerup"]) e.dispatchEvent(new PointerEvent(k, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 9, pointerType: "touch", clientX: r.left + 30, clientY: r.top + 8 })); });
+  ok(await editable() === "true", "a finger's tap on the text unlocks it for typing, selecting and markers");
   await p.click("#editor p"); await p.click("#ptitle");
   await p.waitForTimeout(100);
   ok(await editable() === "false", "leaving the text locks it again for the pencil");
-  await p.click('.inkbar [data-a="type"]');
-  ok(await editable() === "true" && await p.evaluate(() => document.activeElement?.classList.contains("ProseMirror")), "Aa on the pen bar unlocks the text and puts the cursor in it");
+  await p.click("#editor p");
+  ok(await editable() === "true" && await p.evaluate(() => document.activeElement?.classList.contains("ProseMirror")), "a click on the text unlocks it again, with the cursor in it");
   await stroke(line(X, Y + 90, X + 60, Y + 90));
   await p.waitForTimeout(200);
   ok(await editable() === "false", "and the next pencil stroke locks it again");
   await p.evaluate(() => { const s = location.hash.replace("#note-", ""); });
   // tidy: the stroke above is extra; undo it so the counts below stay as they were
-  await p.click('.inkbar [data-a="undo"]'); await p.waitForTimeout(200);
+  await p.click('.penbar [data-a="undo"]'); await p.waitForTimeout(200);
 
   /* ----- a mouse only writes with Ink on ----- */
   await stroke(line(X, Y + 30, X + 200, Y + 30), "mouse");
@@ -93,11 +94,14 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const cut = s.filter(x => x.tool === "pen").sort((a, b) => a.pts[1] - b.pts[1]).slice(0, 2);
   ok(cut.every(st => xs(st).every(v => Math.abs(v - (X + 90)) > 12)) && xs(cut[0]).concat(xs(cut[1])).some(v => v < X + 70) && xs(cut[0]).concat(xs(cut[1])).some(v => v > X + 110), "what's left is either side of a gap where the bubble went " + JSON.stringify(cut.map(st => xs(st).map(v => Math.round(v - X)))));
   ok(cut.some(st => st.id === (first[0] || cut[0]).id) && new Set(s.map(x => x.id)).size === s.length, "one piece keeps the stroke's id (so a marker on the handwriting still finds it) and every piece has its own");
-  ok(await p.isVisible(".inkbar .ibsizes") && (await p.$$(".inkbar [data-z]")).length === 3, "picking the eraser shows its three bubble sizes");
-  await p.click('.inkbar [data-a="undo"]');
+  const eraser = async z => { await p.click('.penbar [data-a="opts"]'); await p.click(`.penbar [data-z="${z}"]`); await p.click('.penbar [data-a="opts"]'); };
+  await p.click('.penbar [data-t="erase"]');
+  ok(await p.isVisible(".penbar .inkpop") && (await p.$$(".penbar [data-z]")).length === 3, "tapping the eraser in hand shows its three bubble sizes");
+  await p.click('.penbar [data-t="erase"]');
+  await p.click('.penbar [data-a="undo"]');
   await p.waitForTimeout(300);
   ok((await ink()).length === 3, "undo brings the whole sweep back in one step");
-  await p.click('.inkbar [data-z="30"]');
+  await eraser(30);
   await p.evaluate(([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 7, pointerType: "pen", clientX: x, clientY: y })), [X + 150, Y]);
   const bub = await p.$eval(".erasebubble", e => ({ shown: !e.hidden, w: e.getBoundingClientRect().width }));
   ok(bub.shown && Math.abs(bub.w - 60) < 2, "the bubble follows the pencil at the size picked " + JSON.stringify(bub));
@@ -105,8 +109,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.waitForTimeout(300);
   const big = (await ink()).filter(x => x.tool === "pen").sort((a, b) => a.pts[1] - b.pts[1]).slice(0, 2);
   ok(big.length === 2 && big.every(st => xs(st).every(v => Math.abs(v - (X + 150)) > 28)), "a large bubble takes a wider bite");
-  await p.click('.inkbar [data-a="undo"]'); await p.waitForTimeout(300);
-  await p.click('.inkbar [data-z="14"]');
+  await p.click('.penbar [data-a="undo"]'); await p.waitForTimeout(300);
+  await eraser(14);
   ok((await ink()).length === 3, "and undo puts that sweep back too");
 
   /* ----- a loop around handwriting puts a marker on it ----- */
@@ -157,9 +161,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   s = await ink();
   ok(s.length === 1 && s[0].page === 0 && s[0].pts[0] > 0.15 && s[0].pts[0] < 0.25 && s[0].pts[1] > 0.45 && s[0].pts[1] < 0.55, "on a PDF page, ink is kept as fractions of that page");
   ok(await inked(".pdfpage canvas.pdfink"), "and drawn on the page");
-  ok(await p.isVisible("#fbTools"), "scrolled down a long note, the Format bar has a Tools button (the Marker control is out of sight)");
-  await p.click("#fbTools");
-  const fm = await p.evaluate(() => { const m = document.querySelector("#markMenu").getBoundingClientRect(), t = document.querySelector("#fbTools").getBoundingClientRect(); return { shown: m.height > 0, under: m.top >= t.bottom - 1 && m.top < t.bottom + 30 && m.bottom <= innerHeight + 1 }; });
+  ok(await p.isVisible("#markTools"), "scrolled down a long note, the Marker control is still in the bar");
+  await p.click("#markTools");
+  const fm = await p.evaluate(() => { const m = document.querySelector("#markMenu").getBoundingClientRect(), t = document.querySelector("#markTools").getBoundingClientRect(); return { shown: m.height > 0, under: m.top >= t.bottom - 1 && m.top < t.bottom + 30 && m.bottom <= innerHeight + 1 }; });
   ok(fm.shown && fm.under, `it opens the tools right there, without scrolling back up (${JSON.stringify(fm)})`);
   await p.click('.notetools .nt[data-t="lasso"]');
   const closed = await p.waitForSelector("#markMenu", { state: "hidden", timeout: 3000 }).then(() => true, () => false);
@@ -173,7 +177,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const { devices } = require("playwright");
   const ictx = await b.newContext({ ...devices["iPad Pro 11"], serviceWorkers: "block" });
   await ictx.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
-  const ip = await ictx.newPage();
+  const ip = lineTop(await ictx.newPage());
   ip.on("pageerror", e => errs.push("ipad pageerror: " + e.message));
   await ip.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await ip.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -181,7 +185,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await ip.tap(".folder.open .file.solo"); await ip.waitForSelector("#editor .ProseMirror");
   await ip.waitForTimeout(300);
   ok(await ip.$eval("#editor .ProseMirror", e => e.getAttribute("contenteditable")) === "false", "on an iPad a note opens with its text locked, so the very first pencil stroke is ink, not Scribble");
-  await ip.tap("#editor p");
+  await ip.evaluate(() => { const e = [...document.querySelectorAll("#editor p")].find(e => !e.querySelector(".mk, .pin") && e.textContent.trim()); e.id = "plain"; e.scrollIntoView({ block: "center" }); });
+  await ip.tap("#plain");
   ok(await ip.$eval("#editor .ProseMirror", e => e.getAttribute("contenteditable")) === "true", "a finger tap on the text unlocks it for typing");
   await ictx.close();
 
