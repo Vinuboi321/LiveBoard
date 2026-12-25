@@ -78,7 +78,7 @@ last is on top. The home dial still uses 100 to 620 inside the page; workstream 
 
 ## Workstreams
 
-The learning map (`src/home/map.ts`, `src/home/map.css`, `src/home/mapModel.ts`, `src/home/mapGarden.ts`) was redesigned separately (PR #90), so no
+The learning map (`src/home/map.ts`, `src/home/map.css`, `src/home/mapModel.ts`, `src/home/mapSky.ts`) was redesigned separately (PR #90), so no
 workstream touches it. The old map's side column rules are gone (A).
 
 They share no files, so they can run at the same time. `src/styles.css` was cut up first, without changing a rule, so that each has

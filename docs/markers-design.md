@@ -52,7 +52,8 @@ has and how many are mastered.
 
 ## The map
 
-The garden stays, with the same badges at the ends of the stems. They are opaque, so stems, sun and hills don't show through.
+The learning map is a night sky with a star for each marker (docs/markers-map-plan.md). A note opened up there shows the same
+badges as on the page.
 
 ## Moments
 

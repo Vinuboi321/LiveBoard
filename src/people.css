@@ -311,7 +311,7 @@ html.themefade, html.themefade *, html.themefade *::before, html.themefade *::af
 .thcard[data-deco="july4"] .thprev { background-image: var(--decocard-july4), radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--ta) 38%, transparent), transparent 70%); background-size: 64px, auto; }
 .thcard[data-deco="thanksgiving"] .thprev { background-image: var(--decocard-thanksgiving), radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--ta) 38%, transparent), transparent 70%); background-size: 64px, auto; }
 
-/* ---------- pieces of the ink garden (src/gardenArt.ts), coloured as on the learning map (home/map.css) ---------- */
+/* ---------- pieces of the ink garden (src/gardenArt.ts) ---------- */
 .ga-stem, .hillside { display: block; overflow: visible; pointer-events: none; } .hillside { width: 100%; height: 100%; }
 .ga-stalk { fill: none; stroke: color-mix(in oklab, var(--c) 42%, var(--ink)); stroke-width: 3; stroke-linecap: round; } .ga-stalk.thin { stroke-width: 1.8; }
 .ga-leaf { fill: color-mix(in oklab, var(--c) 72%, var(--ink)); }

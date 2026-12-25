@@ -129,7 +129,9 @@ const DIR = fs.mkdtempSync(path.join(os.tmpdir(), "lb-pdf-"));
   ok(true, "formatting a PDF passage writes it, reshaped, as a card beside it");
   await p.keyboard.press("Escape"); await p.waitForSelector(".mws", { state: "detached" }); // the card fades out: the next one to look for is a new one
   await p.click("#dropBtn");
-  const pic = await p.evaluate(() => { const pg = document.querySelector(".pdfpage[data-page='0']"); pg.scrollIntoView({ block: "center" }); const r = pg.getBoundingClientRect(); return { x: r.left + r.width * 0.3, y: r.top + r.height * 0.42 }; });
+  // a spot no card lies over: where the cards end up depends on the fonts the machine has
+  const pic = await p.evaluate(() => { const pg = document.querySelector(".pdfpage[data-page='0']"); pg.scrollIntoView({ block: "center" }); const r = pg.getBoundingClientRect(); for (const fy of [0.42, 0.5, 0.58, 0.35]) for (const fx of [0.3, 0.5, 0.7, 0.15, 0.85]) { const x = r.left + r.width * fx, y = r.top + r.height * fy, e = document.elementFromPoint(x, y); if (e?.closest(".pdfpage") && !e.closest(".pdfcard, .pin")) return { x, y }; } return null; });
+  ok(!!pic, "there's a clear spot on the page to drop one");
   await p.mouse.click(pic.x, pic.y);
   await p.waitForSelector(".mws");
   ms = await pdfMarkers();

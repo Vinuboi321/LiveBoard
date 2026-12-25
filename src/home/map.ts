@@ -1,25 +1,29 @@
-import { sealSVG } from "../editor/markerInk";
-import { courseName, note, state } from "../store";
-import { ownQuestion } from "../study";
-import { $, esc, reducedMotion } from "../util";
+import { inkState, sealSVG } from "../editor/markerInk";
+import { courseColor, courseName, note, state, streak } from "../store";
+import { forecast, ownQuestion } from "../study";
+import { $, $$, DAY, esc, reducedMotion } from "../util";
 import "./map.css";
-import { beds, clip, doing, ground, plantOf, plants, plural, reshape } from "./mapGarden";
-import { type Box, type Garden, type Plant, type View, bubbleSpot, clampView, fit, garden, hit, isOpen, opening, openUp, toWorld, zoomAt } from "./mapModel";
+import { type Sky, TAP, consOf, group, hit, isLearned, sky } from "./mapModel";
+import { clip, doing, gather, noteHTML, plural, skyHTML, ties, words } from "./mapSky";
 
-/* The learning map: an ink garden (docs/markers-map-plan.md). Each note is a plant with its name at the foot, and each
-   course is the hill its notes grow on. Open markers are bright at the top in their own colours, learned ones are leaves
-   in the course's colour, closed-out ones sit quietly at the bottom. The sun stands behind the note to look at next, with
-   its question in a bubble, and numbers 2 to 5 mark the rest. Tap a plant to walk up to it and read its markers; tap a
-   marker to open it in its note. The layout and camera maths are in mapModel.ts, the drawing in mapGarden.ts.
+/* The learning map: the small sky chart from the home page, opened up (docs/markers-map-plan.md). Every marker is a star,
+   each note a constellation, each course a patch of night sky, with one quiet column beside it that says how it's going
+   overall. Point at a star, or tap it, and its card says what it's linked to,
+   those stars stay bright and the rest dims; tap a note to read its markers. The layout is in mapModel.ts and the drawing
+   in mapSky.ts.
 
-   #mapView.mapview[data-level="all" | "note"]   the whole view, over the home page
-     .maphead       .mapname (title and summary), .mapslot (the bubble when there's no room for it in the sky, and
-                    .mapback once a note is open), .mapzoom, .mapclose
-     .mapcanvas     takes every gesture; [data-drag] while dragging, [data-tall] when the garden scrolls
-       .mapworld    moved by one transform; [data-focus] when a note is open
-         .mapground, .mapcourse > .maphill-label, .mapnote (.on when open, .next has the sun) > .mapnote-hit,
-         .mapnote-name, .mapmark[data-m][data-state][data-next] > .wsseal, .mapno, .mapwords
-         .mapbubble[data-m]   what to look at next */
+   #mapView.mapview[data-level="all" | "note"][data-narrow]   the whole view, over the home page
+     .maphead       .mapname (title and summary), .mapback once a note is open, .mapclose
+     .mapchips      on a phone: one course at a time
+     .mapbody
+       .mapsky#mapCanvas    the night sky, dark in every theme; scrolls when there's a lot in it
+         .mapworld[data-lit][data-pick]
+           .mapground > .mapcon > .mapline(.lit)
+           .mapcourse > .maplabel, .mapnote > .mapnote-hit, .mapnote-name, .mapmark[data-m][data-mastery][data-next]
+           with a note open: .mapnote.on > .mapmark > .wsseal, .mapwords
+       .maptip#mapTip       the words of the star pointed at or tapped, and its links as buttons
+       aside.mapside        .mapnext, .mring, .mlegend, .mcourses, .mdone, .mstats
+     .mapdock       on a narrow screen: what to look at next, or the star that was tapped */
 
 let closing = false;
 let escHandler: ((e: KeyboardEvent) => void) | null = null;
@@ -30,12 +34,9 @@ export const mapOpen = () => !!$("#mapView");
 export function openMap(opts: { from: HTMLElement | null; openMarker: (id: string) => void }) {
   if (mapOpen()) return;
   closing = false;
-  const data = beds(), { marks, notes, byId, next } = data, empty = !marks.length;
-  const open = marks.filter(isOpen).length;
-  const first = next.length ? byId.get(next[0])! : null;
-  const marked = first && state.markers.get(first.id), question = first ? (marked && ownQuestion(marked)) || first.text || "A blank point" : "";
-  const summary = empty ? "Nothing planted yet" : `${plural(marks.length, "marker")} in ${plural(notes.size, "note")}, ${open ? `${open} still open` : "all settled"}`;
-  const bubble = first ? `<button class="mapbubble" type="button" data-m="${esc(first.id)}"><small>Look at this next, in ${esc(clip(notes.get(first.note)!.title, 44))}</small><b>${esc(clip(question, 150))}</b></button>` : "";
+  const data = gather(), { marks, notes, byId, next } = data, empty = !marks.length, order = group([...marks], notes);
+  const due = marks.filter(m => m.due && !m.closed).length;
+  const summary = empty ? "No stars yet" : `${plural(marks.length, "marker")} in ${plural(notes.size, "note")} · ${due ? `${due} due for recall` : "nothing due"}`;
 
   const el = document.createElement("div");
   el.id = "mapView";
@@ -45,20 +46,17 @@ export function openMap(opts: { from: HTMLElement | null; openMarker: (id: strin
   el.setAttribute("aria-modal", "true");
   el.setAttribute("aria-label", "Your learning map");
   el.style.top = ($(".top")?.getBoundingClientRect().bottom ?? 0) + "px";
-  const chevron = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   el.innerHTML = `<header class="maphead">
-      <div class="mapname"><h2 id="mapTitle">Your learning map</h2><p class="mapsum" id="mapSum">${summary}</p></div>
-      <div class="mapslot" id="mapSlot"><button class="mapback" id="mapBack" type="button" hidden>${chevron}Whole map</button></div>
-      ${empty ? "" : `<div class="mapzoom" role="group" aria-label="Zoom">
-        <button type="button" data-zoom="out" aria-label="Zoom out">−</button><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="fit" aria-label="Show the whole map"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      </div>`}
-      <button class="mapclose" id="mapClose" type="button" aria-label="Close the map">Close</button></header>
-    ${empty ? `<section class="mapempty"><svg class="mapground" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><circle class="mapsun" cx="200" cy="170" r="92"/><path class="maphill" d="M-900 214Q200 150 1300 214V900H-900Z"/><path class="mapstem" stroke-width="3.4" d="M200 186Q199 160 204 136"/><path class="maptwig" stroke-width="2" d="M201 166Q212 166 218 156M202 158Q190 157 184 146"/><g class="mapseed" data-type="note" transform="translate(186 101) scale(1.5)">${sealSVG("note", "0").replace("<svg", `<svg width="24" height="24"`)}</g></svg>
-      <div><h3>Your garden is ready to plant</h3><p>Mark something in a note and it starts growing here.</p><button class="btn primary" id="mapPlant" type="button">Back to your notes</button></div></section>`
-    : `<div class="mapcanvas" id="mapCanvas" role="group" aria-roledescription="map" aria-describedby="mapHow" aria-label="${esc(`${plural(notes.size, "note")} in ${plural(new Set(marks.map(m => m.course)).size, "course")}`)}"><div class="mapworld" id="mapWorld"></div></div>
-      <p class="mapsr" id="mapHow">Left and right move between notes, up and down between courses. Enter opens a note, then the arrows move through its markers and Enter opens one. Escape goes back.</p>
-      <div class="maptip" id="mapTip" hidden></div>`}
-    <i class="mapsafe" aria-hidden="true"></i><span class="mapsr" aria-live="polite" id="mapLive"></span>`;
+      <button class="mapback" id="mapBack" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Whole map</button>
+      <div class="mapname"><h2 id="mapTitle">Your learning map</h2><p id="mapSum">${summary}</p></div>
+      <button class="mapclose" id="mapClose" type="button" aria-label="Close the map">Close<kbd>Esc</kbd></button></header>
+    ${empty ? `<section class="mapsky mapempty"><div><h3>No stars yet</h3><p>Mark something in a note and its first star shows up here.</p><button class="btn primary" id="mapStart" type="button">Back to your notes</button></div></section>`
+    : `<div class="mapchips" id="mapChips" role="group" aria-label="Show one course">${order.map(c => `<button type="button" data-c="${esc(c.id)}" style="--c:${courseColor(c.id)}" aria-pressed="false"><i></i>${esc(courseName(c.id))}</button>`).join("")}</div>
+      <div class="mapbody"><div class="mapsky" id="mapCanvas" role="group" aria-roledescription="map" aria-describedby="mapHow" aria-label="${esc(`${plural(notes.size, "note")} in ${plural(order.length, "course")}`)}"><div class="mapworld" id="mapWorld"></div><div class="maptip" id="mapTip" hidden></div></div>
+      ${side()}</div>
+      <div class="mapdock" id="mapDock"></div>
+      <p class="mapsr" id="mapHow">Left and right move between notes, up and down between courses. Enter opens a note, then the arrows move through its markers and Enter opens one. Escape goes back.</p>`}
+    <span class="mapsr" aria-live="polite" id="mapLive"></span>`;
   document.body.appendChild(el);
   $("#mapClose", el)!.onclick = () => closeMap();
   let stepOut: () => boolean = () => false;
@@ -68,288 +66,300 @@ export function openMap(opts: { from: HTMLElement | null; openMarker: (id: strin
     if (!stepOut()) closeMap();
   };
   document.addEventListener("keydown", escHandler, true);
-  if (empty) $("#mapPlant", el)!.onclick = () => closeMap();
-  else stepOut = plantGarden();
-  ($("#mapClose", el) as HTMLElement).focus({ preventScroll: true });
+  if (empty) $("#mapStart", el)!.onclick = () => closeMap();
+  else stepOut = openSky();
+  $("#mapClose", el)!.focus({ preventScroll: true });
 
-  // grow out of the small garden it was opened from
+  // grow out of the small chart it was opened from
   const fr = opts.from?.getBoundingClientRect(), vr = el.getBoundingClientRect();
   if (fr && fr.width > 40 && !reducedMotion() && el.animate) {
-    const s = Math.max(0.2, fr.width / vr.width);
-    const dx = fr.left + fr.width / 2 - (vr.left + vr.width / 2), dy = fr.top + fr.height / 2 - (vr.top + vr.height / 2);
+    const s = Math.max(0.2, fr.width / vr.width), dx = fr.left + fr.width / 2 - (vr.left + vr.width / 2), dy = fr.top + fr.height / 2 - (vr.top + vr.height / 2);
     el.dataset.from = `${dx.toFixed(0)},${dy.toFixed(0)},${s.toFixed(3)}`;
-    el.animate([{ opacity: 0, transform: `translate(${dx}px, ${dy}px) scale(${s})` }, { opacity: 1, offset: 0.35 }, { opacity: 1, transform: "none" }], { duration: 420, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    el.animate([{ opacity: 0, transform: `perspective(1600px) translate(${dx}px, ${dy}px) scale(${s}) rotateX(14deg)` }, { opacity: 1, offset: 0.35 }, { opacity: 1, transform: "perspective(1600px) translate(0, 0) scale(1) rotateX(0deg)" }], { duration: 520, easing: "cubic-bezier(.2, .8, .2, 1)" });
   }
 
-  /** Draws the garden and wires it up. Returns what Escape does first: step back from a note, if one is open. */
-  function plantGarden() {
-    const canvas = $("#mapCanvas", el)!, world = $("#mapWorld", el)!, tip = $("#mapTip", el)!, back = $("#mapBack", el) as HTMLButtonElement, slot = $("#mapSlot", el)!, live = $("#mapLive", el)!;
-    const size = () => ({ w: canvas.clientWidth || 1, h: canvas.clientHeight || 1 });
-    let g!: Garden, bounds: Box | null = null, view: View = { x: 0, y: 0, k: 1 }, focused: Plant | null = null, scrolls = false, drawn = { w: 0, h: 0 };
-    const noteEl = (id: string) => world.querySelector<HTMLElement>(`.mapnote[data-note="${CSS.escape(id)}"]`)!;
-    const markEl = (id: string) => world.querySelector<HTMLButtonElement>(`.mapmark[data-m="${CSS.escape(id)}"]`);
+  /** What to look at next: its question if it has one, else its words, and the way into its note. */
+  function nextCard() {
+    if (!next) return `<div class="mapnext"><small>Nothing left to look at</small><p>Every marker is mastered or closed out.</p></div>`;
+    const m = byId.get(next)!, full = state.markers.get(next);
+    return `<div class="mapnext" data-type="${esc(m.type)}"><small>Look at this next</small><p>${esc(clip((full && ownQuestion(full)) || words(m), 140))}</p>
+      <span><i class="wsseal" aria-hidden="true">${sealSVG(full!.type, inkState(full!))}</i>In ${esc(clip(notes.get(m.note)!.title, 60))} · ${doing(m, true)}</span><button class="btn primary small" type="button" data-open="${esc(next)}">Open in note</button></div>`;
+  }
 
-    // ---- the camera
-    const apply = (v: View, glide = false) => {
-      const { w, h } = size();
-      view = clampView(v, bounds || { x: 0, y: 0, w: g.w, h: g.h }, w, h, Math.min(w, h) * 0.45);
-      world.classList.toggle("glide", glide && !reducedMotion());
-      world.style.transform = `translate(${view.x.toFixed(2)}px, ${view.y.toFixed(2)}px) scale(${view.k.toFixed(4)})`;
-      world.querySelectorAll<HTMLElement>(".mapbubble, .mapnote.on").forEach(x => x.style.setProperty("--ik", (1 / view.k).toFixed(4)));
-    };
-    world.addEventListener("transitionend", e => { if (e.target === world) world.classList.remove("glide"); });
-    /** The whole garden as wide as the screen. A long one starts where the sun is. */
-    const home = (): View => {
-      return { k: 1, x: 0, y: opening(g, plantOf(g, next[0]), size().h) };
-    };
-    const reset = (glide = true) => { apply(focused ? openUp(plantOf(g, focused.markers[0])!, size().w, size().h).view : home(), glide); };
+  /** The quiet column: how much is learned, course by course, what's closed out, and the week. */
+  function side() {
+    const counts = [0, 0, 0];
+    marks.forEach(m => counts[m.mastery]++);
+    const pct = Math.round(100 * (counts[1] * 0.5 + counts[2]) / marks.length), week = marks.filter(m => m.at > Date.now() - 7 * DAY).length, ahead = forecast().reduce((t, d) => t + d.n, 0);
+    const closed = marks.filter(m => m.closed).sort((a, b) => state.markers.get(b.id)!.closedAt! - state.markers.get(a.id)!.closedAt!);
+    const rows = order.map(c => { const ms = c.notes.flatMap(n => n.markers), n = [0, 0, 0]; ms.forEach(m => n[m.mastery]++); return { id: c.id, n, all: ms.length, due: ms.filter(m => m.due && !m.closed).length }; });
+    return `<aside class="mapside" aria-label="How you're doing overall">
+        ${nextCard()}
+        <div class="mrow"><div class="mring" style="--pct:${pct}"><div class="mringin"><b>${pct}%</b><small>learned</small></div></div>
+        <div class="mlegend">${MARKS.map((l, i) => `<span><i data-mastery="${i}"></i><b>${counts[i]}</b>${l}</span>`).join("")}</div></div>
+        <h3>By course</h3>
+        <div class="mcourses">${rows.map(r => `<button class="mcourse" type="button" data-c="${esc(r.id)}" style="--c:${courseColor(r.id)}" aria-pressed="false" title="Show only ${esc(courseName(r.id))} on the map">
+            <span class="mcn"><i></i><span>${esc(courseName(r.id))}</span></span><span class="mcc">${r.all}${r.due ? ` · <em>${r.due} due</em>` : ""}</span>
+            <span class="mbar" role="img" aria-label="${r.n[0]} unsure, ${r.n[1]} getting it, ${r.n[2]} mastered">${r.n.map((v, i) => (v ? `<u data-mastery="${i}" style="flex:${v}"></u>` : "")).join("")}</span></button>`).join("")}</div>
+        ${closed.length ? `<h3>Closed out · ${plural(closed.length, "milestone")}</h3>
+        <div class="mdone">${closed.slice(0, 3).map(m => `<button type="button" data-open="${esc(m.id)}" title="Open this marker"><i aria-hidden="true">✓</i><span>${esc(clip(m.text || notes.get(m.note)!.title, 60))}</span><small>${new Date(state.markers.get(m.id)!.closedAt!).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</small></button>`).join("")}</div>` : ""}
+        <div class="mstats"><div><b>${streak()}</b><small>day streak</small></div><div><b>${week}</b><small>marked this week</small></div><div><b>${ahead}</b><small>due in 7 days</small></div></div>
+      </aside>`;
+  }
 
+  /** Draws the sky and wires it up. Returns what Escape does first: let go of a star, or step back from a note. */
+  function openSky() {
+    const box = $("#mapCanvas", el)!, world = $("#mapWorld", el)!, tip = $("#mapTip", el)!, dock = $("#mapDock", el)!, back = $("#mapBack", el)!, live = $("#mapLive", el)!;
+    const ofNote = new Map(order.flatMap(c => c.notes.map(n => [n.note.id, n.markers.map(m => m.id)] as const))), allNotes = [...ofNote.keys()];
+    let g!: Sky, open: string | null = null, course: string | null = null, held: string | null = null, roving: HTMLElement | null = null, drawn = "", touch = matchMedia("(pointer: coarse)").matches, homeTop = 0;
+    const narrow = () => el.clientWidth <= 900, phone = () => el.clientWidth < 640;
+    const pick = (id: string) => { closeMap(true); opts.openMarker(id); };
+    const noteEl = (id: string) => world.querySelector<HTMLElement>(`.mapnote[data-note="${CSS.escape(id)}"]`), hitEl = (id: string) => noteEl(id)?.querySelector<HTMLElement>(".mapnote-hit") || null, markEl = (id: string) => world.querySelector<HTMLElement>(`.mapmark[data-m="${CSS.escape(id)}"]`);
+
+    // ---- drawing
     const draw = () => {
-      const safe = getComputedStyle($(".mapsafe", el)!), px = (v: string) => parseFloat(v) || 0;
-      const o = { left: px(safe.paddingLeft), right: px(safe.paddingRight), bottom: px(safe.paddingBottom) };
-      delete el.dataset.bar;
-      slot.querySelector(".mapbubble")?.remove();
-      let s = size();
-      g = garden(marks, notes, { ...o, ...s, bubble: 122 });
-      // no room in the sky: the bubble goes in the title row, which keeps the same height whatever the question (and with none)
-      if (!g.roomy) { el.dataset.bar = ""; slot.insertAdjacentHTML("afterbegin", bubble); s = size(); g = garden(marks, notes, { ...o, ...s }); }
-      drawn = s;
-      const sun = plantOf(g, next[0]);
-      let say = "";
-      if (sun && g.roomy) {
-        const at = bubbleSpot(g, sun, Math.min(270, s.w - 24)), x = at.x + Math.min(270, s.w - 24) / 2;
-        say = `<i class="maptail" style="left:${at.tip.x.toFixed(1)}px;top:${(at.y - 4).toFixed(1)}px;height:${Math.max(0, at.tip.y - at.y - 1).toFixed(1)}px"></i>${bubble.replace("<button", `<button style="left:${x.toFixed(1)}px;top:${at.y.toFixed(1)}px;--tail:${(at.tip.x - x).toFixed(1)}px"`)}`;
-      }
-      world.style.setProperty("--name", g.name.toFixed(1) + "px");
-      world.innerHTML = ground(g, sun) + plants(g, data, true) + say;
-      canvas.toggleAttribute("data-tall", g.tall); world.toggleAttribute("data-small", g.q < 30);
-      el.querySelectorAll<HTMLElement>(".mapbubble").forEach(b => b.onclick = () => { if (Date.now() - tappedAt > 600 || !canvas.contains(b)) pick(b.dataset.m!); });
+      el.toggleAttribute("data-narrow", narrow());
+      if (phone() && course === null) course = next ? byId.get(next)!.course : order[0].id;
+      const w = box.clientWidth, h = box.clientHeight || 320, ms = phone() ? marks.filter(m => m.course === course) : marks;
+      drawn = `${w} ${narrow() ? 0 : h}`;
       roving = null;
-      rove(noteEl(g.plants[0].id).querySelector(".mapnote-hit"), false);
+      if (open) {
+        const v = noteHTML(open, ofNote.get(open)!, data, w, narrow() ? 0 : h);
+        world.style.height = v.h + "px"; world.innerHTML = v.html;
+      } else {
+        g = sky(ms, notes, { w, h: phone() ? 300 : narrow() ? Math.round(innerHeight * .55) : h, name: 13, ...(touch ? { min: TAP, max: Math.max(TAP, 70) } : {}), ...(phone() ? { patch: w } : {}) });
+        world.style.height = g.h + "px"; world.innerHTML = skyHTML(g, data, true);
+        tag();
+      }
+      choose();
+      card();
+    };
+    /** The word beside the star to look at next, on whichever side has room. */
+    const tag = () => {
+      const cons = consOf(g), all = cons.flatMap(c => c.stars), q = all.find(x => x.id === next);
+      if (!q) return;
+      const at = [[0, -25], [0, 25], [38, 0], [-38, 0]].map(([x, y]) => ({ x: q.x + x, y: q.y + y })).map(p => ({ ...p, bad: (p.x < 24 || p.x > g.w - 24 || p.y < 12 ? 9 : 0) + g.patches.filter(c => Math.abs(c.label.x - p.x) < 80 && Math.abs(c.label.y - p.y) < 20).length * 6 + all.filter(s => s !== q && Math.abs(s.x - p.x) < 31 && Math.abs(s.y - p.y) < 20).length * 3 + cons.filter(c => p.x + 22 > c.name.x && p.x - 22 < c.name.x + c.name.w && p.y + 11 > c.name.y && p.y - 11 < c.name.y + c.name.h).length * 3 }));
+      const p = at.reduce((a, b) => (b.bad < a.bad ? b : a));
+      world.insertAdjacentHTML("beforeend", `<span class="maptag" aria-hidden="true" style="left:${p.x.toFixed(1)}px;top:${p.y.toFixed(1)}px">Next</span>`);
+    };
+    /** One course picked: on a phone only it is drawn, elsewhere the others dim. */
+    const choose = () => {
+      const on = phone() ? null : course;
+      world.toggleAttribute("data-pick", !!on && !open);
+      $$<HTMLElement>(".mcourse, .mapchips button", el).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.c === course)));
+      world.querySelectorAll<HTMLElement>(".mapcourse, .mapcon").forEach(x => x.classList.toggle("picked", on !== null && (x.dataset.course ?? notes.get(x.dataset.note!)?.course) === on));
     };
 
-    // ---- a note, opened up
-    const words = (p: Plant, w: number, lines: number) => {
-      const n = noteEl(p.id);
-      n.style.setProperty("--words", w.toFixed(0) + "px");
-      n.style.setProperty("--lines", String(lines));
-      n.querySelectorAll<HTMLElement>(".mapmark").forEach((m, i) => {
-        const d = byId.get(m.dataset.m!)!;
-        m.insertAdjacentHTML("beforeend", `<span class="mapwords" data-side="${p.spots[i].side || -1}" aria-hidden="true"><b>${esc(clip(d.text || "A blank point", 160))}</b><small>${doing(d)}</small></span>`);
-      });
+    // ---- what a star is linked to
+    /** Lights a star with everything it's linked to, or a whole constellation; the rest dims. */
+    const light = (t: { marker?: string; note?: string } | null) => {
+      world.querySelectorAll(".on:not(.mapnote.on)").forEach(x => x.classList.remove("on"));
+      world.querySelectorAll(".hot").forEach(x => x.classList.remove("hot"));
+      world.toggleAttribute("data-lit", !!t);
+      if (!t) return;
+      if (t.marker) {
+        markEl(t.marker)?.classList.add("on", "hot");
+        for (const x of ties(data, t.marker)) { if (x.marker) markEl(x.marker)?.classList.add("on"); else if (!open) world.querySelectorAll(`[data-note="${CSS.escape(x.note)}"]`).forEach(n => n.classList.add("hot")); }
+        if (!open) noteEl(byId.get(t.marker)!.note)?.querySelector(".mapnote-name")?.classList.add("on");
+      } else if (t.note) world.querySelectorAll(`[data-note="${CSS.escape(t.note)}"]`).forEach(n => n.classList.add("hot"));
     };
-    const level = (glide = true) => {
-      el.dataset.level = focused ? "note" : "all";
-      world.toggleAttribute("data-focus", !!focused);
-      back.hidden = !focused;
-      scrolls = g.tall; bounds = null;
-      world.querySelectorAll<HTMLElement>(".mapnote").forEach(n => {
-        const on = n.dataset.note === focused?.id;
-        if (n.classList.contains("on") && !on) { n.querySelectorAll(".mapwords").forEach(x => x.remove()); reshape(n, g.plants.find(p => p.id === n.dataset.note)!); }
-        n.classList.toggle("on", on);
-        (n.querySelector(".mapnote-marks") as HTMLElement).inert = !on;
-        n.toggleAttribute("inert", !!focused && !on);
-      });
-      el.querySelectorAll<HTMLElement>(".mapbubble").forEach(b => { b.inert = !!focused; });
-      if (!focused) {
-        $("#mapTitle", el)!.textContent = "Your learning map"; $("#mapSum", el)!.textContent = summary;
-        reset(glide); return;
+    /** The words of a star and what it's linked to, each a way there. `full` adds the way into its note, for a finger. */
+    const says = (id: string, full: boolean) => {
+      const m = byId.get(id)!, t = ties(data, id), most = full ? 4 : 3;
+      return `<div data-type="${esc(m.type)}"><small>${doing(m)}${open ? "" : ` · ${esc(clip(notes.get(m.note)!.title, 60))}`}</small><b>${esc(clip(words(m), 140))}</b>
+        ${t.length ? `<ul aria-label="Linked to">${full ? "" : `<li class="mapto"><small>Linked to</small></li>`}${t.slice(0, most).map(x => { const say = `<span>${esc(clip(x.text, 60))}</span><small>${esc(clip(x.how, 44))}</small>`; return `<li><button type="button" ${x.marker ? `data-go="${esc(x.marker)}"` : `data-note-go="${esc(x.note)}"`}>${say}</button></li>`; }).join("")}${t.length > most ? `<li><small>and ${t.length - most} more</small></li>` : ""}</ul>` : ""}
+        ${full ? `<button class="btn primary small" type="button" data-open="${esc(id)}">Open in note</button>` : ""}</div>`;
+    };
+    /** Puts the tip by its star, inside the sky. */
+    const showTip = (id: string, full: boolean) => {
+      const m = markEl(id);
+      if (!m) return;
+      tip.innerHTML = says(id, full); tip.toggleAttribute("data-full", full); tip.hidden = false;
+      // above, below or to a side: wherever it covers the fewest of the stars it lights up
+      const at = (e: HTMLElement) => ({ x: parseFloat(e.style.left), y: parseFloat(e.style.top) }), { x, y } = at(m), w = tip.offsetWidth, h = tip.offsetHeight, gap = open ? 28 : 20, y0 = box.scrollTop + 8, y1 = Math.max(y0, box.scrollTop + box.clientHeight - h - 8), x1 = Math.max(8, box.clientWidth - w - 8);
+      const lit = [...world.querySelectorAll<HTMLElement>(".mapmark.on")].map(at), spots = [[x - w / 2, y - h - gap], [x - w / 2, y + (open ? 96 : gap)], [x + gap, y - h / 2], [x - w - gap, y - h / 2]].map(([a, b]) => {
+        const l = Math.min(x1, Math.max(8, a)), t = Math.min(y1, Math.max(y0, b));
+        return { l, t, bad: lit.filter(q => q.x > l - 12 && q.x < l + w + 12 && q.y > t - 12 && q.y < t + h + 12).length + (x > l - 9 && x < l + w + 9 && y > t - 9 && y < t + h + 9 ? 9 : 0) };
+      }), p = spots.reduce((a, b) => (b.bad < a.bad ? b : a));
+      tip.style.left = p.l.toFixed(0) + "px"; tip.style.top = p.t.toFixed(0) + "px";
+    };
+    const hideTip = () => { tip.hidden = true; };
+    /** Under a narrow screen's thumb: the star just tapped, or what to look at next. */
+    const card = () => { dock.innerHTML = !narrow() ? "" : held ? says(held, true) : nextCard(); dock.toggleAttribute("data-star", !!held); };
+    /** A tapped star stays lit until another tap. */
+    const hold = (id: string | null) => {
+      held = id; hideTip();
+      light(id ? { marker: id } : null); card();
+      if (id && !narrow()) showTip(id, true);
+      if (id) live.textContent = `${words(byId.get(id)!)}. ${doing(byId.get(id)!)}.`;
+    };
+
+    // ---- into a note and back out
+    const glide = (was: Map<string, DOMRect>) => {
+      if (reducedMotion()) return;
+      for (const [id, r] of was) {
+        const m = markEl(id), n = m?.getBoundingClientRect();
+        m?.animate([{ transform: `translate(calc(-50% + ${(r.x + r.width / 2 - n!.x - n!.width / 2).toFixed(1)}px), calc(-50% + ${(r.y + r.height / 2 - n!.y - n!.height / 2).toFixed(1)}px)) scale(${Math.max(0.3, r.width / n!.width).toFixed(2)})` }, { transform: "translate(-50%, -50%)" }], { duration: 420, easing: "cubic-bezier(.3, .75, .2, 1)" });
       }
-      const p = plantOf(g, focused.markers[0])!, { w, h } = size(), up = openUp(p, w, h), n = noteEl(p.id), from = note(p.id)?.from, src = from && note(from.note);
-      focused = { ...up.plant };
-      scrolls = up.plant.h * up.view.k > h - 90;
-      bounds = up.box; apply(up.view, glide);
-      if (!n.querySelector(".mapwords")) { reshape(n, up.plant); words(up.plant, up.words, up.lines); }
-      $("#mapTitle", el)!.textContent = notes.get(p.id)!.title;
-      $("#mapSum", el)!.textContent = `${src ? `A page from ${clip(src.title || "a note", 40)}` : courseName(p.course)} · ${plural(p.markers.length, "marker")}, ${p.open ? `${p.open} still open` : "all settled"}`;
+      world.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 300 });
     };
-    const walkTo = (id: string, keys = false) => {
-      hideTip();
-      focused = g.plants.find(p => p.id === id)!;
-      level();
-      live.textContent = `${notes.get(id)!.title}: ${plural(focused.markers.length, "marker")}, ${focused.open} open.`;
-      rove(markEl(focused.markers[0]), keys);
+    const rects = (id: string) => new Map(ofNote.get(id)!.map(m => [m, markEl(m)?.getBoundingClientRect()] as const).filter((x): x is [string, DOMRect] => !!x[1]));
+    const head = () => {
+      el.dataset.level = open ? "note" : "all";
+      back.hidden = !open;
+      const n = open ? notes.get(open)! : null, from = open ? note(open)?.from : null, src = from && note(from.note), ids = open ? ofNote.get(open)! : [];
+      $("#mapTitle", el)!.textContent = n ? n.title : "Your learning map";
+      $("#mapSum", el)!.textContent = n ? `${src ? `A page from ${clip(src.title || "a note", 40)}` : courseName(n.course)} · ${plural(ids.length, "marker")}, ${ids.filter(x => isLearned(byId.get(x)!)).length} learned` : summary;
+    };
+    const scroller = () => (narrow() ? el : box);
+    const walkTo = (id: string, keys = false, on?: string) => {
+      const was = rects(id);
+      if (!open) homeTop = scroller().scrollTop;
+      open = id; held = null; hideTip(); light(null);
+      if (phone()) course = notes.get(id)!.course;
+      head(); draw(); scroller().scrollTop = 0; glide(was);
+      const ids = ofNote.get(id)!;
+      live.textContent = `${notes.get(id)!.title}: ${plural(ids.length, "marker")}, ${ids.filter(x => isLearned(byId.get(x)!)).length} learned.`;
+      rove(markEl(on || ids[0]), keys);
     };
     const out = () => {
-      if (!focused) return false;
-      const was = focused.id, had = canvas.contains(document.activeElement) || document.activeElement === back;
-      focused = null; level();
-      rove(noteEl(was).querySelector(".mapnote-hit"), had);
+      if (held) { hold(null); return true; }
+      if (!open) return false;
+      const was = open, r = rects(was), had = box.contains(document.activeElement) || document.activeElement === back;
+      open = null; hideTip(); head(); draw(); scroller().scrollTop = homeTop; glide(r);
+      rove(hitEl(was), had);
       live.textContent = "Back to the whole map.";
       return true;
     };
-    back.onclick = () => out();
-    const pick = (id: string) => { closeMap(true); opts.openMarker(id); };
+    back.onclick = () => { held = null; out(); };
+    /** To a star anywhere: its note if one is open, else where it stands in the sky. */
+    const go = (id: string) => {
+      const n = byId.get(id)!.note;
+      if (open && open !== n) walkTo(n, false, id);
+      else if (phone() && course !== byId.get(id)!.course) { course = byId.get(id)!.course; draw(); }
+      hold(id);
+      markEl(id)?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+    };
+    el.addEventListener("click", e => {
+      const t = (e.target as Element).closest<HTMLElement>("[data-open], [data-go], [data-note-go], .mcourse, .mapchips button");
+      if (!t) return;
+      if (t.dataset.open) pick(t.dataset.open);
+      else if (t.dataset.go) {
+        const id = t.dataset.go, n = byId.get(id)!.note, keys = !e.detail && !!open && tip.contains(t);
+        if (keys && n !== open) walkTo(n, true, id); else if (keys) rove(markEl(id)); else go(id);
+      } else if (t.dataset.noteGo) walkTo(t.dataset.noteGo, !e.detail);
+      else {
+        const c = t.dataset.c!, same = course === c && !open;
+        held = null; open = null; course = same && !phone() ? null : c;
+        light(null); hideTip(); head(); draw(); start();
+        if (phone()) el.scrollTop = 0; else if (course !== null) box.scrollTo({ top: (g.patches.find(p => p.id === c)?.box.y || 0) - 10 });
+      }
+    });
 
-    // ---- keyboard: one tab stop. In the garden, left and right go note by note and up and down course by course, in the
-    // order they stand; in a note every arrow follows the stem, from the marker to look at first down to the closed-out ones.
-    let roving: HTMLElement | null = null;
+    // ---- keyboard: one tab stop. In the sky, left and right go note by note and up and down course by course, in the order
+    // they stand; in a note every arrow follows the constellation.
     function rove(t: HTMLElement | null, focus = true) {
       if (!t) return;
       if (roving) roving.tabIndex = -1;
       roving = t; t.tabIndex = 0;
-      if (focus) { t.focus({ preventScroll: true }); inView(t); }
+      if (focus) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: "nearest" }); }
     }
-    const inView = (t: HTMLElement) => {
-      const { w, h } = size(), p = g.plants.find(p => p.id === t.closest<HTMLElement>(".mapnote")!.dataset.note)!, m = focused && t.dataset.m ? focused.spots[focused.markers.indexOf(t.dataset.m)] : null;
-      const box = m ? { x: p.x + m.x, y: p.y + m.y, l: 30 / view.k, u: 34 / view.k, d: 34 / view.k } : { x: p.x, y: p.y, l: p.slot / 2, u: p.h + p.q, d: p.foot - 26 };
-      const top = (box.y - box.u) * view.k + view.y, bot = (box.y + box.d) * view.k + view.y, lf = (box.x - box.l) * view.k + view.x, rt = (box.x + box.l) * view.k + view.x;
-      const dy = top < 8 ? 8 - top : bot > h - 8 ? h - 8 - bot : 0, dx = lf < 0 ? -lf : rt > w ? w - rt : 0;
-      if (Math.abs(dy) > 0.5 || Math.abs(dx) > 0.5) apply({ k: view.k, x: view.x + dx, y: view.y + dy }, true);
-    };
-    canvas.addEventListener("keydown", e => {
-      const t = e.target as HTMLElement, go = ({ ArrowLeft: -1, ArrowUp: -2, ArrowRight: 1, ArrowDown: 2 } as Record<string, number>)[e.key];
-      if (go || e.key === "Home" || e.key === "End") {
-        e.preventDefault();
-        if (focused) {
-          const ids = focused.markers, i = ids.indexOf(t.dataset.m || ids[0]);
-          rove(markEl(ids[e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : Math.min(ids.length - 1, Math.max(0, i + Math.sign(go)))]));
-          return;
-        }
-        const order = g.courses.flatMap(c => c.plants), id = t.closest<HTMLElement>(".mapnote")?.dataset.note, i = Math.max(0, order.findIndex(p => p.id === id));
-        let to = e.key === "Home" ? 0 : e.key === "End" ? order.length - 1 : i + go;
-        if (Math.abs(go) === 2) { const c = g.courses.findIndex(c => c.id === order[i].course), n = g.courses[c + Math.sign(go)]; to = n ? order.indexOf(n.plants[0]) : go < 0 ? 0 : i; }
-        const p = order[Math.min(order.length - 1, Math.max(0, to))];
-        if (p.course !== order[i].course) live.textContent = courseName(p.course);
-        rove(noteEl(p.id).querySelector(".mapnote-hit"));
-      } else if (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "_") { e.preventDefault(); zoomBy(e.key === "+" || e.key === "=" ? 1.4 : 1 / 1.4); }
-      else if (e.key === "0") { e.preventDefault(); reset(); }
-    });
-
-    // ---- zoom buttons
-    const zoomBy = (f: number) => { const { w, h } = size(); apply(zoomAt(view, f, w / 2, h / 2), true); };
-    el.querySelectorAll<HTMLButtonElement>(".mapzoom [data-zoom]").forEach(x => x.onclick = () => {
-      if (x.dataset.zoom !== "fit") { zoomBy(x.dataset.zoom === "in" ? 1.5 : 1 / 1.5); return; }
-      out();
-      const { w, h } = size();
-      if (g.tall) { apply(fit({ x: 0, y: 0, w: g.w, h: g.h }, w, h, 0, 1), true); } else reset();
-    });
-
-    // ---- pointer: drag to look around, pinch to zoom, tap to walk up to a plant or open a marker. Mouse, touch and pen alike.
-    // Taps are worked out here rather than left to the buttons, so a tap near a small seal still finds it.
-    const pts = new Map<number, { x: number; y: number }>();
-    let start: { x: number; y: number; view: View; dist: number; mx: number; my: number } | null = null, dragged = false, tappedAt = 0, downOn: Element | null = null, coast = 0, speed = 0, lastY = 0, lastT = 0;
-    const local = (e: { clientX: number; clientY: number }) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-    /** Where the camera is right now: mid-glide that's somewhere between two views, so read it back. */
-    const shown = (): View => {
-      if (!world.classList.contains("glide")) return view;
-      const m = new DOMMatrix(getComputedStyle(world).transform);
-      return m.a > 0 ? { x: m.e, y: m.f, k: m.a } : view;
-    };
-    const gesture = () => {
-      const [a, c] = [...pts.values()];
-      start = { x: a.x, y: a.y, view, dist: c ? Math.hypot(a.x - c.x, a.y - c.y) : 0, mx: c ? (a.x + c.x) / 2 : a.x, my: c ? (a.y + c.y) / 2 : a.y };
-    };
-    canvas.addEventListener("pointerdown", e => {
-      if (e.button > 0) return;
-      cancelAnimationFrame(coast);
-      if (world.classList.contains("glide")) apply(shown());
-      pts.set(e.pointerId, local(e));
-      if (pts.size === 1) { dragged = false; downOn = e.target as Element; speed = 0; lastT = 0; }
-      gesture(); hideTip();
-    });
-    canvas.addEventListener("pointermove", e => {
-      if (!pts.has(e.pointerId)) { if (e.pointerType !== "touch") hover(local(e), e.target as Element); return; }
-      pts.set(e.pointerId, local(e));
-      if (!start) return;
-      const [a, c] = [...pts.values()];
-      if (c && start.dist) {
-        const mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2, v = zoomAt(start.view, Math.hypot(a.x - c.x, a.y - c.y) / start.dist, start.mx, start.my);
-        dragged = true;
-        apply({ k: v.k, x: v.x + mx - start.mx, y: v.y + my - start.my });
-      } else if (!c) {
-        const dx = a.x - start.x, dy = a.y - start.y;
-        if (!dragged && Math.hypot(dx, dy) < (e.pointerType === "mouse" ? 4 : 9)) return;
-        if (!dragged) { try { canvas.setPointerCapture(e.pointerId); } catch { /* the pointer may already be gone */ } }
-        if (lastT && e.timeStamp > lastT) speed = 0.7 * ((a.y - lastY) / (e.timeStamp - lastT)) + 0.3 * speed;
-        lastY = a.y; lastT = e.timeStamp;
-        dragged = true;
-        canvas.dataset.drag = "";
-        apply({ k: start.view.k, x: start.view.x + dx, y: start.view.y + dy });
+    const start = () => rove(hitEl(consOf(g)[0].id), false);
+    box.addEventListener("keydown", e => {
+      const t = e.target as HTMLElement, d = ({ ArrowLeft: -1, ArrowUp: -2, ArrowRight: 1, ArrowDown: 2 } as Record<string, number>)[e.key];
+      if ((!d && e.key !== "Home" && e.key !== "End") || tip.contains(t)) return;
+      e.preventDefault();
+      if (open) {
+        const ids = ofNote.get(open)!, i = Math.max(0, ids.indexOf(t.dataset.m!));
+        rove(markEl(ids[e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : Math.min(ids.length - 1, Math.max(0, i + Math.sign(d)))]));
+        return;
       }
+      const i = Math.max(0, allNotes.indexOf(t.closest<HTMLElement>(".mapnote")?.dataset.note || "")), at = notes.get(allNotes[i])!.course;
+      let to = e.key === "Home" ? 0 : e.key === "End" ? allNotes.length - 1 : i + d;
+      if (Math.abs(d) === 2) { const c = order[order.findIndex(c => c.id === at) + Math.sign(d)]; to = c ? allNotes.indexOf(c.notes[0].note.id) : d < 0 ? 0 : i; }
+      const id = allNotes[Math.min(allNotes.length - 1, Math.max(0, to))], c = notes.get(id)!.course;
+      if (c !== at) { live.textContent = courseName(c); if (phone()) { course = c; draw(); } }
+      rove(hitEl(id));
     });
-    const lift = (e: PointerEvent) => {
-      if (!pts.has(e.pointerId)) return;
-      const p = pts.get(e.pointerId)!;
-      pts.delete(e.pointerId);
-      delete canvas.dataset.drag;
-      if (pts.size) { gesture(); speed = 0; return; }
-      start = null;
-      if (e.type !== "pointerup") return;
-      if (!dragged) { tappedAt = Date.now(); tap(p, downOn); return; }
-      // a flick keeps a long garden rolling for a moment, like any page
-      if (scrolls && e.pointerType !== "mouse" && Math.abs(speed) > 0.25 && e.timeStamp - lastT < 60 && !reducedMotion()) {
-        let v = speed, t = performance.now();
-        const roll = (now: number) => {
-          const dt = Math.min(40, now - t); t = now; v *= Math.exp(-dt / 320);
-          const was = view.y; apply({ k: view.k, x: view.x, y: view.y + v * dt });
-          if (Math.abs(v) > 0.03 && was !== view.y) coast = requestAnimationFrame(roll);
-        };
-        coast = requestAnimationFrame(roll);
-      }
+    box.addEventListener("focusin", e => {
+      const t = e.target as HTMLElement;
+      if (held || !t.matches(":focus-visible")) return;
+      if (t.dataset.m && open) { light({ marker: t.dataset.m }); if (!narrow() && ties(data, t.dataset.m).length) showTip(t.dataset.m, false); } else if (t.classList.contains("mapnote-hit")) light({ note: t.closest<HTMLElement>(".mapnote")!.dataset.note });
+    });
+    // Tab goes on from a marker into its card, where its links are
+    box.addEventListener("focusout", e => { if (!held && !tip.contains(e.relatedTarget as Node | null)) { light(null); hideTip(); } });
+
+    // ---- mouse, finger and pen. Where a tap lands is worked out here, so one near a star still finds it.
+    let kind = "mouse", over = "", wait = 0;
+    const local = (e: MouseEvent) => { const r = world.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const at = (e: MouseEvent) => {
+      if (open) { const m = (e.target as Element).closest<HTMLElement>(".mapmark"); return m ? { marker: m.dataset.m!, note: open } : {}; }
+      const p = local(e); return hit(g, p.x, p.y, kind === "mouse" ? 18 : 26);
     };
-    canvas.addEventListener("pointerup", lift);
-    canvas.addEventListener("pointercancel", lift);
-    canvas.addEventListener("pointerleave", e => { if (e.pointerType !== "touch" && !pts.size) hideTip(); });
-    canvas.addEventListener("wheel", e => {
-      e.preventDefault(); hideTip(); cancelAnimationFrame(coast);
-      const p = local(e), px = e.deltaMode === 1 ? 16 : 1;
-      if (scrolls && !e.ctrlKey && !e.metaKey) apply({ k: view.k, x: view.x - e.deltaX * px, y: view.y - e.deltaY * px });
-      else apply(zoomAt(view, Math.exp(-e.deltaY * px * (e.ctrlKey ? 0.01 : 0.0018)), p.x, p.y));
+    box.addEventListener("pointerdown", e => { clearTimeout(wait); kind = e.pointerType || "mouse"; });
+    box.addEventListener("pointermove", e => {
+      if (e.pointerType !== "mouse" || held) return;
+      if (tip.contains(e.target as Element)) { clearTimeout(wait); return; }
+      kind = "mouse";
+      const t = at(e), key = t.marker || t.note || "";
+      if (key === over) { clearTimeout(wait); return; }
+      const show = () => {
+        over = key; box.style.cursor = key ? "pointer" : "";
+        light(t.marker ? { marker: t.marker } : t.note && !open ? { note: t.note } : null);
+        if (t.marker && (!open || ties(data, t.marker).length)) showTip(t.marker, false); else hideTip();
+      };
+      clearTimeout(wait);
+      // a card with links in it waits a moment, so the pointer can get across to them
+      if (!tip.hidden && tip.querySelector("button")) wait = window.setTimeout(show, 280); else show();
+    });
+    box.addEventListener("pointerleave", () => { clearTimeout(wait); over = ""; box.style.cursor = ""; if (!held) { light(null); hideTip(); } });
+    box.addEventListener("click", e => {
+      const el = e.target as Element;
+      if (tip.contains(el)) return;
+      if (!e.detail) { // pressed with the keyboard or a screen reader: no place to go by
+        const b = el.closest<HTMLElement>(".mapmark, .mapnote-hit");
+        if (b?.dataset.m) pick(b.dataset.m); else if (b) walkTo(b.closest<HTMLElement>(".mapnote")!.dataset.note!, true);
+        return;
+      }
+      const t = at(e);
+      if (t.marker) { if (kind === "mouse" || held === t.marker) pick(t.marker); else hold(t.marker); }
+      else if (held) hold(null);
+      else if (t.note) walkTo(t.note);
+      else if (open) out();
+    });
+    // a pinch, on glass or a trackpad, goes into a note and back out
+    let spread = 0, waited = 0;
+    const zoom = (into: boolean, x: number, y: number) => { if (into === !!open) return; if (!into) { held = null; out(); return; } const r = world.getBoundingClientRect(), n = hit(g, x - r.left, y - r.top).note; if (n) walkTo(n); };
+    box.addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); if (e.timeStamp - waited > 500 && Math.abs(e.deltaY) > 1) { waited = e.timeStamp; zoom(e.deltaY < 0, e.clientX, e.clientY); } }, { passive: false });
+    const two = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    box.addEventListener("touchstart", e => { spread = e.touches.length === 2 ? two(e) : 0; }, { passive: true });
+    box.addEventListener("touchmove", e => {
+      if (e.touches.length !== 2) return;
+      if (e.cancelable) e.preventDefault();
+      const k = spread ? two(e) / spread : 1;
+      if (k > 1.25 || k < 0.8) { spread = 0; zoom(k > 1, (e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2); }
     }, { passive: false });
-    // a button pressed with the keyboard (or a screen reader) clicks without a pointer tap; a pointer tap was handled above
-    canvas.addEventListener("click", e => {
-      if (Date.now() - tappedAt < 600) return;
-      const t = (e.target as Element).closest<HTMLElement>(".mapmark, .mapnote-hit");
-      if (!t) return;
-      if (t.classList.contains("mapmark")) pick(t.dataset.m!); else walkTo(t.closest<HTMLElement>(".mapnote")!.dataset.note!, true);
-    });
-    const tap = (p: { x: number; y: number }, on: Element | null) => {
-      const direct = on?.closest<HTMLElement>(".mapbubble, .mapnote.on .mapmark");
-      if (direct) { pick(direct.dataset.m!); return; }
-      const v = shown(), w = toWorld(v, p.x, p.y);
-      if (focused) { const h = hit(g, w.x, w.y, 14 / v.k, focused); if (h.marker) pick(h.marker); else out(); return; }
-      // a seal that's already the size of a fingertip opens straight away; a smaller one takes you to its plant first
-      const h = hit(g, w.x, w.y), n = h.note || hit(g, w.x, w.y, 14 / v.k).note, plant = n && g.plants.find(x => x.id === n);
-      if (h.marker && plant && plant.q * 0.8 * v.k >= 44) pick(h.marker);
-      else if (n) walkTo(n);
-    };
-
-    // ---- a label for whatever a mouse or pen rests on
-    function hideTip() { tip.hidden = true; canvas.style.cursor = ""; }
-    const hover = (p: { x: number; y: number }, on: Element) => {
-      if (on.closest(".mapbubble")) { hideTip(); return; }
-      const v = shown(), w = toWorld(v, p.x, p.y);
-      if (focused) { canvas.style.cursor = on.closest(".mapmark") ? "pointer" : ""; return; }
-      const h = hit(g, w.x, w.y);
-      if (!h.note) { hideTip(); return; }
-      canvas.style.cursor = "pointer";
-      const m = h.marker && byId.get(h.marker), n = g.plants.find(x => x.id === h.note)!;
-      tip.innerHTML = m ? `<b>${esc(clip(m.text || "A blank point", 90))}</b><small>${doing(m)}</small>` : `<b>${esc(notes.get(n.id)!.title)}</b><small>${plural(n.markers.length, "marker")} · ${n.open} open${n.due ? ` · ${n.due} due` : ""}</small>`;
-      tip.hidden = false;
-      const r = canvas.getBoundingClientRect(), o = el.getBoundingClientRect(), half = tip.offsetWidth / 2 + 8;
-      tip.style.left = Math.min(Math.max(p.x, half), r.width - half) + "px";
-      tip.style.top = p.y + r.top - o.top + "px";
-      tip.classList.toggle("below", p.y < 90);
-    };
 
     // ---- first frame and resizes
-    draw(); level(false);
+    draw(); start();
     world.classList.add("growing");
-    window.setTimeout(() => world.classList.remove("growing"), 1500);
+    window.setTimeout(() => world.classList.remove("growing"), 1600);
+    if (narrow()) { const n = next && markEl(next); if (n && parseFloat(n.style.top) > el.clientHeight * 0.55) el.scrollTop = parseFloat(n.style.top) - el.clientHeight * 0.4; }
+    else if (g.tall) { const n = next && markEl(next); if (n) box.scrollTop = Math.max(0, parseFloat(n.style.top) - box.clientHeight / 2); }
     ro = new ResizeObserver(() => {
-      const s = size();
-      if (Math.abs(s.w - drawn.w) < 2 && Math.abs(s.h - drawn.h) < 2) return;
-      const had = canvas.contains(document.activeElement), was = focused ? (document.activeElement as HTMLElement)?.dataset.m : (document.activeElement?.closest(".mapnote") as HTMLElement | null)?.dataset.note;
-      world.classList.remove("growing");
-      draw(); level(false);
-      if (focused) rove(markEl(was && focused.markers.includes(was) ? was : focused.markers[0]), had);
-      else if (was && had) rove(noteEl(was)?.querySelector(".mapnote-hit"), true);
+      if (drawn === `${box.clientWidth} ${narrow() ? 0 : box.clientHeight}`) return;
+      const f = document.activeElement as HTMLElement | null, had = !!f && box.contains(f), id = f?.dataset.m, n = f?.closest<HTMLElement>(".mapnote")?.dataset.note;
+      world.classList.remove("growing"); hideTip(); touch = matchMedia("(pointer: coarse)").matches;
+      if (phone() && n) course = notes.get(n)!.course; else if (!phone() && el.hasAttribute("data-narrow") && !narrow()) course = null;
+      draw();
+      if (open) rove(markEl(had && id ? id : ofNote.get(open)![0]), had); else if (had && n) rove(hitEl(n), true); else start();
+      if (held) hold(held);
     });
-    ro.observe(canvas);
+    ro.observe(box);
     return out;
   }
 }
+const MARKS = ["Unsure", "Getting it", "Mastered"];
 
 /** `now` skips the fold-back animation (used when a marker is opening its note, or the home screen is going away). */
 export function closeMap(now = false) {
@@ -358,9 +368,9 @@ export function closeMap(now = false) {
   ro?.disconnect(); ro = null;
   if (!el || closing) return;
   const from = el.dataset.from?.split(",").map(Number);
-  const back = () => { el.remove(); closing = false; ($("#mapOpen") as HTMLElement | null)?.focus({ preventScroll: true }); };
+  const back = () => { el.remove(); closing = false; $("#mapOpen")?.focus({ preventScroll: true }); };
   if (now) { el.remove(); return; }
   if (!from || reducedMotion() || !el.animate) { back(); return; }
   closing = true;
-  el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translate(${from[0]}px, ${from[1]}px) scale(${from[2]})` }], { duration: 260, easing: "cubic-bezier(.5, 0, .8, .4)", fill: "forwards" }).finished.then(back, back);
+  el.animate([{ opacity: 1, transform: "perspective(1600px) translate(0, 0) scale(1) rotateX(0deg)" }, { opacity: 0, transform: `perspective(1600px) translate(${from[0]}px, ${from[1]}px) scale(${from[2]}) rotateX(10deg)` }], { duration: 300, easing: "cubic-bezier(.5, 0, .8, .4)", fill: "forwards" }).finished.then(back, back);
 }

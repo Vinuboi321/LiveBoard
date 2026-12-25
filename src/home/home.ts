@@ -9,7 +9,7 @@ import { aiHealth, askMarker, askQuestions } from "../ai";
 import { type Asked, compareAnswer, fingerprint, forecast, gradeMarker, isDue, ownQuestion, recallable, recallText, sourceHTML, studiedOn, upcomingExams } from "../study";
 import { givesAway, spoken } from "../questions";
 import { closeMap, openMap } from "./map";
-import { renderGardenPreview } from "./mapGarden";
+import { renderMapPreview } from "./mapSky";
 import { pulse, recolor, startBezel, stopBezel } from "./bezel";
 import { openCram } from "./cram";
 import { onTheme } from "../theme";
@@ -404,8 +404,8 @@ function renderFollow() {
     b.addEventListener("blur", () => hidePeek());
   });
   const sky = $("#sky")!;
-  renderGardenPreview(sky);
-  // the small garden is a doorway: tap it (or the button) and it opens into the full learning map
+  renderMapPreview(sky);
+  // the small chart is a doorway: tap it (or the button) and it opens into the full learning map
   const showMap = () => openMap({ from: sky.hidden ? null : sky, openMarker });
   sky.onclick = showMap;
   const mo = $("#mapOpen");
@@ -592,7 +592,7 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
       <div class="hub" id="hub"><div class="hubring" id="hubring" aria-hidden="true"></div><div class="hubticks" id="hubticks" aria-hidden="true"></div><svg class="hubprog" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>
         <div class="hubacts">
           <button class="hbtn" data-act="blank"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="pg" d="M12 6h17l9 9v25a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z"/><path class="ln" d="M16 21h9M16 28h6"/><path class="pn" d="M22.500 35.500l1.500-6L37.500 16l4.500 4.500L28.500 34z"/></svg><span>New note</span></button>
-          <button class="hbtn" data-act="import"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="pg" d="M14 24V9a3 3 0 0 1 3-3h13l8 8v10"/><path class="ln" d="M7 28v11a4 4 0 0 0 4 4h26a4 4 0 0 0 4-4V28"/><path class="ar" d="M24 17v17M17 27.500l7 7 7-7"/></svg><span>${getRole() === "individual" ? "Import a file" : "Import lecture"}</span></button>
+          <button class="hbtn" data-act="import"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="pg" d="M12 6h17l9 9v25a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z"/><path class="ar" d="M23.5 18v17M16.500 28l7 7 7-7"/></svg><span>${getRole() === "individual" ? "Import a file" : "Import lecture"}</span></button>
         </div></div></div>
     <div class="spinrow"><button class="spinbtn" id="spinPrev" aria-label="Spin toward newer notes">←</button><div class="spinmid"><div class="info" id="info" aria-live="polite"></div><span class="spinhint"><span class="hov">Drag or scroll to move through time · tap the card in front to open it</span><span class="tch">Drag the dial to move through time · tap the card in front to open it</span></span></div><button class="spinbtn" id="spinNext" aria-label="Spin toward older notes">→</button></div>
     ${isFresh() ? `<button class="showall" id="showAll" title="Calendar, Crew, Review, Focus and the rest">Show everything</button>` : ""}

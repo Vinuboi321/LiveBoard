@@ -22,7 +22,7 @@ Done means
 - Both PRs are merged.
 - The sample is opened once at the end.
 
-## The first map design (Claude), replaced by the ink garden below
+## The first map design (Claude), replaced by the ink garden and then by the constellations below
 
 What a student uses the map for: seeing at a glance how much is learned, finding what is still shaky, and getting to
 it in one tap. The old map drew every marker as a star scattered along a constellation per note, which looked lovely
@@ -56,7 +56,7 @@ How it's built
 - Nothing to set up and no new way to make markers. The map never grades anything: "settled" is the student's own
   status, recall result or close-out.
 
-## The ink garden (the map today)
+## The ink garden, replaced by the constellations below
 
 Vinayak liked grouping a note's markers together but not how the clusters looked. Of three directions drawn as mockups
 they picked the ink garden, because it uses the same grouping and lets the shape say something.
@@ -95,3 +95,49 @@ How it's built
 - Keyboard and screen readers: one tab stop. Left and right go note by note, up and down course by course, Enter opens a
   note, arrows go through its markers in order, Escape goes back. Courses are labelled groups, and everything has a name.
 - Motion: plants grow in once, the one with the sun sways half a degree. With reduced motion nothing moves.
+
+## The constellations (the map today)
+
+Vinayak asked to go back to the original map, the star map that was live from 10 November to 20 December 2026, and to
+improve on that. Other directions had been drawn as prototypes first (a list, a transit map, a next-step screen, rings)
+and turned down. So this is the original again, with the weak spots listed above fixed.
+
+**Kept from the original.** A night sky in every theme, light ones too. Every marker is a star in its type's colour, each
+note a constellation in its course's colour, each course a patch of sky with its label at the bottom. The quiet column on
+the right: percent learned (worked out the same way), by course, closed out, day streak, marked this week, due in 7 days.
+The small sky on the home page grows into it.
+
+**Changed**
+- **Where a star stands means something.** Courses and notes stand in the order they were first marked, and a
+  constellation runs left to right in the order its markers stand on the page (read from the note's own text, or the
+  page and height on a PDF). Its bends come from the note's id. Nothing is saved: the same notes always give
+  the same sky. Learning, closing out or falling due moves nothing. A new marker or note can make its neighbours shift
+  over, since the sky shares out its room again.
+- **Nothing collides.** Every note keeps clear of the others, so stars, names and labels never overlap or pile up at an edge.
+- **One strand to a note, and no other lines.** The first version also drew every link as a white curve. Vinayak found it
+  too busy ("the original one was much simpler and spread out, and one strand was connected"), so links are not drawn at
+  all. Pointing at a star or tapping it opens its card, which lists what it's linked to, each one a way there; the linked
+  stars stay bright and the rest dims. With a keyboard, Tab goes from a marker in an open note to those links.
+- **Loose and spread out.** A strand drifts one way, leaning and bending differently for each note, and is put where it has
+  the most empty sky around it. No strand crosses itself or another. Only a very long note (over 20 markers) may fold back.
+- **Progress without relying on colour.** Outline, half, whole, ring with a tick. The line between two learned stars is
+  thick and bright, and a constellation that's all learned gets a tick by its name.
+- **Words.** Names are always shown, two lines at most. A star's words come up on hover, focus or tap, and a note opened up
+  shows all of them, with the plain marker badges from the page.
+- **One thing next**, ringed and tagged in the sky, with Open in note in the column (at the bottom on a small screen).
+- **No cap.** Up to a full screen the sky fits itself to the screen; past that it scrolls and never shrinks its stars.
+- **Fingers.** On a touch screen neighbouring stars stand about 54px apart, and a tap finds the nearest. The first tap shows, the second opens. On a phone it's
+  one course at a time; links into another course are listed on the star's card and one tap goes there.
+- **Left out on purpose:** the sky tilting with the pointer, twinkling due stars and most of the glow. The key in the
+  corner is gone too; the column's counts show the same marks.
+
+How it's built
+- `src/home/mapModel.ts`: what's next, the order of things, the sky's layout, a note opened up, tap hits. No
+  DOM. `tests/map-model.cjs`.
+- `src/home/mapSky.ts`: gathers markers, notes and links, and draws the sky for the full map and the home page.
+- `src/home/map.ts`: the view: column, card, zooming into a note, pointer, touch and keys. Style hooks are listed at the
+  top. `tests/map.cjs`.
+- `src/home/map.css`: the look. `src/home/sky.ts` is still the original drawing, used by Crew and Parents.
+- Keyboard and screen readers: as in the garden. One tab stop; left and right go note by note, up and down course by
+  course, Enter opens a note, arrows go through its markers, Escape goes back. A marker's spoken name includes its links.
+- Motion: the sky opens out of the small chart and the constellations fade in once. With reduced motion nothing moves.

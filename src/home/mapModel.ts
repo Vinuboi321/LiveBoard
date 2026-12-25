@@ -1,325 +1,314 @@
 /* The learning map's logic, kept free of the DOM and the store so it can be tested on its own (tests/map-model.cjs):
-   which markers are still open and which are settled, the few to look at next, where every hill, plant and seal stands,
-   and the camera math for zooming and panning. */
+   what to look at next, where every star, constellation and course stands in the sky, how a note is laid out once it's
+   opened, and what a tap lands on.
 
-/** One marker, with only what the map needs. */
+   A note is one strand through its markers, left to right in the order they stand on the page. Which way it leans and
+   bends comes from the note's id, and every strand is put where it has the most empty sky around it. Nothing about how a
+   marker is going is used, so nothing moves when one is learned, and the same notes always give the same sky. */
+
+/** One marker, with only what the map needs. `place` is where it stands in its note, first to last. `weight` is how much
+    has been written on it and linked to it: a marker with more in it is a slightly bigger star. */
 export type MapMarker = {
   id: string; note: string; course: string; type: string;
   mastery: number; due: boolean; dueAt: number; closed: boolean;
-  understanding?: string | null; at: number; text: string;
+  understanding?: string | null; at: number; text: string; place: number; weight: number;
 };
-/** One note, with only what the map needs. `since` is when it was first marked: notes stand in that order, so a new one
-    joins at the end and nothing already planted moves. */
+/** One note, with only what the map needs. `since` is when it was first marked. */
 export type MapNote = { id: string; title: string; course: string; since: number };
+/** A link the student made: marker to marker, or marker to a whole note. `page` is a page grown from the marker. */
+export type MapLink = { a: string; b?: string; note?: string; page?: boolean };
 
-/** A seal's place: its centre and size in map units, which side of the stem it's on (0 is the tip). */
-export type Spot = { x: number; y: number; s: number; side: -1 | 0 | 1 };
-/** A plant, drawn around its foot at (x, y). `markers` runs from the tip down: the most pressing first. */
-export type Plant = {
-  id: string; course: string; title: string; x: number; y: number; row: number; slot: number; foot: number;
-  q: number; bend: number; h: number; stem: string; twigs: string; spots: Spot[];
-  markers: string[]; open: number; settled: number; due: number;
-};
-/** A course's stretch of ground in one row. A course with many notes has several. */
-export type Hill = { course: string; row: number; x0: number; x1: number; path: string; far: string | null; labelY: number };
-export type Garden = {
-  w: number; h: number; rows: number; rowH: number; q: number; name: number; foot: number;
-  hills: Hill[]; plants: Plant[]; courses: { id: string; plants: Plant[]; count: number; open: number; due: number }[];
-  /** One row with sky to spare: the bubble hangs over its plant. Otherwise it goes in the header. */
-  roomy: boolean;
-  /** Several rows on an upright screen: every row is as tall as what grows in it. */
-  rolls: boolean;
-  /** Taller than the screen: the map scrolls. */
-  tall: boolean;
-};
-export type View = { x: number; y: number; k: number };
+export type Pt = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
+export type Star = Pt & { id: string };
+/** A note's constellation: its stars in order, its name's box, and the box around both. */
+export type Con = { id: string; course: string; title: string; box: Box; name: Box; stars: Star[] };
+export type Patch = { id: string; box: Box; label: Pt; cons: Con[] };
+/** `step` is the distance between neighbouring stars. `tall`: the sky is taller than the screen and scrolls. */
+export type Sky = { w: number; h: number; step: number; size: number; tall: boolean; labelTop: boolean; patches: Patch[] };
 
-/** Settled means the student is done with it for now: closed out, mastered, or marked understood. A question still
-    marked unresolved stays open whatever its mastery says. Everything else is open. */
+/** Open means there's still something to do: not closed out, not mastered or marked understood. A question still marked
+    unresolved stays open whatever its mastery says. */
 export function isOpen(m: MapMarker) {
   if (m.closed) return false;
   if (m.understanding === "unresolved") return true;
-  if (m.mastery >= 2 || m.understanding === "understood") return false;
-  return true;
+  return m.mastery < 2 && m.understanding !== "understood";
 }
+/** A learned star is fully lit: mastered, or closed out. */
+export const isLearned = (m: MapMarker) => m.closed || m.mastery >= 2;
 
 /** How much an open marker wants looking at: due for recall, still unsure, an unresolved question. Settled ones score 0. */
 export function urgency(m: MapMarker) {
   if (!isOpen(m)) return 0;
   return 1 + (m.due ? 3 : 0) + (m.mastery === 0 ? 2 : m.mastery === 1 ? 1 : 0) + (m.understanding === "unresolved" ? 2 : 0) + (m.type === "question" ? 1 : 0);
 }
-
-const byUrgency = (a: MapMarker, b: MapMarker) => urgency(b) - urgency(a) || (a.due && b.due ? a.dueAt - b.dueAt : 0) || a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
-/** The few to look at next, most pressing first and one to a note, so each number stands on its own plant. */
-export function nextUp(all: MapMarker[], n = 5): string[] {
-  const out: MapMarker[] = [], seen = new Set<string>();
-  for (const m of all.filter(isOpen).sort(byUrgency)) {
-    if (seen.has(m.note)) continue;
-    seen.add(m.note); out.push(m);
-    if (out.length === n) break;
-  }
-  return out.map(m => m.id);
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** The one marker to look at next, or null when nothing is open. */
+export function nextUp(all: MapMarker[]): string | null {
+  const [m] = all.filter(isOpen).sort((a, b) => urgency(b) - urgency(a) || (a.due && b.due ? a.dueAt - b.dueAt : 0) || a.at - b.at || cmp(a.id, b.id));
+  return m ? m.id : null;
 }
 
-const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-/** Course → note → markers, courses and notes in the order they were first marked. Nothing about a marker's status
-    changes that order. A note's markers run open (most pressing first), then learned, then closed out: tip to foot. */
+/** Course, note, markers: courses and notes in the order they were first marked, markers as they stand in the note.
+    Nothing about a marker's status changes that order. */
 export function group(all: MapMarker[], notes: Map<string, MapNote>) {
   const byNote = new Map<string, MapMarker[]>();
   for (const m of all) { const l = byNote.get(m.note); if (l) l.push(m); else byNote.set(m.note, [m]); }
   const courses = new Map<string, { id: string; notes: { note: MapNote; markers: MapMarker[] }[] }>();
-  for (const [nid, ms] of byNote) {
-    const note = notes.get(nid) || { id: nid, title: "", course: ms[0].course, since: Math.min(...ms.map(m => m.at)) };
-    const rank = (m: MapMarker) => (m.closed ? 2 : isOpen(m) ? 0 : 1);
-    const markers = [...ms].sort((a, b) => rank(a) - rank(b) || (rank(a) ? b.at - a.at || cmp(a.id, b.id) : byUrgency(a, b)));
+  for (const [id, ms] of byNote) {
+    const note = notes.get(id) || { id, title: "", course: ms[0].course, since: Math.min(...ms.map(m => m.at)) };
     if (!courses.has(note.course)) courses.set(note.course, { id: note.course, notes: [] });
-    courses.get(note.course)!.notes.push({ note, markers });
+    courses.get(note.course)!.notes.push({ note, markers: ms.sort((a, b) => a.place - b.place || a.at - b.at || cmp(a.id, b.id)) });
   }
   const out = [...courses.values()];
   for (const c of out) c.notes.sort((a, b) => a.note.since - b.note.since || cmp(a.note.id, b.note.id));
   return out.sort((a, b) => a.notes[0].note.since - b.notes[0].note.since || cmp(a.id, b.id));
 }
 
-/* ---------- The garden ---------- */
+/* ---------- a constellation ---------- */
 
-/** The narrowest a plant's plot gets: room for a word like "Photosynthesis" at 11px. */
-export const PLOT = 84;
-const NAME_LINES = 3;
-const longest = (title: string) => Math.max(...title.split(/\s+/).map(w => w.length));
-/** Air on each side of a name, so neighbours don't run together. A long word needs all the room there is. */
-export const namePad = (title: string) => { const n = longest(title); return n > 16 ? 4 : n > 11 ? 1 : 5; };
-/** How many lines a name takes in `w` pixels, guessing on the safe side. */
-export function nameLines(title: string, w: number, size: number) {
-  const most = Math.max(1, Math.floor(w / (size * 0.56)));
-  let lines = 1, at = 0;
-  for (const word of title.split(/\s+/)) {
-    if (at && at + 1 + word.length > most) { lines++; at = 0; }
-    at += (at ? 1 : 0) + word.length;
-    if (at > most) { lines += Math.ceil(at / most) - 1; at %= most; }
-  }
-  return Math.min(NAME_LINES, lines);
-}
-/** The least a seal measures on an upright screen with several rows, and how much of the next row shows at the bottom. */
-export const SEAL = 21.5, PEEK = 28;
-/** About the least height a row can do with. */
-const LEAST = 190;
-
-/** A number from 0 to 1 that is always the same for the same note, for the lean of its stem. */
-export function lean(id: string) {
-  let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  h = Math.imul(h ^ (h >>> 15), 2246822507);
-  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+/** Numbers from 0 to 1 that are always the same for the same words. */
+export function seeded(key: string) {
+  let h = 1779033703 ^ key.length;
+  for (let i = 0; i < key.length; i++) { h = Math.imul(h ^ key.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+  return () => { h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
 }
 
-/** One plant around its foot (0, 0). `per` is how many seals hang on each side at one height: a note with a great many
-    markers grows bushier instead of taller. */
-export function grow(ids: string[], openCount: number, q: number, per: number, gap: number, bend: number, flip: boolean) {
-  const n = ids.length, levels = Math.ceil((n - 1) / (2 * per)), step = q * gap, h = step * levels + q * 0.95;
-  const at = (t: number) => ({ x: bend * (t * t - 0.55 * t), y: -h * t });
-  const tip = at(1), spots: Spot[] = [], f = (v: number) => v.toFixed(1);
-  let twigs = "";
-  // from the foot up, so the tip is always the first marker in the list
+/** `n` stars in steps, as one loose strand that drifts to the right and never doubles back on itself. Each note bends its
+    own way. A note with more stars than `most` folds: back under itself, a good way below. */
+export function strand(id: string, n: number, most = n): Pt[] {
+  const r = seeded(id), phase = r() * 6.3, turn = 0.65 + r() * 0.75, sway = 0.42 + r() * 0.26, pts: Pt[] = [];
+  let x = 0, y = 0;
   for (let k = 0; k < n; k++) {
-    const m = n - 1 - k;
-    if (k === n - 1) { spots[m] = { ...tip, s: q * 1.04, side: 0 }; break; }
-    const level = Math.floor(k / (2 * per)), col = Math.floor((k % (2 * per)) / 2), side = (k % 2 === 0) === flip ? 1 : -1;
-    const t = (q * 0.62 + level * step + (side > 0 ? step * 0.3 : 0)) / h, p = at(t), b = at(Math.max(0, t - (q * 0.3) / h));
-    const x = p.x + side * q * (0.74 + col), y = p.y - col * q * 0.1;
-    spots[m] = { x, y, s: q * (m < openCount ? 0.92 : 0.8), side };
-    twigs += `M${f(b.x)} ${f(b.y)}Q${f(b.x + side * q * 0.5)} ${f(b.y)} ${f(x)} ${f(y)}`;
+    const row = Math.floor(k / most), i = k % most, back = row % 2 ? -1 : 1;
+    if (most < n) { pts.push({ x: (back > 0 ? i : most - 1 - i) + 0.24 * (r() - 0.5), y: row * 1.9 + 0.34 * Math.sin(phase + k * turn) }); continue; }
+    pts.push({ x, y });
+    const a = sway * Math.sin(phase + k * turn) + 0.3 * (r() - 0.5), d = 0.88 + 0.3 * r();
+    x += d * Math.cos(a); y += d * Math.sin(a);
   }
-  return { h, spots, twigs, stem: `M0 6Q${f(-bend * 0.275)} ${f(-h * 0.5)} ${f(tip.x)} ${f(tip.y)}` };
+  return pts;
 }
-/** Height of a plant above its foot, in seals, badge aside. */
-const tallness = (n: number, per: number, gap: number) => Math.ceil((n - 1) / (2 * per)) * gap + 1.47;
-const spread = (per: number) => 2.6 + 2 * (per - 1);
 
-/** Lays the garden out for a stage of w × h pixels. Each course is a hill and each note a plot on it. All the courses
-    stand on one ridge if they fit, and otherwise a row each (small ones share); a course too big for one row takes several. Where a plant stands depends only on the notes there are
-    and the size of the stage, never on how its markers are doing. `bubble` is the height to keep free for the bubble. */
-export function garden(all: MapMarker[], notes: Map<string, MapNote>, o: { w: number; h: number; left?: number; right?: number; bottom?: number; bubble?: number; oneRow?: boolean }): Garden {
-  const left = o.left || 0, right = o.right || 0, W = Math.max(PLOT, o.w - left - right);
-  const fits = Math.max(1, Math.floor(W / PLOT));
-  type Group = ReturnType<typeof group>[number];
-  type Row = { parts: { g: Group; notes: Group["notes"] }[]; n: number; full: boolean };
-  const groups = group(all, notes), count = groups.reduce((t, g) => t + g.notes.length, 0);
-  // everyone on one ridge if they fit; otherwise a hill to a row, unless that would make a short garden a long one
-  const each = groups.reduce((t, g) => t + Math.ceil(g.notes.length / fits), 0), apart = !o.oneRow && count > fits && each * LEAST <= o.h * 1.15;
-  const share = (cap: number) => {
-    const rows: Row[] = [];
-    for (const g of groups) {
-      if (g.notes.length > fits && !o.oneRow) {
-        for (let i = 0; i < g.notes.length; i += fits) rows.push({ parts: [{ g, notes: g.notes.slice(i, i + fits) }], n: fits, full: true });
-        continue;
-      }
-      let r = rows[rows.length - 1];
-      if (!r || r.full || apart || (!o.oneRow && r.n + g.notes.length > cap)) rows.push(r = { parts: [], n: 0, full: false });
-      r.parts.push({ g, notes: g.notes }); r.n += g.notes.length;
+/** How many lines a name takes in `w` pixels (two at most), and how wide it comes out, guessing on the safe side and
+    leaving room for its tick. */
+export function nameSize(title: string, w: number, size: number) {
+  const one = title.length * size * 0.56 + 18;
+  return one <= w ? { lines: 1, w: one } : { lines: 2, w };
+}
+
+/* ---------- the whole sky ---------- */
+const NAME_GAP = 16, LABEL = 42;
+/** The margin inside a patch: slimmer in a slim one, so names keep their words whole. */
+const edge = (w: number) => Math.max(8, Math.min(24, w * 0.08));
+export type SkyOptions = {
+  w: number; h: number;
+  /** Steps to try, closest and widest. Fingers need at least TAP between stars. */
+  min?: number; max?: number;
+  /** The empty sky wanted around every strand. */
+  air?: number;
+  /** Only a note with more stars than this may fold back under itself; the sky grows taller for the rest. */
+  fold?: number;
+  /** The size of a note's name. */
+  name?: number;
+  /** The narrowest patch of sky a course gets before courses go on a second row. */
+  patch?: number;
+};
+export const TAP = 54;
+/** How far a strand leans, from climbing steeply to falling steeply, always reading left to right. */
+const LEANS = [-80, -66, -52, -38, -24, -12, 0, 12, 24, 38, 52, 66, 80].map(a => a * Math.PI / 180);
+
+type Item = { id: string; title: string; ids: string[] };
+type Look = { pts: Pt[]; name: Box; marks: Pt[]; w: number; h: number; lean: number };
+type Put = Look & { x: number; y: number };
+
+/** The ways one note can lie: every lean, and folded when it's too long to stretch out. Each fits in w × h. */
+function looks(it: Item, step: number, size: number, w: number, h: number, fold: number): Look[] {
+  const out: Look[] = [], n = it.ids.length, label = nameSize(it.title, Math.min(170, w), size), nw = label.w, nh = label.lines * size * 1.25, own = (seeded(it.id + "lean")() - 0.5) * 0.2;
+  for (let most = n; !out.length && (most === n || (n > fold && most > 2)); most = most === n ? Math.min(n - 1, Math.ceil(n / 2)) : most - 1) {
+    const base = strand(it.id, n, most), folded = most < n;
+    for (const l of folded ? LEANS.slice(4, 9) : LEANS) {
+      const a = (folded ? l * 0.6 : l) + own, c = Math.cos(a) * step, s = Math.sin(a) * step, pts = base.map(p => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c }));
+      const low = pts.reduce((a, b) => (b.y > a.y ? b : a)), sx0 = Math.min(...pts.map(p => p.x)), sx1 = Math.max(...pts.map(p => p.x));
+      // the name goes under the lowest star, nudged in so it doesn't stick out past the strand
+      let nx = Math.min(Math.max(low.x - nw / 2, sx0 - 14), Math.max(sx0 - 14, sx1 + 14 - nw));
+      if (sx1 - sx0 + 28 < nw) nx = (sx0 + sx1 - nw) / 2;
+      const under = pts.filter(p => p.x > nx - 16 && p.x < nx + nw + 16), name = { x: nx, y: Math.max(low.y, ...under.map(p => p.y)) + NAME_GAP, w: nw, h: nh };
+      const x0 = Math.min(sx0 - 9, nx), x1 = Math.max(sx1 + 9, nx + nw), y0 = Math.min(...pts.map(p => p.y)) - 9, y1 = name.y + nh;
+      if (x1 - x0 > w || y1 - y0 > h) continue;
+      for (const p of pts) { p.x -= x0; p.y -= y0; }
+      name.x -= x0; name.y -= y0;
+      // what has to keep clear of other notes: points all along the strand, and around the name
+      const marks: Pt[] = [];
+      pts.forEach((p, i) => { marks.push(p); const q = pts[i + 1]; if (q) for (let k = 1, m = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 16); k < m; k++) marks.push({ x: p.x + (q.x - p.x) * k / m, y: p.y + (q.y - p.y) * k / m }); });
+      for (let k = 0, m = Math.max(1, Math.ceil(nw / 16)); k <= m; k++) marks.push({ x: name.x + nw * k / m, y: name.y + 2 }, { x: name.x + nw * k / m, y: name.y + nh - 2 });
+      out.push({ pts, name, marks, w: x1 - x0, h: y1 - y0, lean: a });
     }
-    return rows;
-  };
-  // courses that share are spread evenly: as few plants to a row as still makes the same number of rows
-  let rows = share(fits);
-  for (let cap = fits - 1; cap > 0; cap--) { const r = share(cap); if (r.length > rows.length) break; rows = r; }
-  const R = Math.max(1, rows.length), slotOf = (r: Row) => W / (r.n + (r.full ? 0 : 0.3));
-  const slim = rows.length ? Math.min(...rows.map(slotOf)) : W;
-  // names as large as the narrowest plot takes without breaking a word (only one longer than 16 letters is ever broken)
-  const word = Math.max(8, ...groups.flatMap(g => g.notes.flatMap(n => n.note.title.split(/\s+/).map(w => Math.min(16, w.length)))));
-  const rolls = R > 1 && o.h > o.w;
-  const name = Math.max(11, Math.min(rolls ? 16 : 24, rolls ? 16 : (o.h / R) * 0.055, slim * (rolls ? 0.13 : 0.138), slim / (word * 0.57)));
-  const wave = R === 1 && o.h > 480 ? 20 : 7, bottom = o.bottom || 0, label = R === 1 ? 41 : rolls ? 43 : 39;
-  const footFor = (r: Row, slot: number) => label + Math.max(1, ...r.parts.flatMap(p => p.notes.map(n => nameLines(n.note.title, slot - 2 * namePad(n.note.title), name)))) * name * 1.14 + wave;
-  const foot = Math.max(label + name * 1.14 + wave, ...rows.map(r => footFor(r, slim)));
-  const least = foot + 118, rowH = Math.max((o.h - bottom) / R, R === 1 ? 0 : least);
-  const bubble = o.bubble || 0, roomy = R === 1 && bubble > 0 && rowH - foot - bubble > 230;
-  const sky = rolls ? o.h * 0.8 : rowH - foot - wave - 14 - (roomy ? bubble : 0); // what a plant can fill
-
-  // One seal size for the whole garden, so a taller plant always means more markers. Only a note with a great many shrinks its own.
-  const cap = Math.min(104, sky * 0.34), wide = Math.min(cap, slim / spread(1));
-  const best = (n: number, top: number) => {
-    let q = 0, per = 1;
-    for (let p = 1; p <= (n > 20 ? 5 : 1); p++) { const v = Math.min(top, slim / spread(p), sky / tallness(n, p, 1.02)); if (v > q * (p === 1 ? 1 : 1.15)) { q = v; per = p; } }
-    return { q, per };
-  };
-  const sizes = groups.flatMap(g => g.notes.map(n => n.markers.length)), usual = sizes.filter(n => n <= 20);
-  let q = Math.min(...(usual.length ? usual : sizes.length ? sizes : [1]).map(n => best(n, wide).q));
-  // An upright screen scrolls rather than shrinking its seals: they fill the screen if they can, and never go below SEAL.
-  const feet = rows.map(r => (rolls ? footFor(r, slotOf(r)) : foot)), HEAD = 18, GAP = 1.1;
-  const reach = (r: Row, q: number) => Math.max(...r.parts.flatMap(p => p.notes.map(n => { const z = best(n.markers.length, q); return tallness(n.markers.length, z.per, GAP) * z.q; })));
-  const heights = (q: number) => rows.map((r, i) => reach(r, q) + feet[i] + wave + HEAD), sum = (l: number[]) => l.reduce((t, v) => t + v, 0);
-  if (rolls) {
-    const most = Math.min(44, wide), room = o.h - bottom;
-    q = Math.min(most, SEAL * Math.min(1.25, Math.max(1, o.w / 480)));
-    while (q < most && sum(heights(q + 0.5)) <= room) q += 0.5;
-    // The bottom of the screen shouldn't cut a row off at its names, or fall just where a row ends, which would look like the
-    // end of the garden. Take the largest size, up to a little more, where the first screen ends on whole rows with the next peeking in.
-    const cut = (q: number) => { let top = 0; return heights(q).some((h, i) => { const names = top + h - feet[i] - (h - feet[i]) / 2; top += h; return room > names && room < top + HEAD + PEEK; }); };
-    if (sum(heights(q)) > room) for (let t = Math.min(most, q * 1.15); t >= q; t -= 0.25) if (!cut(t)) { q = t; break; }
   }
-  const tops = [0], own = rolls ? heights(q) : rows.map(() => rowH), over = rolls ? Math.max(0, o.h - bottom - sum(own)) / R : 0;
-  for (const h of own) tops.push(tops[tops.length - 1] + h + over);
-  const total = Math.max(rowH, tops[tops.length - 1]);
-  const plan = new Map(sizes.map(n => [n, best(n, q)]));
-  const loose = rolls ? GAP : Math.max(1.02, Math.min(1.27, ...[...plan].map(([n, p]) => { const lv = Math.ceil((n - 1) / (2 * p.per)); return lv ? (sky / p.q - 1.47) / lv : 9; })));
+  return out;
+}
 
-  const hills: Hill[] = [], plants: Plant[] = [];
-  rows.forEach((r, ri) => {
-    const slot = slotOf(r), bot = tops[ri + 1], foot = feet[ri], x0 = left + (W - slot * r.n) / 2;
-    const ground = (x: number) => bot - foot - wave * Math.sin((x / o.w) * 5.2 + ri * 2.1 + 0.5);
-    let i = 0;
-    const spans = r.parts.map((p, k) => {
-      const a = x0 + i * slot; i += r.full ? r.n : p.notes.length;
-      const b = x0 + i * slot, m = (a + b) / 2, edge = ((b - a) / 2) * 0.94, first = k === 0, last = k === r.parts.length - 1;
-      return { p, a, b, y: (x: number) => ground(x) + Math.min(Math.max(0, first && x < m || last && x > m ? 0 : Math.abs(x - m) - edge) ** 1.35 * 0.17, R > 1 ? foot + wave - 6 : Infinity) };
+/** How far every spot in a patch of sky is from the notes already in it, up to FAR, on a grid of small squares. */
+const CELL = 8, FAR = 96;
+function space(w: number, h: number) {
+  const cols = Math.ceil(w / CELL) + 1, rows = Math.ceil(h / CELL) + 1, far = new Float32Array(cols * rows).fill(FAR), reach = FAR / CELL;
+  return {
+    /** The least room around a look put at (x, y); stops counting once it's under `enough`. */
+    room(l: Look, x: number, y: number, enough: number) {
+      let d = FAR;
+      for (const m of l.marks) { const v = far[Math.round((m.y + y) / CELL) * cols + Math.round((m.x + x) / CELL)]; if (v < d) { d = v; if (d < enough) break; } }
+      return d;
+    },
+    add(p: Put) {
+      for (const m of p.marks) {
+        const cx = (m.x + p.x) / CELL, cy = (m.y + p.y) / CELL;
+        for (let r = Math.max(0, Math.ceil(cy - reach)); r <= Math.min(rows - 1, cy + reach); r++) for (let c = Math.max(0, Math.ceil(cx - reach)); c <= Math.min(cols - 1, cx + reach); c++) {
+          const d = Math.hypot(c - cx, r - cy) * CELL, k = r * cols + c;
+          if (d < far[k]) far[k] = d;
+        }
+      }
+    }
+  };
+}
+const favourite = (id: string) => LEANS[Math.floor(seeded(id + "at")() * LEANS.length)];
+
+/** Puts a course's notes in its patch of sky, each where it has the most room. Null when they can't all have `air`.
+    Only the notes themselves decide it, so it always comes out the same. */
+function settle(items: Item[], w: number, h: number, step: number, size: number, air: number, fold: number): Put[] | null {
+  const ways = items.map(it => looks(it, step, size, w, h, fold));
+  if (ways.some(x => !x.length)) return null;
+  const put: (Put | null)[] = items.map(() => null), turn = items.map((_, i) => i).sort((a, b) => items[b].ids.length - items[a].ids.length || a - b);
+  const cols = Math.max(1, Math.floor(w / 260)), rows = Math.ceil(items.length / cols);
+  const place = (i: number) => {
+    const sky = space(w, h), like = favourite(items[i].id), aim = (Math.floor(i / cols) + 0.5) / rows * h;
+    put.forEach((p, j) => { if (p && j !== i) sky.add(p); });
+    let top: Put | null = null, most = -Infinity, clear = 0;
+    for (const l of ways[i]) {
+      const fx = w - l.w, fy = h - l.h, nx = Math.max(1, Math.min(10, Math.ceil(fx / 20))), ny = Math.max(1, Math.min(30, Math.ceil(fy / 20)));
+      for (let a = 0; a <= nx; a++) for (let b = 0; b <= ny; b++) {
+        // earlier notes stand higher up, each has a favourite lean, and none sits hard against an edge
+        const x = fx * a / nx, y = fy * b / ny, taste = -Math.abs(y + l.h / 2 - aim) * 0.09 - Math.abs(l.lean - like) * 7 + (Math.min(18, x, fx - x) + Math.min(18, y, fy - y)) * 0.5;
+        const near = sky.room(l, x, y, most - taste), score = near + taste - Math.max(0, air - near) * 6;
+        if (score > most) { most = score; clear = near; top = { ...l, x, y }; }
+      }
+    }
+    put[i] = top; return clear;
+  };
+  // once they're all up, each looks again for a better place among the rest
+  let least = 0;
+  for (let k = 0; k < 5; k++) { least = Infinity; for (const i of turn) least = Math.min(least, place(i)); if (k && least < air * 0.5) return null; }
+  return least >= air ? (put as Put[]) : null;
+}
+
+/** For more notes than one screen holds: each in turn goes in the first gap with `air` around it, down a sky as tall as
+    it takes. */
+function pour(items: Item[], w: number, step: number, size: number, air: number, fold: number): { put: Put[]; h: number } {
+  const lie = (it: Item, folds: number) => looks(it, step, size, w, Math.max(320, it.ids.length * step * 1.3 + 80), folds);
+  const ways = items.map(it => { const l = lie(it, fold); return l.length ? l : lie(it, 0); }), put: Put[] = [];
+  const sky = space(w, ways.reduce((t, ls) => t + Math.max(...ls.map(l => l.h)) + air * 2, 0));
+  let h = 0, from = 0;
+  items.forEach((it, i) => {
+    const like = favourite(it.id);
+    let top: Put | null = null, least = Infinity;
+    for (const l of ways[i]) {
+      const fx = w - l.w, nx = Math.max(1, Math.min(8, Math.ceil(fx / 24)));
+      for (let a = 0; a <= nx; a++) {
+        const x = fx * a / nx, extra = l.h + Math.abs(l.lean - like) * 60;
+        for (let y = from; y + extra < least; y += 12) if (sky.room(l, x, y, air) >= air) { least = y + extra; top = { ...l, x, y }; break; }
+      }
+    }
+    sky.add(top!); put.push(top!); h = Math.max(h, top!.y + top!.h);
+    from = Math.max(from, top!.y - 160); // later notes never go far above earlier ones
+  });
+  return { put, h };
+}
+
+export function sky(all: MapMarker[], notes: Map<string, MapNote>, o: SkyOptions): Sky {
+  const { w, h, min = 38, max = 92, air = 44, fold = 20, name = 13, patch = 215 } = o, courses = group(all, notes);
+  if (!courses.length) return { w, h, step: max, size: name, tall: false, labelTop: false, patches: [] };
+
+  // courses side by side, on as many rows as they need, wider for the ones with more in them
+  const perRow = Math.max(1, Math.min(courses.length, Math.floor(w / patch))), rowCount = Math.ceil(courses.length / perRow), rows: { c: (typeof courses)[number]; items: Item[]; w: number; load: number }[][] = [];
+  for (let i = 0, at = 0; i < rowCount; i++) {
+    const n = Math.ceil((courses.length - at) / (rowCount - i)), row = courses.slice(at, at += n), load = row.map(c => c.notes.reduce((t, x) => t + x.markers.length + 5, 0)), sum = load.reduce((t, v) => t + Math.sqrt(v), 0), least = Math.min(patch, w / n);
+    rows.push(row.map((c, j) => ({ c, load: load[j], w: least + (w - least * n) * Math.sqrt(load[j]) / sum, items: c.notes.map(x => ({ id: x.note.id, title: x.note.title, ids: x.markers.map(m => m.id) })) })));
+  }
+  const busy = rows.map(r => Math.max(...r.map(p => p.load / p.w))), all1 = busy.reduce((a, b) => a + b, 0);
+  const fill = (step: number, gap: number, hs: number[]) => {
+    const out: Put[][][] = [];
+    for (let i = 0; i < rows.length; i++) { const row: Put[][] = []; for (const p of rows[i]) { const s = settle(p.items, p.w - 2 * edge(p.w), hs[i] - LABEL - 22, step, name, gap, fold); if (!s) return null; row.push(s); } out.push(row); }
+    return out;
+  };
+  // as loose as the screen allows; past that, the sky grows taller instead of tighter
+  let hs = busy.map(b => h * (0.5 / rows.length + 0.5 * b / all1)), step = max, plan: Put[][][] | null = null;
+  const full = rows.some((r, i) => r.some(p => p.items.length > 10 || p.items.reduce((s, it) => s + (it.ids.length * min + 60) * air, 0) > p.w * hs[i]));
+  if (!full && !(plan = fill(max, air, hs)) && (plan = fill(step = min, air, hs) || fill(min, air * 0.75, hs)))
+    for (let lo = min, hi = max, k = 0; k < 4; k++) { const mid = (lo + hi) / 2, p = fill(mid, air, hs); if (p) { plan = p; step = lo = mid; } else hi = mid; }
+  const tall = !plan;
+  if (!plan) {
+    step = Math.min(max, Math.max(min, 46));
+    const poured = rows.map(row => row.map(p => pour(p.items, p.w - 2 * edge(p.w), step, name, air, fold)));
+    plan = poured.map(row => row.map(p => p.put));
+    hs = poured.map(row => Math.max(rows.length > 1 ? 200 : h, ...row.map(p => p.h + LABEL + 30)));
+  }
+
+  const labelTop = tall || rows.length > 1, patches: Patch[] = [];
+  let y = 0;
+  rows.forEach((row, i) => {
+    let x = 0;
+    row.forEach((p, j) => {
+      const ox = x + edge(p.w), oy = y + (labelTop ? LABEL : 14);
+      patches.push({ id: p.c.id, box: { x, y, w: p.w, h: hs[i] }, label: { x: x + p.w / 2, y: labelTop ? y + 20 : y + hs[i] - 20 }, cons: plan![i][j].map((q, k): Con => {
+        const it = p.items[k], dx = ox + q.x, dy = oy + q.y;
+        return { id: it.id, course: p.c.id, title: it.title, box: { x: dx - 8, y: dy - 6, w: q.w + 16, h: q.h + 12 }, stars: it.ids.map((id, n) => ({ id, x: dx + q.pts[n].x, y: dy + q.pts[n].y })), name: { x: dx + q.name.x, y: dy + q.name.y, w: q.name.w, h: q.name.h } };
+      }) });
+      x += p.w;
     });
-    // the ground runs on past the screen's edges, so zooming in beside one never shows where it stops
-    const line = (y: (x: number) => number) => { let d = `M${-o.w} ${(y(-o.w)).toFixed(1)}`; for (let x = -o.w + 14; x < 2 * o.w + 14; x += x > -20 && x < o.w + 20 ? 14 : 60) d += `L${x.toFixed(0)} ${y(x).toFixed(1)}`; return d + `V${(total + o.h * 2).toFixed(0)}H${-o.w}Z`; };
-    spans.forEach(({ p, a, b, y }, k) => {
-      hills.push({ course: p.g.id, row: ri, x0: a, x1: b, path: line(y), far: wave > 7 ? line(x => y(x) - 46 - 30 * Math.sin(x / 170 + k * 2)) : null, labelY: bot - (R === 1 ? 13 : 11) });
-      p.notes.forEach(({ note, markers }, j) => {
-        const x = a + (j + 0.5) * slot, z = plan.get(markers.length)!, openCount = markers.filter(isOpen).length;
-        const most = Math.max(0, Math.min(slot * 0.2, (slot / 2 - z.q * (spread(z.per) / 2 - 0.1)) / 0.45)), l = lean(note.id);
-        const g = grow(markers.map(m => m.id), openCount, z.q, z.per, loose, (l - 0.5) * 2 * Math.min(most, 46), l * 97 % 1 > 0.5);
-        plants.push({ id: note.id, course: p.g.id, title: note.title, x, y: Math.min(...spans.map(s => s.y(x))) + 5, row: ri, slot, foot, q: z.q, bend: (l - 0.5) * 2 * Math.min(most, 46), ...g,
-          markers: markers.map(m => m.id), open: openCount, settled: markers.length - openCount, due: markers.filter(m => m.due && !m.closed).length });
-      });
+    y += hs[i];
+  });
+  return { w, h: Math.max(h, y), step, size: name, tall, labelTop, patches };
+}
+
+export const consOf = (s: Sky) => s.patches.flatMap(p => p.cons);
+
+/* ---------- a note, opened up ---------- */
+/** A star with its words: `side` is where they stand. */
+export type Word = Star & { box: Box; side: "below" | "above" | "right" };
+/** The same strand with room for every marker's words, still in page order. A narrow screen runs it down the page. */
+export function openNote(id: string, ids: string[], w: number, h: number): { h: number; stars: Word[] } {
+  const n = ids.length, r = seeded(id), phase = r() * 6.3, turn = 0.65 + r() * 0.75;
+  if (w < 560) {
+    const row = Math.max(90, Math.min(110, (h - 40) / n)), top = Math.max(16, (h - row * n) / 2);
+    const stars = ids.map((m, i): Word => { const x = 34 + 34 * (0.5 + 0.5 * Math.sin(phase + i * turn)), y = top + row * (i + 0.5); return { id: m, x, y, side: "right", box: { x: 102, y: y - row / 2 + 4, w: w - 116, h: row - 8 } }; });
+    return { h: Math.max(h, top + row * n + 16), stars };
+  }
+  // where the strand turns to go down, the words stand above the star, so the line doesn't run through them
+  const cols = Math.max(2, Math.min(n < 5 ? n : 6, Math.floor((w - 24) / 160))), rows = Math.ceil(n / cols), WORDS = 78, over = rows > 1 ? WORDS : 0;
+  const across = Math.min(cols, n), sx = Math.min(210, (w - 40) / across), least = rows > 2 ? 212 : 134, pitch = Math.max(least, Math.min(230, (h - 30 - over) / rows)), sway = Math.min(104, pitch - least + 8);
+  const x0 = (w - sx * (across - 1)) / 2, need = over + pitch * rows + 30, top = Math.max(15, (h - over - pitch * rows) / 2) + over;
+  const stars = ids.map((m, i): Word => {
+    const k = Math.floor(i / cols), j = i % cols, x = x0 + (k % 2 ? cols - 1 - j : j) * sx, y = top + k * pitch + 24 + sway * (0.5 + 0.5 * Math.sin(phase + i * turn));
+    const side = j === cols - 1 && i < n - 1 ? "above" : "below";
+    return { id: m, x, y, side, box: { x: x - sx / 2 + 7, y: side === "above" ? y - 23 - WORDS : y + 23, w: sx - 14, h: WORDS } };
+  });
+  return { h: Math.max(h, need), stars };
+}
+
+/** How far a point is from a stretch of line. */
+function off(p: Pt, a: Pt, b: Pt) {
+  const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+/** What a tap at (x, y) lands on: the nearest star within `reach`, else the note whose strand or name is nearest. */
+export function hit(s: Sky, x: number, y: number, reach = 22): { marker?: string; note?: string } {
+  let best: { marker: string; note: string } | null = null, d = reach, on = "", near = 34;
+  for (const c of consOf(s)) {
+    const n = c.name, side = Math.hypot(Math.max(n.x - x, 0, x - n.x - n.w), Math.max(n.y - y, 0, y - n.y - n.h));
+    if (side < near) { near = side; on = c.id; }
+    c.stars.forEach((q, i) => {
+      const e = Math.hypot(q.x - x, q.y - y), l = off({ x, y }, q, c.stars[i + 1] || q);
+      if (e <= d) { d = e; best = { marker: q.id, note: c.id }; }
+      if (l < near) { near = l; on = c.id; }
     });
-  });
-  const courses = groups.map(g => {
-    const ps = plants.filter(p => p.course === g.id), sum = (f: (p: Plant) => number) => ps.reduce((t, p) => t + f(p), 0);
-    return { id: g.id, plants: ps, count: sum(p => p.markers.length), open: sum(p => p.open), due: sum(p => p.due) };
-  });
-  return { w: o.w, h: total + bottom, rows: R, rowH: total / R, q, name, foot, hills, plants, courses, roomy, rolls, tall: total + bottom > o.h + 1 };
-}
-
-/** The box a plant takes up, seals and all, without its name. */
-export function plantBox(p: Plant): Box {
-  const x0 = Math.min(...p.spots.map(s => s.x - s.s / 2)), x1 = Math.max(...p.spots.map(s => s.x + s.s / 2)), y0 = Math.min(...p.spots.map(s => s.y - s.s / 2));
-  return { x: p.x + x0, y: p.y + y0, w: x1 - x0, h: -y0 };
-}
-
-/** The least a seal's button measures on screen once its note is open: a finger's 44px, and two lines of words beside it. */
-export const TARGET = 52;
-/** The space under an open plant for its name, in pixels. */
-const OPEN_FOOT = 66;
-
-/** A note opened up: how far to zoom, where to look, and (for a bushy one) its seals on one long stem, so each has room for
-    its words beside it. The top of the plant comes first when it is taller than the stage. `words` is the width in pixels
-    left for the words on each side. */
-export function openUp(p: Plant, vw: number, vh: number): { view: View; plant: Plant; words: number; lines: number; box: Box } {
-  // on a narrow screen the words get their room in height instead
-  const slim = vw < 560, gap = slim ? 1.62 : 1.27;
-  const plant = slim || p.spots.some(s => Math.abs(s.x) > p.q * 1.4) ? { ...p, ...grow(p.markers, p.open, p.q, 1, gap, slim ? 0 : p.bend * 0.3, false) } : p;
-  const up = plant.h + plant.q * 0.6, k = Math.max(TARGET / plant.q, Math.min((slim ? 56 : 84) / plant.q, (vh - OPEN_FOOT - 20) / up));
-  const spare = vh - OPEN_FOOT - up * k;
-  const y = spare >= 0 ? vh - OPEN_FOOT - spare * 0.3 : up * k + 12; // where the foot goes
-  const sides = plant.spots.filter(s => s.side === plant.spots[1]?.side).map(s => s.y), step = sides.length > 1 ? (sides[1] - sides[0]) * k : 90;
-  return { view: { k, x: vw / 2 - p.x * k, y: y - p.y * k }, plant, words: Math.max(70, Math.min(250, vw / 2 - 1.28 * plant.q * k - 10)), lines: Math.min(4, Math.max(2, Math.floor((step - 17) / 15.7))),
-    box: { x: p.x - vw / 2 / k, y: p.y - up, w: vw / k, h: up + OPEN_FOOT / k } };
-}
-
-/** The top of the bubble's stem: clear of every plant the bubble would otherwise sit on. */
-export function bubbleSpot(g: Garden, p: Plant, bw: number, pad = 12): { x: number; y: number; tip: { x: number; y: number } } {
-  const tip = { x: p.x + p.spots[0].x, y: p.y + p.spots[0].y - p.spots[0].s / 2 };
-  const x = Math.min(g.w - bw - pad, Math.max(pad, tip.x - bw / 2));
-  let y = tip.y - 12;
-  for (const o of g.plants) { const b = plantBox(o); if (o !== p && b.x < x + bw + 8 && b.x + b.w > x - 8) y = Math.min(y, b.y - 22); }
-  return { x, y, tip };
-}
-
-/** How far down a long garden opens: at the top if the sun's plant is on that first screen, otherwise around the plant, with
-    the row after it peeking in when there's room for both. */
-export function opening(g: Garden, sun: Plant | null, h: number): number {
-  if (!g.tall || !sun) return 0;
-  if (!g.rolls) return sun.y + g.foot < h ? 0 : Math.min(0, Math.max(h - g.h, h / 2 - (sun.y - sun.h / 2)));
-  const top = sun.y - sun.h - sun.q * 0.6, end = sun.y + sun.foot - 26;
-  const next = Math.min(Infinity, ...g.plants.filter(p => p.row === sun.row + 1).map(p => p.y - p.h - p.q * 0.6));
-  const y = Math.min(end <= h ? 0 : h / 2 - (top + end) / 2, h - PEEK * 0.6 - next);
-  return Math.min(0, Math.max(h - g.h, 14 - top, y));
-}
-
-/* ---------- The camera: screen = world × k + (x, y) ---------- */
-
-export const MIN_K = 0.05, MAX_K = 8;
-const clampK = (k: number, min = MIN_K, max = MAX_K) => Math.min(max, Math.max(min, k));
-
-/** The view that shows this box whole, centred, with `pad` pixels to spare around it. */
-export function fit(box: Box, vw: number, vh: number, pad = 24, maxK = 2.2): View {
-  const k = clampK(Math.min((vw - 2 * pad) / Math.max(1, box.w), (vh - 2 * pad) / Math.max(1, box.h)), MIN_K, maxK);
-  return { k, x: vw / 2 - (box.x + box.w / 2) * k, y: vh / 2 - (box.y + box.h / 2) * k };
-}
-
-/** Zooms by `factor` keeping the screen point (px, py) still, as a pinch or a scroll wheel should. */
-export function zoomAt(v: View, factor: number, px: number, py: number): View {
-  const k = clampK(v.k * factor);
-  const f = k / v.k;
-  return { k, x: px - (px - v.x) * f, y: py - (py - v.y) * f };
-}
-
-/** Keeps at least `keep` pixels of the map on screen, so it can't be flung away and lost. */
-export function clampView(v: View, box: Box, vw: number, vh: number, keep = 80): View {
-  const l = box.x * v.k + v.x, r = (box.x + box.w) * v.k + v.x, t = box.y * v.k + v.y, b = (box.y + box.h) * v.k + v.y;
-  let { x, y } = v;
-  if (r < keep) x += keep - r; else if (l > vw - keep) x -= l - (vw - keep);
-  if (b < keep) y += keep - b; else if (t > vh - keep) y -= t - (vh - keep);
-  return { k: v.k, x, y };
-}
-
-export const toWorld = (v: View, px: number, py: number) => ({ x: (px - v.x) / v.k, y: (py - v.y) / v.k });
-
-/** What a tap at map point (x, y) lands on: the nearest seal within `reach` (map units) of the allowed plant, else the plant
-    whose plot holds the point, else nothing. */
-export function hit(g: Garden, x: number, y: number, reach = 0, only?: Plant | null): { marker?: string; note?: string } {
-  let best = "", bestD = Infinity;
-  for (const p of only ? [only] : g.plants) p.spots.forEach((s, i) => {
-    const d = Math.hypot(p.x + s.x - x, p.y + s.y - y) - s.s / 2;
-    if (d < bestD) { bestD = d; best = p.markers[i]; }
-  });
-  const on = only || g.plants.find(p => Math.abs(p.x - x) <= p.slot / 2 && y >= p.y - p.h - p.q && y <= p.y + p.foot);
-  if (best && bestD <= reach) return { marker: best, note: (only || g.plants.find(p => p.markers.includes(best)))!.id };
-  return on && !only ? { note: on.id } : {};
+  }
+  return best || (on ? { note: on } : {});
 }
