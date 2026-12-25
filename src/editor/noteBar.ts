@@ -12,7 +12,7 @@ const CHEV = (d: string) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d
 export function noteBarHTML(n: Note, format: string, marker: string) {
   const back = n.from
     ? `<button class="nbback" id="sheetClose" aria-label="Close this page and go back to its marker" title="Back to the marker (Esc)">${CHEV("M12 4l-6 6 6 6")}<span>Marker</span></button>`
-    : `<button class="nbback" id="backBtn" aria-label="Return to dial">${CHEV("M12 4l-6 6 6 6")}<span>Dial</span></button>`;
+    : `<button class="nbback" id="backBtn" aria-label="Return to dial">${CHEV("M12 4l-6 6 6 6")}<span><i>Return to </i>dial</span></button>`;
   return `${back}
     <button class="nbtitle" id="nbTitle" title="Back to the top" hidden></button>
     ${format}

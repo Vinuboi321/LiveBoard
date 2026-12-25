@@ -36,7 +36,7 @@ let flushSave: (() => void) | null = null;
 let typing: { id: string; typed: () => string } | null = null;
 export const typeOnOpen = (id: string, typed: () => string) => { typing = { id, typed }; };
 /** Write any edit still waiting in the editor (used before switching accounts and when the page is hidden). */
-export function flushNote() { flushSave?.(); }
+export function flushNote() { flushSave?.(); inkControls()?.flush(); }
 
 export function destroyNote() {
   addPicturesFn = null;
@@ -148,10 +148,9 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
             <select id="courseSel" class="csel" aria-hidden="true" tabindex="-1"></select>
             <input id="newCourse" placeholder="Course name" hidden maxlength="32"></div>
         </div>
-        <span class="spacer"></span>
-        <div class="pulse"><span class="mcount" id="mcount"></span></div>
       </div>
       <input class="ptitle" id="ptitle" value="${esc(n.title === UNTITLED ? "" : n.title)}" aria-label="Title" maxlength="140" placeholder="${UNTITLED}">
+      <div class="pulse"><span class="mcount" id="mcount"></span></div>
       ${originBar(n)}
       ${backlinks.length ? `<div class="backlinks">Linked from ${backlinks.map(m => { const src = note(m.noteId); return src ? `<button data-open="${src.id}">${esc(src.title)}</button>` : ""; }).join("")}</div>` : ""}
       ${n.pdf ? `<div class="hint" id="hint">Select words on a page to add a marker, or tap <b>+ Marker</b> to drop one on a picture or diagram.</div>` : ""}
@@ -361,7 +360,12 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     addPage: () => void addPage(),
     canAddPage: () => note(id)?.layout?.mode === "manual",
     page: { label: () => pageMenu?.label() || "Page", html: () => pageMenu?.html() || "", act: b => pageMenu?.act(b) ?? false },
-    setReadOnly: on => { readOnly = on; applyEditable(); }
+    setReadOnly: on => { readOnly = on; applyEditable(); },
+    undoText: () => void ed?.commands.undo(),
+    spareLine: () => {
+      const last = ed?.state.doc.lastChild;
+      if (ed && !readOnly && !testing && last && (last.type.name !== "paragraph" || last.content.size)) ed.view.dispatch(ed.state.tr.insert(ed.state.doc.content.size, ed.schema.nodes.paragraph.create()).setMeta("addToHistory", false));
+    }
   });
 
   /* ----- pages: one long page, or pages of a set size (split as you write, or added with Add page). Paper, layout,
@@ -879,6 +883,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     drag = null;
     d.el.classList.remove("dragging");
     d.el.style.translate = "";
+    if (e.type === "pointercancel") { layoutStrings(); return; } // a hand, or the system took over: it stays where it was
     if (!d.moved) { openBox(d.id, d.el); return; }
     if (inPaper(e.clientX, e.clientY)) moveFreeMarker(d.id, e.clientX, e.clientY);
     setTimeout(layoutRail, 30);

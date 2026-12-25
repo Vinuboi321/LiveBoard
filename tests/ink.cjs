@@ -42,32 +42,32 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const X = box.x + 80, Y = Math.min(box.y + box.height, p.viewportSize().height) - 240; // clear of the pen's bar
 
   /* ----- the pencil writes, no mode needed ----- */
-  ok(await p.isHidden(".inkbar"), "no pen bar until the pencil is used");
+  ok(await p.isHidden(".penbar"), "no pen bar until the pencil is used");
   await stroke(line(X, Y, X + 220, Y + 10));
   await p.waitForTimeout(300);
   let s = await ink();
   ok(s.length === 1 && s[0].tool === "pen" && s[0].page === undefined && s[0].pts.length >= 9 && s[0].pts.every((v, i) => i % 3 === 2 ? v > 0 && v <= 1 : v >= 0 && v < 5), "a pencil stroke is saved with the note as points (as fractions of the writing area, with pressure)");
   ok(await inked("#ewrap .inkcanvas"), "and drawn on the page");
-  ok(await p.isVisible(".inkbar"), "using the pencil brings up the pen bar");
+  ok(await p.isVisible(".penbar"), "using the pencil brings up the pen bar");
   ok(await p.evaluate(() => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const q = r.result.transaction("outbox").objectStore("outbox").getAll(); q.onsuccess = () => { res(q.result.some(o => o.key === "notes:" + location.hash.replace("#note-", ""))); r.result.close(); }; }; })), "the handwriting goes into the upload queue with the note, so it syncs");
 
   /* ----- pencil mode: the pencil locks the text (no Scribble), a finger unlocks it to type ----- */
   const editable = () => p.$eval("#editor .ProseMirror", e => e.getAttribute("contenteditable"));
   ok(await editable() === "false" && await p.evaluate(() => document.querySelector("#paper").classList.contains("penmode")), "once the pencil has written, the text is locked, so iPadOS Scribble has nothing to turn into text");
-  const para = await (await p.$("#editor p")).boundingBox();
-  await p.evaluate(([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 9, pointerType: "touch", clientX: x, clientY: y })), [para.x + 30, para.y + 8]);
-  ok(await editable() === "true", "a finger on the text unlocks it for typing, selecting and markers");
+  await p.waitForTimeout(700); // a touch right after the pencil is the hand that holds it (tests/pencil.cjs)
+  await p.evaluate(() => { const e = [...document.querySelectorAll("#editor p")].find(e => !e.querySelector(".mk, .pin") && e.textContent.trim()) || document.querySelector("#editor p"), r = e.getBoundingClientRect(); for (const k of ["pointerdown", "pointerup"]) e.dispatchEvent(new PointerEvent(k, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 9, pointerType: "touch", clientX: r.left + 30, clientY: r.top + 8 })); });
+  ok(await editable() === "true", "a finger's tap on the text unlocks it for typing, selecting and markers");
   await p.click("#editor p"); await p.click("#ptitle");
   await p.waitForTimeout(100);
   ok(await editable() === "false", "leaving the text locks it again for the pencil");
-  await p.click('.inkbar [data-a="type"]');
-  ok(await editable() === "true" && await p.evaluate(() => document.activeElement?.classList.contains("ProseMirror")), "Aa on the pen bar unlocks the text and puts the cursor in it");
+  await p.click("#editor p");
+  ok(await editable() === "true" && await p.evaluate(() => document.activeElement?.classList.contains("ProseMirror")), "a click on the text unlocks it again, with the cursor in it");
   await stroke(line(X, Y + 90, X + 60, Y + 90));
   await p.waitForTimeout(200);
   ok(await editable() === "false", "and the next pencil stroke locks it again");
   await p.evaluate(() => { const s = location.hash.replace("#note-", ""); });
   // tidy: the stroke above is extra; undo it so the counts below stay as they were
-  await p.click('.inkbar [data-a="undo"]'); await p.waitForTimeout(200);
+  await p.click('.penbar [data-a="undo"]'); await p.waitForTimeout(200);
 
   /* ----- a mouse only writes with Ink on ----- */
   await stroke(line(X, Y + 30, X + 200, Y + 30), "mouse");
@@ -94,11 +94,14 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const cut = s.filter(x => x.tool === "pen").sort((a, b) => a.pts[1] - b.pts[1]).slice(0, 2);
   ok(cut.every(st => xs(st).every(v => Math.abs(v - (X + 90)) > 12)) && xs(cut[0]).concat(xs(cut[1])).some(v => v < X + 70) && xs(cut[0]).concat(xs(cut[1])).some(v => v > X + 110), "what's left is either side of a gap where the bubble went " + JSON.stringify(cut.map(st => xs(st).map(v => Math.round(v - X)))));
   ok(cut.some(st => st.id === (first[0] || cut[0]).id) && new Set(s.map(x => x.id)).size === s.length, "one piece keeps the stroke's id (so a marker on the handwriting still finds it) and every piece has its own");
-  ok(await p.isVisible(".inkbar .ibsizes") && (await p.$$(".inkbar [data-z]")).length === 3, "picking the eraser shows its three bubble sizes");
-  await p.click('.inkbar [data-a="undo"]');
+  const eraser = async z => { await p.click('.penbar [data-a="opts"]'); await p.click(`.penbar [data-z="${z}"]`); await p.click('.penbar [data-a="opts"]'); };
+  await p.click('.penbar [data-t="erase"]');
+  ok(await p.isVisible(".penbar .inkpop") && (await p.$$(".penbar [data-z]")).length === 3, "tapping the eraser in hand shows its three bubble sizes");
+  await p.click('.penbar [data-t="erase"]');
+  await p.click('.penbar [data-a="undo"]');
   await p.waitForTimeout(300);
   ok((await ink()).length === 3, "undo brings the whole sweep back in one step");
-  await p.click('.inkbar [data-z="30"]');
+  await eraser(30);
   await p.evaluate(([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 7, pointerType: "pen", clientX: x, clientY: y })), [X + 150, Y]);
   const bub = await p.$eval(".erasebubble", e => ({ shown: !e.hidden, w: e.getBoundingClientRect().width }));
   ok(bub.shown && Math.abs(bub.w - 60) < 2, "the bubble follows the pencil at the size picked " + JSON.stringify(bub));
@@ -106,8 +109,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.waitForTimeout(300);
   const big = (await ink()).filter(x => x.tool === "pen").sort((a, b) => a.pts[1] - b.pts[1]).slice(0, 2);
   ok(big.length === 2 && big.every(st => xs(st).every(v => Math.abs(v - (X + 150)) > 28)), "a large bubble takes a wider bite");
-  await p.click('.inkbar [data-a="undo"]'); await p.waitForTimeout(300);
-  await p.click('.inkbar [data-z="14"]');
+  await p.click('.penbar [data-a="undo"]'); await p.waitForTimeout(300);
+  await eraser(14);
   ok((await ink()).length === 3, "and undo puts that sweep back too");
 
   /* ----- a loop around handwriting puts a marker on it ----- */
@@ -182,7 +185,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await ip.tap("#info .openlink"); await ip.waitForSelector("#editor .ProseMirror");
   await ip.waitForTimeout(300);
   ok(await ip.$eval("#editor .ProseMirror", e => e.getAttribute("contenteditable")) === "false", "on an iPad a note opens with its text locked, so the very first pencil stroke is ink, not Scribble");
-  await ip.tap("#editor p");
+  await ip.evaluate(() => { const e = [...document.querySelectorAll("#editor p")].find(e => !e.querySelector(".mk, .pin") && e.textContent.trim()); e.id = "plain"; e.scrollIntoView({ block: "center" }); });
+  await ip.tap("#plain");
   ok(await ip.$eval("#editor .ProseMirror", e => e.getAttribute("contenteditable")) === "true", "a finger tap on the text unlocks it for typing");
   await ictx.close();
 

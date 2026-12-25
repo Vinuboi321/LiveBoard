@@ -99,7 +99,7 @@ function build(h: H): Step[] {
     { key: "dot", target: openPractice, title: "Your marker is on the page",
       body: "Your sentence keeps a soft highlight and a small badge. Tap either one to open the marker again. The badge fills in as you learn the point.", actions: [next()] },
     { key: "control", target: () => document.querySelector(".marker1"), title: "One button for the page", body: "<b>Marker</b> drops a marker anywhere you tap, even on an empty spot. Its menu holds the rest of the page: the Format bar, writing by hand, and Focus.", actions: [next()] },
-    { key: "home", target: () => document.querySelector("#backBtn"), title: "Back to the dial", body: "Tap <b>Dial</b>. Your notes live around it, newest at the top.",
+    { key: "home", target: () => document.querySelector("#backBtn"), title: "Back to the dial", body: "Tap <b>Return to dial</b>. Your notes live around it, newest at the top.",
       actions: [{ id: "tourHome", label: "Take me there", run: () => h.goHome() }],
       done: () => !!document.querySelector("#dial") },
     { key: "rail", target: () => document.querySelector(".mrail"), title: "Your markers lead", body: "Under the greeting: the markers you're still unsure of, one tap back into each, and the map of everything you've marked.",

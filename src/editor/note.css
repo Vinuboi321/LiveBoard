@@ -741,26 +741,10 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .pdfpage > canvas.pdfink { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: 0; }
 .paper.inking .editorwrap, .paper.inking .pdfpage { cursor: crosshair; -webkit-user-select: none; user-select: none; touch-action: none; }
 .paper.inking[data-inktool="erase"] .editorwrap, .paper.inking[data-inktool="erase"] .pdfpage { cursor: cell; }
-.inkbar { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line, rgb(127 127 127 / .3)); box-shadow: 0 14px 40px -12px rgb(0 0 0 / .45); }
-.inkbar[hidden] { display: none; }
-.inkbar .ib { width: 40px; height: 40px; border-radius: 50%; border: 0; background: none; color: var(--ink); display: grid; place-items: center; cursor: pointer; font: 600 18px var(--sans, system-ui); padding: 0; }
-.inkbar .ib svg { width: 22px; height: 22px; }
-.inkbar .ib.ink i { width: 18px; height: 18px; border-radius: 50%; background: var(--ic); box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px color-mix(in srgb, var(--ic) 40%, transparent); }
-.inkbar .ib[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 10%, transparent); }
-.inkbar .ib.ink[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ic); }
-.inkbar .ib:disabled { opacity: .35; cursor: default; }
-.inkbar .ib.done { width: auto; padding: 0 14px; border-radius: 999px; font-size: 13px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.inkbar .ibsizes:not(.inkpop) { display: flex; align-items: center; gap: 0; padding: 0 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.inkbar .ibsizes[hidden] { display: none; }
-.inkbar .ib.size { width: 32px; height: 32px; }
-.inkbar .ib.size i { width: var(--z); height: var(--z); border-radius: 50%; border: 1.5px solid currentColor; }
-.inkbar .ib.size[aria-pressed="true"] i { background: currentColor; }
 /* the eraser's bubble: exactly what it will rub out */
 .erasebubble { position: fixed; left: 0; top: 0; z-index: 69; pointer-events: none; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent); background: color-mix(in srgb, var(--paper) 45%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--paper) 70%, transparent); }
 .erasebubble[hidden] { display: none; }
 .paper[data-inktool="erase"].inking .ProseMirror, .paper[data-inktool="erase"].inking .pdfpage { cursor: none; }
-.inkbar .ibsep { width: 1px; height: 24px; background: var(--line, rgb(127 127 127 / .3)); margin: 0 4px; }
-@media (max-width: 600px) { .inkbar { gap: 0; padding: 4px; } .inkbar .ib { width: 36px; height: 36px; } }
 
 /* the marker's tool arc (src/editor/markerBox.ts): a slice of a dial, the tool in use turned to the middle */
 .mws .wstabs.toolarc { display: flex; gap: 0; padding: 8px calc(50% - 34px) 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain;
@@ -846,12 +830,6 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .papers { grid-template-columns: repeat(4, 1fr); }
 
 /* ---------- notebook tools on the pen bar: pen sizes, highlighter colors and gradients, shapes, text boxes, lasso select ---------- */
-.inkbar { max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; row-gap: 2px; }
-.inkbar .ibgroup { display: flex; align-items: center; gap: 0; padding: 0 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.inkbar .ibgroup[hidden] { display: none; }
-.inkbar .ib.size.txt { font-family: var(--display); font-weight: 700; }
-.inkbar .ib.size.txt[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 12%, transparent); }
-.inkbar [data-t="hl"] svg path { transition: fill .15s; }
 .inkcanvas { z-index: 3; }
 .inktext { position: absolute; z-index: 6; margin: 0; padding: 0 2px; min-width: 2em; border: 1.5px dashed color-mix(in srgb, var(--g6) 70%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--paper) 82%, transparent); outline: none; resize: none; overflow: hidden; white-space: pre; box-shadow: 0 0 0 4px color-mix(in srgb, var(--g6) 12%, transparent); }
 .paper.inking[data-inktool="text"] .editorwrap, .paper.inking[data-inktool="text"] .pdfpage { cursor: text; }
@@ -867,10 +845,9 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .inkselbar button.danger { color: var(--bad); }
 @media (hover: hover) { .inkselbar button:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); } }
 /* centered without halving its room: a fixed bar at left:50% only gets half the screen before it wraps */
-.inkbar { left: 0; right: 0; margin-inline: auto; width: max-content; transform: none; }
 /* black ink is drawn light on a night page; its swatch says so */
-:root[data-theme="dark"] :is(.inkbar .ib.ink[data-c="#1f2430"], .inkselbar .isw[data-rc="#1f2430"]) { --ic: #e9e9f2 !important; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.inkbar .ib.ink[data-c="#1f2430"], .inkselbar .isw[data-rc="#1f2430"]) { --ic: #e9e9f2 !important; } }
+:root[data-theme="dark"] :is(.inkselbar .isw[data-rc="#1f2430"]) { --ic: #e9e9f2 !important; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.inkselbar .isw[data-rc="#1f2430"]) { --ic: #e9e9f2 !important; } }
 
 /* ---------- the top toolbar of a note (Goodnotes-style): tools, the tool's colors and thickness, its options, undo/redo.
    It sits with the Format bar in one sticky stack, so the two never overlap. ---------- */
@@ -937,28 +914,12 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .popbtn { border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 10px; padding: 7px 10px; font: 600 12.5px var(--display); text-align: left; }
 @media (hover: hover) { .popbtn:hover, .tgl:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); } }
 /* the pen bar: each tool with options carries its pop-up, which rises above the bar */
-.inkbar .ibwrap { position: relative; display: inline-flex; }
-.inkbar .inkpop { position: absolute; bottom: calc(100% + 16px); left: 50%; transform: translateX(calc(-50% + var(--px, 0px))); z-index: 2; max-width: calc(100vw - 16px); animation-name: popup; }
 @keyframes popup { from { opacity: 0; transform: translate(calc(-50% + var(--px, 0px)), 6px) scale(.98); } }
-.inkbar .ib[aria-expanded="true"] { background: linear-gradient(135deg, color-mix(in srgb, var(--g5) 25%, transparent), color-mix(in srgb, var(--g7) 25%, transparent)); }
-.inkbar [data-t="pen"] svg [fill^="var(--"], .nt[data-t="pen"] svg [fill^="var(--"] { fill-opacity: .25; }
+.nt[data-t="pen"] svg [fill^="var(--"] { fill-opacity: .25; }
 @media (prefers-reduced-motion: reduce) { .ntpop, .inkpop { animation: none; } }
 
 /* ---------- the pen bar: the tool in hand (tap for the others), its colors and sizes, ⋯ for everything else ---------- */
-.inkbar { max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; border-radius: 26px; }
-.inkbar .ib.ibtool { width: auto; gap: 6px; padding: 0 10px 0 8px; border-radius: 999px; display: inline-flex; align-items: center; font: 600 13px var(--display); color: #fff;
-  background: linear-gradient(135deg, var(--g5), var(--g6) 55%, var(--g7)); box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--g6) 80%, transparent); }
-.inkbar .ib.ibtool[aria-expanded="true"] { background: linear-gradient(135deg, var(--g7), var(--g6) 45%, var(--g5)); }
-.inkbar .ibtool .ibtico { display: grid; place-items: center; }
-.inkbar .ibtool .ibtico svg { width: 20px; height: 20px; }
-.inkbar .ibtool .chev, .nt .chev { width: 11px; height: 11px; opacity: .8; }
-.inkbar .iopts { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 3px; min-height: 40px; }
-.inkbar .iopts .ibsep { height: 20px; margin: 0 3px; }
-.inkbar .iopts .segc button { padding: 5px 9px; }
-.inkbar .iopts .tgl { padding: 4px 6px; font-size: 12px; }
-.inkbar .iopts .tgl i { width: 26px; height: 16px; }
-.inkbar .iopts .tgl i::after { width: 12px; height: 12px; }
-.inkbar .iopts .tgl[aria-pressed="true"] i::after { transform: translateX(10px); }
+.nt .chev { width: 11px; height: 11px; opacity: .8; }
 .ibword { border: 1px solid var(--line); background: none; color: var(--ink); border-radius: 999px; padding: 6px 10px; font: 600 12px var(--display); white-space: nowrap; }
 .ibhint { font: 12px var(--mono); color: var(--muted); padding: 0 6px; max-width: 280px; white-space: normal; text-align: center; }
 @media (hover: hover) { .ibword:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); } }
@@ -1011,7 +972,6 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .lmode[aria-pressed="true"] small { color: rgb(255 255 255 / .85); }
 .segc button:disabled { opacity: .4; }
 .nt.ntstyle { display: inline-flex; align-items: center; }
-@media (max-width: 600px) { .inkbar > .ibsep, .inkbar .iopts > .ibsep:last-child { display: none; } }
 
 /* ---------- the Page menu and the More menu on the top bar ---------- */
 .ntpop.pagemenu { width: 290px; }
