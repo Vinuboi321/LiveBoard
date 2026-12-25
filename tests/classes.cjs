@@ -6,6 +6,7 @@
    Live lessons and teacher classes are tucked away as shipped (src/teaching.ts), so this turns them on; no-teacher.cjs
    checks what everyone sees with them off. Part of `npm test`. */
 const { chromium } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const { FakeRooms } = require("./fake-rooms.cjs");
 const { FakeClasses } = require("./fake-classes.cjs");
@@ -29,7 +30,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const open = async (role, uid, width = 1300) => {
     const ctx = await b.newContext({ viewport: { width, height: 860 }, serviceWorkers: "block", colorScheme: "light" });
     await ctx.addInitScript(([role, key, session]) => { try { localStorage.setItem("lb-teaching", "1"); if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", role); if (session && !localStorage.getItem(key)) localStorage.setItem(key, session); } catch {} }, [role, KEY, uid ? JSON.stringify(FakeSupabase.session(uid)) : ""]);
-    const p = await ctx.newPage();
+    const p = lineTop(await ctx.newPage());
     p.on("pageerror", e => errs.push(role + " pageerror: " + e.message));
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));

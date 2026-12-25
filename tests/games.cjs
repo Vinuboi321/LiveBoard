@@ -15,6 +15,7 @@
    desktop sizes, light and dark. Colour contrast on these screens is checked in tests/a11y.cjs, with the look.
    Part of `npm test`. */
 const { chromium } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const fs = require("fs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const axe = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -31,7 +32,7 @@ const open = async (b, { w = 1280, h = 800, scheme = "light", reduced = false, i
     localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: false }));
     for (const [k, v] of Object.entries(init)) localStorage.setItem(k, v);
   }, [day, init]);
-  const p = await ctx.newPage();
+  const p = lineTop(await ctx.newPage());
   if (at) { await p.clock.install({ time: at }); await p.clock.resume(); }
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());

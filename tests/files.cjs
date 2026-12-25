@@ -3,6 +3,7 @@
    other device, and says what's missing when it can't. Too big or no room: the note works as before, with one sentence.
    Deleting the note or the account deletes the file. Runs on the sync build, like tests/sync.cjs. Part of `npm test`. */
 const pw = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const fs = require("fs"), os = require("os"), path = require("path");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const BASE = process.env.SYNC_BASE || "http://localhost:4174", KEY = "sb-sb-auth-token";
@@ -13,7 +14,7 @@ const ok = (c, m, got) => { console.log((c ? "ok   " : "FAIL ") + m + (c || got 
 (async () => {
   const b = await pw[process.env.ENGINE || "chromium"].launch();
   const fake = new FakeSupabase();
-  const maker = await pw.chromium.launch(), mp = await maker.newPage();
+  const maker = await pw.chromium.launch(), mp = lineTop(await maker.newPage());
   const make = async t => { await mp.setContent(`<h1>${t}</h1><p>A sequence converges if its terms approach a limit.</p>`); return mp.pdf(); };
   const lecture = await make("Lecture nine"), second = await make("Lecture ten"), third = await make("Lecture eleven"), fourth = await make("Lecture twelve");
   await maker.close();
@@ -24,7 +25,7 @@ const ok = (c, m, got) => { console.log((c ? "ok   " : "FAIL ") + m + (c || got 
     const ctx = process.env.ENGINE === "webkit" ? await pw.webkit.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "lb-files-")), look) : await b.newContext(look);
     open_.push(ctx);
     await ctx.addInitScript(([k, v]) => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); if (v && !sessionStorage.getItem("in")) { sessionStorage.setItem("in", "1"); localStorage.setItem(k, v); } } catch {} }, [KEY, uid ? JSON.stringify(FakeSupabase.session(uid)) : null]);
-    const p = await ctx.newPage();
+    const p = lineTop(await ctx.newPage());
     p.setDefaultTimeout(12000);
     p.on("pageerror", e => errs.push("pageerror: " + e.message));
     p.on("console", m => { if (/error|warning/.test(m.type())) said.push(m.text()); });

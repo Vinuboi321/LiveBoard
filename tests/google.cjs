@@ -3,6 +3,7 @@
 // signed out is answered once they're back. Google's own page is faked (tests/fake-supabase.cjs).
 // Usage: npm run build:synctest && npx vite preview --outDir dist-synctest --port 4174 & node tests/google.cjs
 const { chromium, webkit } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const BASE = process.env.SYNC_BASE || "http://localhost:4174";
 const errs = [], only = process.env.ONLY;
@@ -12,7 +13,7 @@ async function open(b, { google = true, user, code, at = "/", view = { width: 13
   const fake = new FakeSupabase(); fake.google = google; fake.googleUser = user; fake.codeUser = code;
   const ctx = await b.newContext({ viewport: view, serviceWorkers: "block", colorScheme: dark ? "dark" : "light", hasTouch: !!touch });
   await ctx.addInitScript(d => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); if (d) localStorage.setItem("liveboard-theme", "dark"); } catch {} }, dark);
-  const p = await ctx.newPage(), asked = [];
+  const p = lineTop(await ctx.newPage()), asked = [];
   p.setDefaultTimeout(12000);
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route("**/api/marker", r => {

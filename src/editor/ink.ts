@@ -227,12 +227,15 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   };
   // points on a surface <-> pixels inside it
   const unit = (s: Surface) => { const r = s.el.getBoundingClientRect(); return { r, sx: r.width, sy: s.page === undefined ? r.width : r.height }; };
+  /** The sheet goes on past the writing on both sides (pageLayout.ts sets how far, in px), and ink may use all of it. */
+  const bleed = (s: Surface): [number, number] => { const [l, r] = (s.page === undefined && s.el.dataset.bleed || "0,0").split(",").map(Number); return [l || 0, r || 0]; };
   /** The page's two side edges, as fractions of the surface's width: ink, text boxes, pictures and shapes stay
       between them (the marker rail sits outside the right one). A PDF page's edges are its own. */
   const xb = (s: Surface): [number, number] => {
     if (s.page !== undefined) return [0, 1];
     const W = s.el.getBoundingClientRect().width || 1;
-    return [EDGE / W, Math.max(EDGE * 3, W - EDGE) / W];
+    const [l, r] = bleed(s);
+    return [(EDGE - l) / W, Math.max(EDGE * 3, W - EDGE + r) / W];
   };
   /** The bottom of the last page when pages are added by hand (fractions of the width), else no limit. */
   const yMax = (s: Surface) => {
@@ -249,15 +252,20 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
 
   /* ----- drawing ----- */
   function fit(s: Surface) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const w = s.el.clientWidth, h = s.page === undefined ? Math.max(s.el.scrollHeight, s.el.clientHeight) : s.el.clientHeight;
-    if (s.canvas.width !== Math.round(w * dpr) || s.canvas.height !== Math.round(h * dpr)) {
-      s.canvas.width = Math.round(w * dpr); s.canvas.height = Math.round(h * dpr);
-      s.canvas.style.width = w + "px"; s.canvas.style.height = h + "px";
+    // the canvas covers the sheet beside the writing only once something is drawn there: that's a lot of pixels to hold
+    let l = 0, r = 0;
+    if (s.page === undefined && s.el.dataset.bleed && [...strokes(), ...(live ? [live.st] : [])].some(st => { if (st.page !== undefined) return false; const b = box(st, w, w); return b[0] < 0 || b[2] > 1; })) [l, r] = bleed(s);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5, Math.sqrt(16e6 / Math.max(1, (w + l + r) * h))); // Safari draws nothing on a canvas over 16.7 million pixels
+    const cw = Math.round((w + l + r) * dpr), ch = Math.round(h * dpr);
+    if (s.canvas.width !== cw || s.canvas.height !== ch) {
+      s.canvas.width = cw; s.canvas.height = ch;
+      s.canvas.style.width = w + l + r + "px"; s.canvas.style.height = h + "px";
     }
+    if (s.page === undefined) s.canvas.style.left = -l + "px";
     const ctx = s.canvas.getContext("2d")!;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return { ctx, w, h };
+    ctx.setTransform(dpr, 0, 0, dpr, l * dpr, 0);
+    return { ctx, w, h, l, r };
   }
   function paintStroke(ctx: CanvasRenderingContext2D, st: Stroke, sx: number, sy: number) {
     const p = st.pts, scale = sx / REF;
@@ -356,8 +364,8 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     const all = strokes();
     growWrap(all);
     for (const s of only ? [only] : surfaces()) {
-      const { ctx, w, h } = fit(s);
-      ctx.clearRect(0, 0, w, h);
+      const { ctx, w, h, l, r } = fit(s);
+      ctx.clearRect(-l, 0, w + l + r, h);
       const { sx, sy } = unit(s);
       ctx.save(); clipTo(ctx, s, sx, h);
       for (const st of all) if (st.page === s.page) paintStroke(ctx, st, sx, sy);
@@ -509,6 +517,8 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   };
   async function save(next: Stroke[], step = true) {
     if (step) { undo.push(strokes()); if (undo.length > 40) undo.shift(); redo.length = 0; }
+    // drawn on the full-screen page's own column: stamped, so the note keeps that column (pageLayout.ts, oldInk)
+    if (!paper.classList.contains("oldink")) next = next.map(st => (st.f || st.page !== undefined ? st : { ...st, f: 1 as const }));
     await patchNote(noteId, { ink: next });
     redraw();
     syncBar();
@@ -549,7 +559,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   /* ----- text boxes: tap with the Text tool to type anywhere on the page; tap a box to edit it ----- */
   let textEl: HTMLTextAreaElement | null = null;
   function startText(s: Surface, x: number, y: number, o: { fresh?: boolean; bg?: string } = {}) {
-    const { sx, sy } = unit(s), [lo, hi] = xb(s);
+    const { sx, sy } = unit(s), [lo, edge] = xb(s), hi = s.page === undefined && x < 1 ? 1 - EDGE / sx : edge; // a box in the writing wraps with it
     const hit = o.fresh ? undefined : [...strokes()].reverse().find(st => st.tool === "text" && st.page === s.page && within(box(st, sx, sy), x, y, 6 / sx));
     const fs0 = textSize * sx / REF, minW = (o.bg ? fs0 * STICKY_W : fs0 * 4) / sx;
     const x0 = Math.max(lo, Math.min(hi - minW, x)); // a new box starts far enough in from the right edge to be typed in
@@ -1001,7 +1011,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
      the typed text ----- */
   /** Where to put something new on the written part: in from the left edge, a third of the way down the screen. */
   function spot(wPx: number) {
-    const s = surfaces()[0], { r, sx, sy } = unit(s), [lo, hi] = xb(s);
+    const s = surfaces()[0], { r, sx, sy } = unit(s), lo = EDGE / sx, hi = 1 - lo;
     const vy = Math.max(12, Math.min(r.height - 60, innerHeight * 0.35 - r.top));
     const x = Math.max(lo, Math.min(hi - wPx / sx, lo + (hi - lo) * 0.08));
     return { s, x, y: vy / sy, sx, sy, lo, hi };

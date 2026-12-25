@@ -4,6 +4,7 @@
    handwriting is kept, and on a page expanded from a marker the Format bar stays clear of the buttons above it.
    Part of `npm test`. */
 const { chromium } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
@@ -12,10 +13,10 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1280, height: 1500 }, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
-  const p = await ctx.newPage();
+  const p = lineTop(await ctx.newPage());
   p.setDefaultTimeout(15000);
   /* the notebook tools live in the note's Marker menu: open it first when a click is aimed at them */
-  { const raw = p.click.bind(p); p.click = async (sel, o) => { if (/\.notetools/.test(sel) && await p.waitForTimeout(80).then(() => p.$("#markMenu[hidden]"))) await raw(await p.isVisible("#fbTools") ? "#fbTools" : "#markTools"); return raw(sel, o); }; }
+  { const raw = p.click.bind(p); p.click = async (sel, o) => { if (/\.notetools/.test(sel) && await p.waitForTimeout(80).then(() => p.$("#markMenu[hidden]"))) await raw("#markTools"); return raw(sel, o); }; }
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -45,7 +46,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click("#markTools"); await p.click('.notetools [data-a="page"]'); await p.click('.ntpop [data-p="dotted"]');
   await p.waitForTimeout(300); await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
   ok(await p.getAttribute("#paper", "data-paper") === "dotted" && (await ink()).paper === "dotted", "picking Dotted from the Page menu puts the note on dotted paper");
-  ok(await p.$eval("#paper", e => parseFloat(getComputedStyle(e).borderLeftWidth) >= 1 && parseFloat(getComputedStyle(e).borderRightWidth) >= 1), "the paper's edges are drawn on both sides");
+  ok(await p.$eval("#paper", e => { const r = e.getBoundingClientRect(); return r.left <= 0 && r.right >= document.documentElement.clientWidth; }), "the sheet reaches both edges of the screen");
 
   /* ----- the course list ----- */
   await p.click("#courseBtn");
@@ -164,16 +165,16 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.waitForTimeout(250);
   n = await ink(); lastS = n.ink[n.ink.length - 1];
   const ys = lastS.pts.filter((_, i) => i % 3 === 1);
-  ok(Math.max(...ys) - Math.min(...ys) < 0.002, "drawing a wobbly line and holding still snaps it straight");
+  ok(ys.length === 17 && ys.every((y, i) => Math.abs(y - (ys[0] + (ys[16] - ys[0]) * i / 16)) < 0.0003), "drawing a wobbly line and holding still snaps it straight");
 
-  /* ----- the page's edges: drawn on both sides, and nothing goes past them ----- */
-  const edge = await p.evaluate(() => { const w = document.querySelector("#ewrap"), cs = getComputedStyle(w), r = w.getBoundingClientRect(), rail = document.querySelector("#rail").getBoundingClientRect(); return { bl: parseFloat(cs.borderLeftWidth), br: parseFloat(cs.borderRightWidth), bt: parseFloat(cs.borderTopWidth), pl: parseFloat(cs.paddingLeft), pr: parseFloat(cs.paddingRight), W: r.width, railIn: rail.right <= r.right && rail.left >= r.left, sheet: cs.backgroundColor !== getComputedStyle(document.querySelector("#paper")).backgroundColor }; });
-  ok(edge.bl >= 1 && edge.br >= 1 && edge.bt >= 1 && edge.sheet, "the writing sits on one sheet with an edge all the way round, set off from the desk around it");
-  ok(Math.abs(edge.pl - edge.pr) < 1, `the sheet has the same margin on both sides (${edge.pl} / ${edge.pr})`);
-  ok(edge.railIn, "the markers' rail is inside the sheet, not past its edge");
-  const hi = (edge.W - 6) / edge.W;
+  /* ----- the sheet runs edge to edge; ink may use all of it and nothing goes past it ----- */
+  const edge = await p.evaluate(() => { const w = document.querySelector("#ewrap"), cs = getComputedStyle(w), r = w.getBoundingClientRect(), s = document.querySelector("#paper").getBoundingClientRect(), rail = document.querySelector("#rail").getBoundingClientRect(); return { pl: parseFloat(cs.paddingLeft), pr: parseFloat(cs.paddingRight), W: r.width, hi: (s.right - r.left) / r.width, railIn: rail.right <= s.right && rail.left >= s.left, whole: s.left <= 0 && s.right >= document.documentElement.clientWidth }; });
+  ok(edge.whole, "the writing sits on one sheet that reaches the edges of the screen");
+  ok(Math.abs(edge.pl - edge.pr) < 1, `the writing has the same margin on both sides (${edge.pl} / ${edge.pr})`);
+  ok(edge.railIn, "the markers' rail is on the sheet, not past its edge");
+  const hi = edge.hi;
   const eb = await (await p.$("#ewrap")).boundingBox();
-  await stroke(Array.from({ length: 14 }, (_, i) => [eb.x + eb.width - 200 + i * 30, Y2 + 200]));
+  await stroke(Array.from({ length: 24 }, (_, i) => [eb.x + eb.width - 200 + i * 30, Y2 + 200]));
   await p.waitForTimeout(250);
   n = await ink(); lastS = n.ink[n.ink.length - 1];
   ok(Math.max(...lastS.pts.filter((_, i) => i % 3 === 0)) <= hi + 1e-3, `writing past the right edge stops at it (${Math.max(...lastS.pts.filter((_, i) => i % 3 === 0))} <= ${hi.toFixed(4)})`);
@@ -251,7 +252,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   n = await ink();
   const pgs = await p.$$eval(".pg", e => e.map(x => x.dataset.paper));
   ok(n.layout && n.layout.mode === "manual" && n.layout.papers.at(-1) === "graph" && pgs.at(-1) === "graph" && pgs.length >= 2, `a new page on graph paper is added (${pgs})`);
-  ok(await p.$$eval(".pg", e => e.length >= 2 && e.every(x => parseFloat(getComputedStyle(x).borderLeftWidth) >= 0.5) && e[1].getBoundingClientRect().top - e[0].getBoundingClientRect().bottom >= 20), "each page is its own sheet, with a gap between pages");
+  ok(await p.$$eval(".pg", e => e.length >= 2 && e.every(x => x.getBoundingClientRect().left <= 0 && x.getBoundingClientRect().right >= document.documentElement.clientWidth) && e[1].getBoundingClientRect().top - e[0].getBoundingClientRect().bottom >= 20), "each page is its own sheet, with a gap between pages");
   await pageMenu();
   ok((await p.$$(".ntpop .pgjump [data-goto]")).length >= 2, "the Page menu lists the pages to go to");
   await p.click('.ntpop [data-goto="0"]');
@@ -268,8 +269,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await closePops();
   await p.click('.inkbar [data-a="done"]').catch(() => {});
 
-  /* ----- the title sits above the toolbar; keyboard shortcuts; the More menu: Read only, Draw with finger ----- */
-  ok(await p.evaluate(() => !!(document.querySelector("#ptitle").compareDocumentPosition(document.querySelector("#toolbar")) & Node.DOCUMENT_POSITION_FOLLOWING)), "the note's title sits above the toolbar");
+  /* ----- the title is on the page, the tools in the bar; keyboard shortcuts; the More menu: Read only, Draw with finger ----- */
+  ok(await p.evaluate(() => !!document.querySelector("#paper #ptitle") && !!document.querySelector("#noteBar #toolbar") && !document.querySelector("#noteBar #ptitle")), "the note's title is on the page and the Format bar is in the bar above it");
   const pressed = t => p.getAttribute(`.notetools .nt[data-t="${t}"]`, "aria-pressed");
   await p.evaluate(() => document.activeElement?.blur());
   await p.keyboard.press("h");
@@ -388,7 +389,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok((await p.$$(".ntpop .pgsheet")).length === 11 && await p.isVisible('.ntpop .pgsheet[data-sheet=""][aria-pressed="true"]'), "the Page menu has sheet colours for this note, starting with Match app");
   await p.click('.ntpop .pgsheet[data-sheet="cream"]');
   await p.waitForTimeout(400);
-  const sheetLook = () => p.evaluate(() => { const w = document.querySelector("#ewrap"), paged = !!document.querySelector("#paper.paged"); return { sheet: document.querySelector("#paper").dataset.sheet, bg: getComputedStyle(paged ? document.querySelector(".pg") : w).backgroundColor, ink: getComputedStyle(document.querySelector('.notetools [data-a="style"]')).getPropertyValue("--ssw").trim().toLowerCase() }; });
+  const sheetLook = () => p.evaluate(() => { return { sheet: document.querySelector("#paper").dataset.sheet, bg: getComputedStyle(document.querySelector("#paper")).backgroundColor, ink: getComputedStyle(document.querySelector('.notetools [data-a="style"]')).getPropertyValue("--ssw").trim().toLowerCase() }; });
   let look = await sheetLook();
   ok((await ink()).sheet === "cream" && look.sheet === "cream" && look.bg === "rgb(251, 245, 230)", `picking Cream puts this note on a cream sheet, even with the app dark (${JSON.stringify(look)})`);
   ok(look.ink !== "#e9e9f2", `on a light sheet black ink stays dark, even with the app dark (${look.ink})`);
@@ -428,14 +429,14 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click("#rail .rdot"); await p.waitForSelector(".mws");
   await p.click('.mws [data-tab="expand"]');
   await p.click('.mws [data-paper="ruled"]');
-  await p.waitForSelector(".stage.sheeting #markTools");
+  await p.waitForSelector("#paper.frompage"); await p.waitForTimeout(500);
   if (await p.getAttribute("#toolsBtn", "aria-pressed") !== "true") { await p.click("#markTools"); await p.click("#toolsBtn"); }
-  await p.waitForTimeout(400);
+  await p.click("#editor .ProseMirror"); await p.waitForSelector("#toolbar:not([hidden])"); await p.waitForTimeout(400);
   const gap = await p.evaluate(() => {
     const r = s => document.querySelector(s).getBoundingClientRect();
-    return { btn: Math.max(r("#markTools").bottom, r("#dropBtn").bottom), bar: r("#toolbar").top };
+    return { back: r("#sheetClose").right, l: r("#toolbar").left, r: r("#toolbar").right, btn: r("#markTools").left, drop: r("#dropBtn").left };
   });
-  ok(gap.bar >= gap.btn + 6, `the Format bar sits clear of the Marker control above it (${JSON.stringify(gap)})`);
+  ok(gap.l >= gap.back && gap.r <= gap.drop, `the Format bar sits between the way back and the Marker control (${JSON.stringify(gap)})`);
 
   await b.close();
   console.log(errs.length ? `\n${errs.length} FAILED` : "\nall notebook checks pass");

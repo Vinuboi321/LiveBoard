@@ -1,9 +1,8 @@
-import DOMPurify from "dompurify";
 import { openFocus } from "../session";
 import { formatBarHTML, wireFormatBar, ClearFormat, ColorHighlight } from "./formatBar";
 import { LOST } from "./journey";
 import { setDriftHost, type Spot } from "../focusDrift";
-import { Editor, generateHTML } from "@tiptap/core";
+import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Placeholder } from "@tiptap/extensions";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
@@ -23,7 +22,8 @@ import { destroyPdf, mountPdf } from "./pdfPages";
 import { destroyInk, inkControls, mountInk, pencilSeen } from "./ink";
 import { askCourse, shouldAsk } from "./askCourse";
 import { firstLine, nextTitle, UNTITLED } from "../noteName";
-import { mountPages, PAGE_SIZES } from "./pageLayout";
+import { mountPages, oldInk, PAGE_SIZES } from "./pageLayout";
+import { mountNoteBar, noteBarHTML } from "./noteBar";
 import { SHEETS } from "../sheets";
 import { pickPaper } from "../paperPicker";
 import { pdfPlain } from "../store";
@@ -43,15 +43,16 @@ export function destroyNote() {
   closeBox();
   destroyPdf();
   destroyInk();
-  document.querySelector(".sheetback")?.remove();
-  document.querySelector("#stage")?.classList.remove("sheeting");
+  document.querySelector("#stage")?.classList.remove("noting", "sideways");
+  const desk = document.querySelector<HTMLElement>("#desk");
+  if (desk) { desk.classList.remove("noting"); delete desk.dataset.sheet; }
   cleanup.forEach(f => f());
   cleanup = [];
   flushSave = null;
   unsub?.();
   unsub = null;
   if (ed) { ed.destroy(); ed = null; setEditor(null); }
-  document.querySelectorAll(".floatbtn,.floatmore,.railwrap,.testpill,.readbar,#testStyle").forEach(e => e.remove());
+  document.querySelectorAll(".floatbtn,.floatmore,.railwrap,.testpill,.notebar,#testStyle").forEach(e => e.remove());
   (CSS as unknown as { highlights?: Map<string, unknown> }).highlights?.delete("suggest");
 }
 
@@ -68,7 +69,7 @@ function pickPictures() {
   return true;
 }
 
-/** Everything a note's document can hold (also used to draw a note behind a page, without an editor). */
+/** Everything a note's document can hold. */
 const EXTENSIONS = [
   StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: false, trailingNode: false }),
   ColorHighlight, TaskList, TaskItem.configure({ nested: true }), ClearFormat,
@@ -103,41 +104,18 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   /** Pencil mode (src/editor/ink.ts): while the Apple Pencil is in use the text is locked, so Scribble can't take it. */
   let penLocked = false, readOnly = false;
   let pageMenu: { label: () => string; html: () => string; act: (b: HTMLElement) => boolean } | null = null;
-  const applyEditable = () => ed?.setEditable(!testing && !penLocked && !readOnly, false);
+  let formatChanged = () => {};
+  const applyEditable = () => { ed?.setEditable(!testing && !penLocked && !readOnly, false); formatChanged(); };
   const shown = new Set<string>();
   const patch = (p: Partial<Note>) => { const done = patchNote(id, p); n = state.notes.get(id) || n; baseAt = n.updatedAt; return done; };
 
   const backlinks = liveMarkers().filter(m => m.type === "link" && m.linkNoteId === id && m.noteId !== id);
-  stage.innerHTML = `
-    <article class="paper" id="paper" data-paper="${n.paper || ""}"${n.sheet ? ` data-sheet="${esc(n.sheet)}"` : ""}>
-      <div class="ptop">
-        <div class="pleft">
-          <button class="stream" id="backBtn" aria-label="Return to dial">
-            <span class="streamtxt" aria-hidden="true"><i style="--i:0">R</i><i style="--i:1">e</i><i style="--i:2">t</i><i style="--i:3">u</i><i style="--i:4">r</i><i style="--i:5">n</i><i style="--i:6">&nbsp;</i><i style="--i:7">t</i><i style="--i:8">o</i><i style="--i:9">&nbsp;</i><i style="--i:10">d</i><i style="--i:11">i</i><i style="--i:12">a</i><i style="--i:13">l</i></span>
-          </button>
-          <div class="prow2">
-            <span class="nmwrap"><button class="orb" id="moreBtn" aria-label="Menu" aria-expanded="false" aria-controls="noteMenu" aria-haspopup="true"><i class="orbring" aria-hidden="true"></i><i class="orbcore" aria-hidden="true"><span class="bars"><u></u><u></u><u></u></span></i><i class="orbdue" aria-hidden="true"></i><span class="orblabel" aria-hidden="true">Menu</span></button>
-            <div class="notemenu" id="noteMenu" data-pop role="menu" hidden>
-              <div id="noteMenuTop"></div>
-              <div class="nmquick">
-                <button class="nmtile lost" id="captureLost" data-close title="Capture confusion at your selection or cursor"><i aria-hidden="true">◌</i><b>Lost me here</b><small>Flag the spot that confused you</small></button>
-                <button class="nmtile test" id="testStart" data-close hidden><i aria-hidden="true">◐</i><b>Test me</b><small>Hide what you marked and recall it</small></button>
-                <button class="nmtile pic" data-act="picture" data-close><i aria-hidden="true">▣</i><b>Picture</b><small>Or paste a screenshot</small></button>
-                <button class="nmtile pen" id="penBtn" data-close aria-pressed="false" title="An Apple Pencil always writes; this lets a mouse or trackpad write too"><i aria-hidden="true">✎</i><b>Write by hand</b><small>Mouse or trackpad ink</small></button>
-              </div>
-              <div id="noteMenuDyn"></div>
-              <div class="nmdanger"><button id="delNote">Delete note</button></div>
-            </div></span>
-            <div class="coursesel" id="courseWrap"><span class="dot" id="cdot" style="background:${courseColor(n.courseId)}"></span>
-              <button type="button" class="cbtn" id="courseBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="courseList" aria-label="Course"><span id="courseName">${esc(courseName(n.courseId))}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-              <ul class="clist" id="courseList" data-pop role="listbox" aria-label="Course" hidden></ul>
-              <select id="courseSel" class="csel" aria-hidden="true" tabindex="-1"></select>
-              <input id="newCourse" placeholder="Course name" hidden maxlength="32"></div>
-          </div>
-        </div>
-        <span class="spacer"></span>
-        <button class="tbtn test" id="testBtn" aria-pressed="false" title="Leave Test me" hidden>Test me</button>
-        <div class="big3 marker1" role="group" aria-label="Marker">
+  const desk = $("#desk")!;
+  stage.classList.add("noting"); desk.classList.add("noting");
+  if (n.sheet) desk.dataset.sheet = n.sheet;
+  const bar = document.createElement("div");
+  bar.className = "notebar"; bar.id = "noteBar"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "This note");
+  bar.innerHTML = noteBarHTML(n, `<div class="toolbar" id="toolbar" role="toolbar" aria-label="Format" hidden>${formatBarHTML()}</div>`, `<div class="big3 marker1" role="group" aria-label="Marker">
           <button class="b3 drop" id="dropBtn" aria-pressed="false" title="Drop a marker anywhere on the page (or select words first)"><i class="b3dot" aria-hidden="true"></i><span>Marker</span></button>
           <button class="b3 mtools ${state.meta.showTools ? "on" : ""}" id="markTools" aria-haspopup="true" aria-expanded="false" aria-controls="markMenu" title="Tools: write and draw, insert, Format bar, Focus"><b aria-hidden="true">Aa</b><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3"/></svg><span class="vh">More tools</span></button>
           <div class="markmenu" id="markMenu" data-pop role="dialog" aria-label="Tools" hidden>
@@ -146,28 +124,51 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
             <button class="mmi" id="mmFocus"><b class="mmic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="7"/><path d="M12 9.500V13l2.500 1.500M10 3h4"/></svg></b><span><b>Focus</b><small>A study timer, then a quiz on what you marked</small></span></button>
             <p class="mmsec" id="mmTools">Write and draw${matchMedia("(pointer: coarse)").matches ? `<small>An Apple Pencil always writes</small>` : ""}</p>
           </div>
+        </div>`);
+  desk.prepend(bar); // first for the keyboard too
+  stage.innerHTML = `
+    <article class="paper${n.from ? " frompage" : ""}${n.pdf ? " pdfnote" : ""}${oldInk(n) ? " oldink" : ""}" id="paper" data-paper="${n.paper || ""}"${n.sheet ? ` data-sheet="${esc(n.sheet)}"` : ""}>
+      <div class="ptop">
+        <div class="prow2">
+          <span class="nmwrap"><button class="orb" id="moreBtn" aria-label="Menu" aria-expanded="false" aria-controls="noteMenu" aria-haspopup="true"><i class="orbring" aria-hidden="true"></i><i class="orbcore" aria-hidden="true"><span class="bars"><u></u><u></u><u></u></span></i><i class="orbdue" aria-hidden="true"></i><span class="orblabel" aria-hidden="true">Menu</span></button>
+          <div class="notemenu" id="noteMenu" data-pop role="menu" hidden>
+            <div id="noteMenuTop"></div>
+            <div class="nmquick">
+              <button class="nmtile lost" id="captureLost" data-close title="Capture confusion at your selection or cursor"><i aria-hidden="true">◌</i><b>Lost me here</b><small>Flag the spot that confused you</small></button>
+              <button class="nmtile test" id="testStart" data-close hidden><i aria-hidden="true">◐</i><b>Test me</b><small>Hide what you marked and recall it</small></button>
+              <button class="nmtile pic" data-act="picture" data-close><i aria-hidden="true">▣</i><b>Picture</b><small>Or paste a screenshot</small></button>
+              <button class="nmtile pen" id="penBtn" data-close aria-pressed="false" title="An Apple Pencil always writes; this lets a mouse or trackpad write too"><i aria-hidden="true">✎</i><b>Write by hand</b><small>Mouse or trackpad ink</small></button>
+            </div>
+            <div id="noteMenuDyn"></div>
+            <div class="nmdanger"><button id="delNote">Delete note</button></div>
+          </div></span>
+          <div class="coursesel" id="courseWrap"><span class="dot" id="cdot" style="background:${courseColor(n.courseId)}"></span>
+            <button type="button" class="cbtn" id="courseBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="courseList" aria-label="Course"><span id="courseName">${esc(courseName(n.courseId))}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <ul class="clist" id="courseList" data-pop role="listbox" aria-label="Course" hidden></ul>
+            <select id="courseSel" class="csel" aria-hidden="true" tabindex="-1"></select>
+            <input id="newCourse" placeholder="Course name" hidden maxlength="32"></div>
         </div>
+        <span class="spacer"></span>
+        <div class="pulse"><span class="mcount" id="mcount"></span></div>
       </div>
       <input class="ptitle" id="ptitle" value="${esc(n.title === UNTITLED ? "" : n.title)}" aria-label="Title" maxlength="140" placeholder="${UNTITLED}">
-      <div class="pulse"><span class="mcount" id="mcount"></span></div>
-      <div class="toolbar" id="toolbar" role="toolbar" aria-label="Format" ${state.meta.showTools ? "" : "hidden"}>${formatBarHTML()}<button type="button" class="fbtools" id="fbTools" aria-haspopup="true" aria-expanded="false" aria-controls="markMenu" title="Tools: write and draw, insert, Focus" hidden><span>Tools</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3"/></svg></button></div>
-      ${n.from ? `<button class="sheetx" id="sheetClose" aria-label="Close this page and go back to its marker" title="Back to the marker (Esc)">×</button>` : ""}
       ${originBar(n)}
       ${backlinks.length ? `<div class="backlinks">Linked from ${backlinks.map(m => { const src = note(m.noteId); return src ? `<button data-open="${src.id}">${esc(src.title)}</button>` : ""; }).join("")}</div>` : ""}
       ${n.pdf ? `<div class="hint" id="hint">Select words on a page to add a marker, or tap <b>+ Marker</b> to drop one on a picture or diagram.</div>` : ""}
       <div class="editorwrap" id="ewrap"><svg class="strings" id="strings" aria-hidden="true"></svg><div id="editor"></div><div class="stringtags" id="stringTags"></div><div class="rail" id="rail" role="region" aria-label="Markers on this page"></div></div>
-      <div class="sughint" id="sugHint" hidden></div>
       ${n.pdf ? "" : `<div class="hint under" id="hint"><i class="homeseal" data-type="explain" data-mastery="1" aria-hidden="true">${sealSVG("explain", "1")}</i><span>Select any words to put a marker on them, or tap <b>+ Marker</b> to drop one anywhere.</span></div>`}
       <button class="tapzone" id="tapzone" aria-label="Add a line at the end">Tap here to keep writing</button>
+      <div class="sughint" id="sugHint" hidden></div>
       <button class="addpage" id="addPage" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Add page</button>
     </article>`;
 
   const paper0 = $("#paper", stage)!;
   paper0.style.setProperty("--cc", courseColor(n.courseId));
-  // a thin bar under the header fills as you read down the note
+  cleanup.push(mountNoteBar(bar, stage, $("#ptitle", stage) as HTMLInputElement));
+  // a thin line under the bar fills as you read down the note
   const readbar = document.createElement("div");
   readbar.className = "readbar";
-  $("#desk")!.appendChild(readbar);
+  bar.appendChild(readbar);
   // quick actions beside "Place marker": mark the selection and tell the marker what to do in one tap
   const moreBar = document.createElement("div");
   moreBar.className = "floatmore";
@@ -219,6 +220,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     baseRev = r.rev ?? baseRev;
     baseAt = r.updatedAt;
     n = r;
+    paper0.classList.toggle("oldink", oldInk(r));
     if (JSON.stringify(r.doc) !== JSON.stringify(ed.getJSON()) && r.doc) {
       const { from } = ed.state.selection;
       ed.commands.setContent(r.doc as object, { emitUpdate: false });
@@ -296,6 +298,8 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     ],
     content: (n.doc as object) || n.html || "",
     editorProps: {
+      // the cursor stays clear of the bar at the top and, on a phone, of the Format bar at the bottom
+      scrollThreshold: { top: 76, bottom: 76, left: 0, right: 0 }, scrollMargin: { top: 84, bottom: 92, left: 0, right: 0 },
       attributes: { class: "body", spellcheck: "true", role: "textbox", "aria-multiline": "true", "aria-label": "Note text" },
       transformPastedHTML: html => html.replace(/data-(pin|marker|marker-output)="[^"]*"/g, ""),
       // a screenshot on the clipboard, or image files dropped on the page, become pictures in the note
@@ -330,7 +334,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   if (n.pdf) mountPdf($("#ewrap", stage)!, n, { openBox: (mid, el) => openBox(mid, el), isTesting: () => testing });
   /* handwriting: the Pencil always writes; a loop drawn with the "mark handwriting" tool puts a marker on what it caught */
   mountInk($("#paper", stage)!, $("#ewrap", stage)!, id, {
-    toolsHost: stage.querySelector<HTMLElement>("#markMenu")!,
+    toolsHost: bar.querySelector<HTMLElement>("#markMenu")!,
     onLasso: (box, page, ink) => {
       if (page !== undefined) { const mid = pdfLayer()?.markBox(page, box, ink); if (mid) setTimeout(() => openBox(mid, document.querySelector(`.pdfpin[data-pin="${CSS.escape(mid)}"]`)), 30); return; }
       const m = { ...newMarker(id, "", "question"), ink };
@@ -345,7 +349,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     /* Insert → into the typed text, where the cursor was (or at the end) */
     insertBlock: k => {
       if (!ed || testing) return;
-      if (k === "marker") { $("#dropBtn", stage)?.click(); return; }
+      if (k === "marker") { $("#dropBtn", bar)?.click(); return; }
       inkControls()?.unlock();
       if (!ed.isFocused && ed.state.selection.from <= 1 && ed.state.doc.textContent) ed.commands.focus("end"); else ed.commands.focus();
       const c = ed.chain().focus();
@@ -414,7 +418,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   }
   /** The note's theme: the colour of its sheet. Unset follows the app. */
   async function setSheet(s: string) {
-    if (s) paper0.dataset.sheet = s; else delete paper0.dataset.sheet;
+    for (const el of [paper0, desk]) if (s) el.dataset.sheet = s; else delete el.dataset.sheet;
     await patch({ sheet: s || null });
     inkControls()?.repaint(); syncLayout();
   }
@@ -455,7 +459,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   reconcilePins(id, pinIds());
 
   /* ----- header ----- */
-  $("#backBtn", stage)!.onclick = goHome;
+  $("#backBtn", bar)?.addEventListener("click", () => goHome());
   const sel = $("#courseSel", stage) as HTMLSelectElement, nc = $("#newCourse", stage) as HTMLInputElement;
   /** The courses as they are now, with this note's chosen. "No course" is there only while the note has none. */
   const fillCourses = () => {
@@ -470,7 +474,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     fillCourses(); showCourseName();
   };
   // the first real note asks which course it's for, once, without getting in the way of the writing
-  const ask = shouldAsk(n) ? askCourse($("#toolbar", stage)!, fileIn, () => { if (!penLocked) ed?.view.focus(); }) : null;
+  const ask = shouldAsk(n) ? askCourse($("#ewrap", stage)!, fileIn, () => { if (!penLocked) ed?.view.focus(); }) : null;
   if (ask) cleanup.push(() => {
     const now = note(id); // written on and left without an answer: that's an answer too
     if (ask.open() && now && (now.plain.trim() || now.ink?.length || markersOf(id).length)) ask.done(); else ask.close();
@@ -540,65 +544,27 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     openNote(f.note);
   };
   $("#originBack", stage)?.addEventListener("click", backToMarker);
-  $("#sheetClose", stage)?.addEventListener("click", backToMarker);
-  if (n.from) {
-    /* A page made from a marker opens as a sheet over the note it came from: that note stays behind it, dimmed, at the
-       spot of the marker, and closing the sheet (×, Esc, or a tap on the edges) goes back to the marker. */
-    stage.classList.add("sheeting");
-    const back = document.createElement("div");
-    back.className = "sheetback";
-    back.setAttribute("aria-hidden", "true");
-    back.innerHTML = `<article class="paper ghost"><h1 class="ghosttitle"></h1><div class="body ghostbody"></div></article>`;
-    const src = note(n.from.note);
-    back.querySelector(".ghosttitle")!.textContent = src?.title || "";
-    const gb = back.querySelector<HTMLElement>(".ghostbody")!;
-    try { gb.innerHTML = src?.doc ? generateHTML(src.doc as never, EXTENSIONS) : DOMPurify.sanitize(src?.html || ""); }
-    catch { gb.textContent = src?.plain || ""; }
-    $("#desk")!.insertBefore(back, $("#desk")!.firstChild);
-    // line the ghost up so the marker the page came from sits in view behind the sheet
-    requestAnimationFrame(() => {
-      const pin = gb.querySelector<HTMLElement>(`[data-pin="${CSS.escape(n.from!.marker)}"]`) || gb.querySelector<HTMLElement>(`[data-marker="${CSS.escape(n.from!.marker)}"]`);
-      const ghost = back.querySelector<HTMLElement>(".ghost")!;
-      if (pin) ghost.style.transform = `translateY(${-Math.max(0, pin.offsetTop - 160)}px)`;
-      pin?.classList.add("ghosthere");
-    });
-    const onStageClick = (e: MouseEvent) => { if (e.target === stage) backToMarker(); };
+  $("#sheetClose", bar)?.addEventListener("click", backToMarker);
+  if (n.from) { // Esc goes back to the marker the page came from, like the button in the bar
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || document.querySelector(".mws, .notemenu:not([hidden]), #feedbackSheet, .sheetwrap")) return;
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".mws, .notemenu:not([hidden]), .markmenu:not([hidden]), #feedbackSheet, .sheetwrap, [aria-modal='true']")) return;
       e.preventDefault(); backToMarker();
     };
-    stage.addEventListener("click", onStageClick);
     addEventListener("keydown", onEsc);
-    cleanup.push(() => { stage.removeEventListener("click", onStageClick); removeEventListener("keydown", onEsc); });
+    cleanup.push(() => removeEventListener("keydown", onEsc));
   }
 
-
-  const toolsBtn = $("#toolsBtn", stage)!, toolbar = $("#toolbar", stage)!;
+  const toolsBtn = $("#toolsBtn", bar)!, toolbar = $("#toolbar", bar)!;
   // the Marker control's menu: the page-wide tools (Format bar, Focus, and the notebook tools for writing and drawing) live with the marker
-  const markTools = $("#markTools", stage)!, markMenu = $("#markMenu", stage)!;
-  const fbTools = $("#fbTools", stage)!;
-  /* Opened from the Marker control, the menu hangs under it. Scrolled down a long note, where the Marker control is out
-     of sight, the sticky Format bar shows a Tools button that opens the same menu under itself. */
-  const showMarkMenu = (on: boolean, from: HTMLElement = markTools) => {
-    markMenu.hidden = !on; markTools.setAttribute("aria-expanded", String(on && from === markTools)); fbTools.setAttribute("aria-expanded", String(on && from === fbTools));
-    markMenu.classList.toggle("fixed", on && from === fbTools);
-    markMenu.style.top = markMenu.style.right = "";
+  const markTools = $("#markTools", bar)!, markMenu = $("#markMenu", bar)!;
+  const showMarkMenu = (on: boolean) => {
+    markMenu.hidden = !on; markTools.setAttribute("aria-expanded", String(on));
     if (!on) return;
     oneMenu(shutMarkMenu);
-    if (from === fbTools) { const r = fbTools.getBoundingClientRect(); markMenu.style.top = `${Math.round(r.bottom + 8)}px`; markMenu.style.right = `${Math.round(innerWidth - r.right)}px`; }
-    // keep it on screen: on a phone the Marker control can sit at the left, where a right-aligned menu would hang off
-    markMenu.style.translate = "";
-    const r = markMenu.getBoundingClientRect(), edge = 8;
-    if (r.left < edge) markMenu.style.translate = `${Math.round(edge - r.left)}px 0`;
-    else if (r.right > innerWidth - edge) markMenu.style.translate = `${Math.round(innerWidth - edge - r.right)}px 0`;
     markMenu.querySelector<HTMLElement>(".mmi")?.focus({ preventScroll: true });
   };
   const shutMarkMenu = () => showMarkMenu(false);
   markTools.onclick = e => { e.stopPropagation(); showMarkMenu(markMenu.hidden); };
-  fbTools.onclick = e => { e.stopPropagation(); showMarkMenu(markMenu.hidden, fbTools); };
-  const seeMarker = new IntersectionObserver(([en]) => { fbTools.hidden = en.isIntersecting; if (en.isIntersecting && markMenu.classList.contains("fixed")) showMarkMenu(false); }, { root: stage });
-  seeMarker.observe(markTools);
-  cleanup.push(() => seeMarker.disconnect());
   markMenu.addEventListener("click", e => {
     const t = e.target as Element;
     if (t.closest(".mmi")) { showMarkMenu(false); return; }
@@ -612,21 +578,35 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   markMenu.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); showMarkMenu(false); markTools.focus(); } });
   const offMenu = (e: PointerEvent) => {
     if (!markMenu.isConnected) { document.removeEventListener("pointerdown", offMenu); return; } // this note was closed
-    if (!markMenu.hidden && !(e.target as Element).closest?.(".marker1, #fbTools")) showMarkMenu(false);
+    if (!markMenu.hidden && !(e.target as Element).closest?.(".marker1")) showMarkMenu(false);
   };
   document.addEventListener("pointerdown", offMenu);
-  $("#mmFocus", stage)!.onclick = () => openFocus();
+  $("#mmFocus", bar)!.onclick = () => openFocus();
+  /* The Format bar comes up while there is text to format (the cursor is in the writing) and gets out of the way for
+     reading, the pencil and Test me. The menu's Format bar switch puts it away for good. It lies in the bar, or on a
+     phone at the bottom of the screen, so the words never move as it comes and goes. */
+  let fmtT = 0;
+  const syncFormat = () => {
+    clearTimeout(fmtT);
+    const at = document.activeElement, on = state.meta.showTools && !!ed?.isEditable && !testing && !penLocked && (ed.isFocused || toolbar.contains(at));
+    const put = () => { if (toolbar.hidden === !on) return; toolbar.hidden = !on; desk.classList.toggle("formatting", on); if (on) refreshTools(); };
+    if (on) put(); else fmtT = window.setTimeout(put, penLocked || testing || !state.meta.showTools ? 0 : 160); // a tap that only passes through (a menu, the bar itself) doesn't flash it
+  };
+  cleanup.push(() => { clearTimeout(fmtT); desk.classList.remove("formatting"); });
+  toolbar.addEventListener("focusout", syncFormat);
+  formatChanged = syncFormat;
   toolsBtn.onclick = () => {
-    const on = toolbar.hidden;
-    toolbar.hidden = !on;
+    const on = !state.meta.showTools;
     toolsBtn.classList.toggle("on", on); markTools.classList.toggle("on", on);
     toolsBtn.setAttribute("aria-pressed", String(on));
-    putMeta({ showTools: on });
-    refreshTools();
+    void putMeta({ showTools: on });
+    if (on && !penLocked) ed?.commands.focus();
+    syncFormat();
   };
   const refreshTools = wireFormatBar(toolbar, () => ed, () => void pickPictures());
   ed.on("selectionUpdate", refreshTools);
   ed.on("transaction", refreshTools);
+  ed.on("focus", syncFormat); ed.on("blur", syncFormat);
 
   $("#tapzone", stage)!.onclick = () => {
     if (!ed) return;
@@ -634,6 +614,13 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     if (last && (last.type.name !== "paragraph" || last.content.size > 0)) ed.chain().insertContentAt(ed.state.doc.content.size, "<p></p>").run();
     ed.commands.focus("end");
   };
+
+  // the sheet under the last line works like the end of the writing: tap it and type
+  $("#ewrap", stage)!.addEventListener("click", e => {
+    if (e.target !== e.currentTarget || dropMode || testing || penLocked || readOnly || inkControls()?.mouseInk() || !getSelection()?.isCollapsed) return;
+    const words = $("#editor", stage)!.getBoundingClientRect();
+    if (e.clientY > words.bottom && e.clientX > words.left && e.clientX < words.right) $("#tapzone", stage)!.click();
+  });
 
   /* ----- placing markers ----- */
   function updateFloat() {
@@ -648,21 +635,21 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     if (!s.empty) {
       const text = st.doc.textBetween(s.from, s.to, " ").trim();
       if (!text) return;
+      const clear = bar.getBoundingClientRect().bottom; // never under the bar
       const a = view.coordsAtPos(s.from), b = view.coordsAtPos(s.to);
       placeBtn.hidden = false;
       const w = placeBtn.offsetWidth;
       const mid = (Math.min(a.left, b.left) + Math.max(a.right, b.right)) / 2;
       placeBtn.style.left = Math.max(12, Math.min(innerWidth - w - 12, mid - w / 2)) + "px";
-      placeBtn.style.top = (a.top > 70 ? a.top - 46 : b.bottom + 10) + "px";
+      placeBtn.style.top = (a.top > clear + 50 ? a.top - 46 : b.bottom + 10) + "px";
       showQuick(text);
       return;
     }
     const $f = s.$from;
     if ($f.parent.isTextblock && $f.parent.content.size === 0 && $f.parent.type.name !== "codeBlock") {
       const c = view.coordsAtPos(s.from);
-      const paper = $("#paper")!.getBoundingClientRect();
       plusBtn.hidden = false;
-      plusBtn.style.left = Math.max(4, paper.left + 4) + "px";
+      plusBtn.style.left = Math.max(1, wrapEl.getBoundingClientRect().left + parseFloat(getComputedStyle(wrapEl).paddingLeft) - plusBtn.offsetWidth - (innerWidth > 720 ? 8 : 0)) + "px";
       plusBtn.style.top = c.top + (c.bottom - c.top) / 2 - 15 + "px";
     }
   }
@@ -812,7 +799,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   };
 
   /* ----- free markers: drop anywhere, drag to move ----- */
-  const paperEl = $("#paper", stage)!, wrapEl = $("#ewrap", stage)!, dropBtn = $("#dropBtn", stage)!;
+  const paperEl = $("#paper", stage)!, wrapEl = $("#ewrap", stage)!, dropBtn = $("#dropBtn", bar)!;
   let dropMode = false;
   const setDrop = (on: boolean) => { dropMode = on; dropBtn.setAttribute("aria-pressed", String(on)); dropBtn.classList.toggle("on", on); paperEl.classList.toggle("dropping", on); };
   dropBtn.onclick = e => { e.stopPropagation(); setDrop(!dropMode); if (dropMode) toast("Tap anywhere on the page to drop a marker."); };
@@ -839,14 +826,14 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   };
   const inPaper = (x: number, y: number) => { const r = paperEl.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
   paperEl.addEventListener("click", e => {
-    if (!dropMode || (e.target as Element).closest("#dropBtn,.pin,.ptop,.toolbar,input,select,.backlinks,.pdfcard,.pdfmissing")) return;
+    if (!dropMode || (e.target as Element).closest(".pin,.ptop,input,select,.backlinks,.pdfcard,.pdfmissing")) return;
     e.preventDefault(); e.stopPropagation();
     dropAt(e.clientX, e.clientY);
   }, true);
   // double-click in the page margins (not on text) drops a marker there
   paperEl.addEventListener("dblclick", e => {
     const t = e.target as Element;
-    if (t.closest(".ProseMirror p, .ProseMirror li, .ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror blockquote, .ptop, .toolbar, input, button, .mout, .pdfdoc")) return;
+    if (t.closest(".ProseMirror p, .ProseMirror li, .ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror blockquote, .ptop, input, button, .mout, .pdfdoc")) return;
     if (!t.closest(".editorwrap, .paper")) return;
     e.preventDefault();
     dropAt(e.clientX, e.clientY);
@@ -930,7 +917,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   cleanup.push(() => stage.removeEventListener("scroll", onRead));
 
   /* ----- Test me: cover every marked passage, tap to reveal, then say whether you knew it ----- */
-  const testBtn = $("#testBtn", stage)!;
+  const testBtn = $("#testBtn", bar)!;
   const testStyle = document.createElement("style");
   testStyle.id = "testStyle";
   document.head.appendChild(testStyle);
@@ -1134,15 +1121,15 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     const svg = $("#strings") as SVGSVGElement | null, tags = $("#stringTags");
     const wrap = $("#ewrap");
     if (!svg || !tags || !wrap) return;
-    const wr = wrap.getBoundingClientRect();
+    const wr = wrap.getBoundingClientRect(), sheet = paperEl.getBoundingClientRect();
     document.querySelectorAll<HTMLElement>("#editor .pin.free:not(.dragging)").forEach(el => {
       el.style.marginLeft = "";
       const r = el.getBoundingClientRect();
-      const over = r.right - (wr.right + 14), under = (wr.left - 30) - r.left;
+      const over = r.right - (sheet.right - 8), under = sheet.left + 8 - r.left; // anywhere on the sheet, never past its edges
       if (over > 0) el.style.marginLeft = `${-over}px`;
       else if (under > 0) el.style.marginLeft = `${under}px`;
     });
-    svg.setAttribute("width", String(wr.width));
+    svg.setAttribute("width", String(wrap.clientWidth));
     svg.setAttribute("height", String(wr.height));
     const center = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2 - wr.left, y: r.top + r.height / 2 - wr.top }; };
     const dots = new Map<string, HTMLElement>();

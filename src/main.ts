@@ -6,6 +6,7 @@ import "./editor/note.css";
 import "./study.css";
 import "./people.css";
 import "./editor/markers.css";
+import "./editor/page.css";
 import { applyTheme, initTheme, isDark, onTheme, setProCheck, toggleTheme } from "./theme";
 import { isPro, onPro } from "./pro/plan";
 import { closeThemePicker, toggleThemePicker } from "./themePicker";

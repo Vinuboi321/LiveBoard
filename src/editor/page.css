@@ -1,0 +1,140 @@
+/* A note takes the whole screen (docs/easy-start-plan.md): one sheet of paper from edge to edge, with one slim bar over it
+   (noteBar.ts). Loads after note.css. Nothing here moves the words when a bar comes or goes: every bar lies over the page,
+   and the page leaves room for it with --note-top and --note-bottom, which the pencil's bar reads too. */
+
+/* ---------- the sheet ---------- */
+.desk { --barh: 56px; --vtop: 0px; --kb: 0px; }
+.desk.noting { background: var(--paper); }
+.stage.noting { padding: 0; overflow: hidden auto; view-transition-name: note; scroll-padding: calc(var(--barh) + env(safe-area-inset-top, 0px) + 12px) 0 calc(env(safe-area-inset-bottom, 0px) + 72px); }
+.stage.noting.sideways { overflow-x: auto; } /* ink beside the writing that this screen is too narrow for */
+.vt-swipe .stage.noting { view-transition-name: none; }
+.paper { --page: var(--paper); --sheetpad: 30px; --il: 0px; --ir: 0px;
+  --gut: calc(max(16px, env(safe-area-inset-left, 0px)) + max(16px, env(safe-area-inset-right, 0px)));
+  --note-top: calc(var(--barh) + env(safe-area-inset-top, 0px)); --note-bottom: env(safe-area-inset-bottom, 0px);
+  --col: min(742px, 100% - var(--gut) - 16px); /* the writing and its margins: a line of about 75 letters */
+  position: relative; isolation: isolate; box-sizing: border-box; display: flex; flex-direction: column; width: calc(100% + var(--il) + var(--ir)); min-height: 100%; margin: 0; background: var(--paper);
+  padding: calc(var(--note-top) + 6px) calc((100% - var(--col)) / 2 + var(--ir)) calc(var(--note-bottom) + 10px) calc((100% - var(--col)) / 2 + var(--il)); }
+.paper > * { flex: none; }
+.paper > :not(.editorwrap, .pglayer) { margin-inline: calc(var(--sheetpad) + 1px); }
+.paper > :is(.ptitle, .tapzone, .addpage) { width: calc(100% - 2 * var(--sheetpad) - 2px); }
+.paper .ptop { align-items: center; margin-bottom: 0; } .paper .prow2 { flex-wrap: nowrap; min-width: 0; } .paper .pulse { margin: 0; }
+.paper .ptitle { margin-block: 12px 2px; }
+.paper .sughint { margin-block: 6px 8px; }
+/* the writing goes on to the bottom of the sheet, so the pencil and a tap work all the way down. The line on how to start
+   lies over its empty end, and the button for the keyboard lies under it. */
+.paper:not(.paged) .editorwrap { padding-bottom: 104px; }
+.paper:not(.paged) .hint.under { position: relative; z-index: 1; margin-block: -60px 16px; min-height: 44px; pointer-events: none; }
+.paper .tapzone { min-height: 72px; margin-top: 4px; } .paper:not(.paged) .tapzone { position: relative; z-index: -1; margin-top: -72px; }
+/* the writing: the edges of its column can't be seen, but ink is measured by them (pageLayout.ts) */
+.paper .editorwrap { flex: 1 0 auto; padding: 26px var(--sheetpad) 26px; border: 1px solid transparent; isolation: isolate; }
+.paper.paged .editorwrap { flex: none; }
+.paper .editorwrap::before { content: ""; position: absolute; inset: 0 calc(-1 * var(--br, 0px)) 0 calc(-1 * var(--bl, 0px)); z-index: -1; } /* the sheet beside it takes the pencil too */
+.paper .body { background: none !important; overflow-wrap: anywhere; } .paper .body :is(img, video, iframe, table) { max-width: 100%; }
+.paper .rail { z-index: 4; border: 0; }
+.paper.dropping { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--cobalt) 55%, transparent); } .paper.dropping .editorwrap { outline: 0; }
+
+/* a wider column for a PDF's pages, and a step up with the text on big screens */
+.paper.pdfnote { --col: min(960px, 100% - var(--gut)); } .paper.pdfnote:not(.oldink) .body { max-width: 680px; margin-inline: auto; }
+@media (min-width: 1440px) { .paper { --col: 800px; } }
+@media (min-width: 1700px) { .paper { --col: 860px; } .paper.pdfnote { --col: 1100px; } }
+@media (min-width: 2200px) { .paper { --col: 940px; } }
+@media (max-width: 760px) { .paper { --sheetpad: 24px; } }
+@media (max-width: 720px) { .desk { --barh: 52px; } .paper, .paper.pdfnote { --col: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); --sheetpad: 28px; } .paper.pdfnote:not(.oldink) .pdfdoc { margin-inline: calc(8px - var(--sheetpad)); } }
+/* a note with ink from before the page went full-screen keeps the column that ink was drawn on, to the pixel */
+.paper.oldink { --sheetpad: 30px; --col: calc(min(1800px, 100% - var(--gut) - 2 * clamp(4px, 2.4vw, 40px)) - 2px - 2 * clamp(18px, 6vw, 64px)); }
+.paper.oldink.frompage { --col: calc(100% - 2 * clamp(14px, 2.6vw, 40px) - 2px - 2 * clamp(18px, 6vw, 64px)); }
+@media (min-width: 1440px) {
+  .paper.oldink { --col: calc(min(1800px, 100% - var(--gut) - 2 * clamp(4px, 2.4vw, 40px)) - 2px - 2 * clamp(48px, 5vw, 96px)); }
+  .paper.oldink.frompage { --col: calc(100% - 2 * clamp(14px, 2.6vw, 40px) - 2px - 2 * clamp(48px, 5vw, 96px)); }
+}
+@media (max-width: 760px) { .paper.oldink { --sheetpad: 24px; } }
+@media (max-width: 720px) { .paper.oldink:not(.frompage) { --col: calc(100% - var(--gut) - 2 * clamp(4px, 2.4vw, 40px) - 30px); } }
+@media (max-width: 640px) { .paper.oldink.frompage { --col: calc(100% - 2 * clamp(14px, 2.6vw, 40px) - 34px); } }
+@media (max-width: 600px) { .paper.oldink.frompage { --col: calc(100% - 46px); } }
+@media (max-width: 720px), (max-height: 480px) and (min-width: 560px) { .paper:not(.paged, .frompage) .editorwrap { padding-top: 14px; } }
+
+/* its paper: the pattern runs over the whole sheet, in step with the writing */
+.paper .pglayer { position: absolute; inset: 0; margin: 0; z-index: -1; pointer-events: none; }
+.paper .pg[data-paper="ruled"] { padding: 0; background-origin: padding-box;
+  background-image: linear-gradient(90deg, transparent calc(var(--ml) + var(--sheetpad) - 9px), color-mix(in srgb, #e5484d 55%, transparent) calc(var(--ml) + var(--sheetpad) - 9px) calc(var(--ml) + var(--sheetpad) - 7.5px), transparent calc(var(--ml) + var(--sheetpad) - 7.5px)),
+    linear-gradient(to bottom, transparent 29px, var(--rule) 29px);
+  background-size: 100% 100%, 100% 30px; background-position: 0 0, 0 var(--rl, 0px); background-repeat: no-repeat, repeat; }
+.paper .pg[data-paper="graph"] { background-position: center var(--rl, 0px); }
+.paper .pg[data-paper="dotted"] { background-image: radial-gradient(circle at 50% 50%, var(--dot) 1.15px, transparent 1.6px); background-position: center var(--rl, 0px); }
+/* pages of a set size: the same sheet, cut across, with a strip of the desk showing where one ends and the next begins */
+.paper.paged .pg { border-block: 1px solid transparent; }
+.paper.paged .editorwrap > #editor { min-height: calc(var(--pages-h, 52px) - 52px); }
+.paper .pg + .pg::before { left: 0; right: 0; top: -31px; height: 30px; background: color-mix(in srgb, var(--ink) 7%, var(--paper)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 14%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--ink) 14%, transparent); }
+.paper .pgno { top: auto; bottom: 8px; right: auto; left: 50%; transform: translateX(-50%); font-size: 11px; opacity: 1; }
+
+/* a page expanded from a marker rises into place; any other opens where its card was */
+.paper.landing, .paper.frompage { animation: sheetup .42s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes sheetup { from { opacity: 0; transform: translateY(22px); } }
+
+/* ---------- the bar ---------- */
+.notebar { position: absolute; z-index: 6; left: 0; right: 0; top: var(--vtop); display: flex; align-items: center; gap: 8px; height: calc(var(--barh) + env(safe-area-inset-top, 0px)); box-sizing: border-box; color: var(--ink);
+  padding: env(safe-area-inset-top, 0px) max(12px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px)); background: var(--paper); border-bottom: 1px solid transparent; transition: top .3s var(--ease), border-color .2s; }
+.notebar.over { border-bottom-color: color-mix(in srgb, var(--ink) 12%, var(--paper)); }
+.notebar > * { flex: none; }
+.notebar .nbspace { flex: 1 1 0; min-width: 0; }
+.nbback { display: inline-flex; align-items: center; gap: 3px; height: 44px; padding: 0 12px 0 4px; border: 0; border-radius: var(--r-round); background: none; color: var(--ink); font: 650 16px var(--display); }
+.nbback svg { width: 22px; height: 22px; }
+.nbtitle { flex: 0 1 auto !important; min-width: 0; height: 44px; padding: 0 10px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); font: 600 15px var(--display); text-align: left; animation: nbin .2s var(--ease) backwards; }
+.nbtitle span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes nbin { from { opacity: 0; transform: translateY(6px); } }
+.nbfocus { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 9px; border: 1px solid var(--line); border-radius: var(--r-round); background: none; color: var(--ink); position: relative; }
+.nbfocus b { font: 600 13px var(--mono); font-variant-numeric: tabular-nums; }
+.nbfocus i { width: 9px; height: 9px; border-radius: 50%; background: var(--g7); } .nbfocus.brk i { background: var(--good); } .nbfocus.paused i { background: none; box-shadow: inset 0 0 0 2px var(--muted); }
+.nbfocus::after, .notebar .tbtn::after { content: ""; position: absolute; inset: -7px 0; } .notebar .tbtn { position: relative; height: 34px; padding-inline: 14px; }
+/* the tab: the near end of the app's top line, hanging into the page from past the top edge */
+.nbpull { position: relative; align-self: flex-start; display: grid; place-items: end center; width: 48px; height: calc(30px + env(safe-area-inset-top, 0px)); margin: calc(-1 * env(safe-area-inset-top, 0px)) 6px 0 2px; padding: 0 0 5px; border: 1px solid color-mix(in srgb, var(--ink) 16%, var(--paper)); border-top: 0; border-radius: 0 0 14px 14px;
+  background: color-mix(in srgb, var(--ink) 7%, var(--paper)); color: var(--ink); transition: height .2s var(--ease), background-color .2s; }
+.nbpull::after { content: ""; position: absolute; inset: 0 -4px -18px; }
+.nbpull svg { width: 18px; height: 18px; transition: rotate .25s var(--ease); }
+.nbpull[aria-expanded="true"] svg { rotate: 180deg; }
+@media (hover: hover) {
+  .nbback:hover, .nbtitle:hover, .nbfocus:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .nbpull:hover { height: calc(35px + env(safe-area-inset-top, 0px)); background: color-mix(in srgb, var(--ink) 11%, var(--paper)); }
+}
+.notebar .marker1 .b3.drop, .notebar .marker1 .b3.mtools { height: 40px; }
+.notebar .b3.mtools { color: color-mix(in srgb, var(--cobalt) 78%, var(--ink)); }
+.desk[data-sheet] .notebar .b3.mtools { color: var(--ink); background: none; border-color: color-mix(in srgb, var(--ink) 45%, transparent); } /* the app's blue doesn't suit every sheet */
+.notebar .marker1 .b3::after { content: ""; position: absolute; inset: -2px 0; } .notebar .marker1 .b3 { position: relative; }
+.notebar .markmenu { max-height: calc(100dvh - var(--barh) - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }
+.notebar .readbar { position: absolute; left: 0; bottom: -2px; width: 100%; height: 2px; pointer-events: none; transform-origin: left; transform: scaleX(var(--read, 0)); transition: transform .15s linear; background: linear-gradient(90deg, var(--g6), var(--g7), var(--g2)); }
+
+/* the Format bar: in the bar while the cursor is in the writing */
+.notebar .toolbar { flex: 0 1 auto; min-width: 0; margin: 0; background: var(--paper); animation: nbin .2s var(--ease) backwards; }
+@media (min-width: 721px) { .notebar .toolbar:not([hidden]) ~ .nbspace { flex-grow: .001; } .notebar .toolbar { flex-grow: 1; } }
+.desk.formatting .nbtitle { display: none; }
+@media (max-width: 720px) {
+  .notebar { gap: 4px; padding-right: max(10px, env(safe-area-inset-right, 0px)); }
+  .nbback { padding-right: 8px; }
+  /* on a phone it lies along the bottom, on top of the keyboard */
+  .notebar .toolbar { position: fixed; left: 0; right: 0; bottom: var(--kb); padding: 4px max(6px, env(safe-area-inset-right, 0px)) 4px max(6px, env(safe-area-inset-left, 0px)); border-top: 1px solid color-mix(in srgb, var(--ink) 12%, var(--paper)); box-shadow: 0 -8px 24px -18px rgb(10 8 30 / .4); }
+  .desk[style*="--kb: 0px"] .notebar .toolbar, .desk:not([style*="--kb"]) .notebar .toolbar { padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
+  .desk.formatting .nbtitle { display: block; }
+  .desk.formatting .paper { --note-bottom: calc(env(safe-area-inset-bottom, 0px) + 54px); }
+  .notebar .toolbar::after { right: -7px; }
+  body:has(.desk.formatting) #toast { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+  /* undo and redo go to the far end, so the row starts with what's used most */
+  .fbgroup:first-child { order: 1; border-left: 1px solid var(--line); } .fbgroup:first-child + .fbgroup { border-left: 0; } .toolbar::after { order: 2; }
+  .paper .ptitle { font-size: 27px; margin-top: 8px; }
+  .notebar:has(.nbtitle:not([hidden])) .nbback { padding-right: 2px; } .notebar:has(.nbtitle:not([hidden])) .nbback span { display: none; } /* the name needs the room */
+  body:has(.desk.formatting) #devSwitch { visibility: hidden; }
+}
+@media (max-width: 560px) { .paper .pulse:not(:has(.lostbtn)) { display: none; } } /* the count is in the menu */
+@media (max-width: 480px) { .notebar:has(.nbfocus:not([hidden])) .nbback span { display: none; } } /* and so does a running timer */
+@media (max-width: 350px) { .notebar .marker1 .b3.drop span, .nbback span { display: none; } }
+
+/* ---------- the app's top line, just off the top of the screen until it's wanted ---------- */
+body.innote .app { grid-template-rows: minmax(0, 1fr); padding-top: 0; }
+body.innote header.top { position: fixed; inset: 0 0 auto; z-index: 8; padding-top: calc(10px + env(safe-area-inset-top, 0px)); background: var(--desk); overflow: visible; translate: 0 -102%; visibility: hidden; transition: translate .3s var(--ease), visibility 0s .3s; }
+body.innote.topout header.top { translate: none; visibility: visible; transition: translate .3s var(--ease); box-shadow: 0 14px 40px -24px rgb(10 8 30 / .5); }
+body.topout .notebar { top: calc(var(--toph, 57px) - env(safe-area-inset-top, 0px)); }
+@media (prefers-reduced-motion: reduce) { .notebar, .nbpull, .nbpull svg, body.innote header.top, body.innote.topout header.top { transition: none; } .nbtitle, .notebar .toolbar, .paper.landing, .paper.frompage { animation: none; } }
+@media print { .paper .editorwrap { border: 0; padding: 0; } }
+/* while a Focus block runs the line is quiet; pulled down on purpose, all of it is there to use */
+body.innote.focusquiet.topout header.top > * { opacity: 1 !important; pointer-events: auto !important; }
+/* the pen's bar is up: the tips at the foot of the sheet step back from under it */
+.paper.penmode :is(.hint.under, #sugHint, .tapzone) { visibility: hidden; }

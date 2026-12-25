@@ -3,6 +3,7 @@
    dial leads with the first note, the latest marker's flag stays on the screen, and fingers get 44px.
    Part of `npm test`. ENGINE=webkit runs it in Safari's engine. */
 const pw = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
@@ -12,7 +13,7 @@ const LONG = "The membrane decides what passes in and out of the cell, and it do
 async function open(b, width, height, { empty = false, ai = false, thread = false, title = "Membranes", course = "Biology", pilot = false } = {}) {
   const ctx = await b.newContext({ viewport: { width, height }, serviceWorkers: "block", reducedMotion: "reduce", hasTouch: true, isMobile: true });
   await ctx.addInitScript(day => { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", day); }, day);
-  const p = await ctx.newPage(); p.setDefaultTimeout(9000);
+  const p = lineTop(await ctx.newPage()); p.setDefaultTimeout(9000);
   p.on("pageerror", e => errs.push(`pageerror: ${e.message}`));
   await p.route("**/api/marker", r => r.fulfill({ json: { ai } }));
   await p.goto(BASE); await p.waitForSelector("#dial");
@@ -192,6 +193,7 @@ async function header(b, width, height, pilot) {
 async function note(b, width, height) {
   const at = `at ${width}x${height}`, { ctx, p } = await open(b, width, height);
   await toNote(p, "n1", "m1");
+  await p.evaluate(() => document.querySelector("#editor .ProseMirror").focus({ preventScroll: true })); await p.waitForTimeout(300); // the Format bar comes when there is text to work on
   const l = await p.evaluate(() => {
     const bar = document.querySelector(".toolbar"), fb = [...bar.querySelectorAll(".fb")].filter(x => x.offsetWidth), para = document.querySelector("#editor p"), rg = document.createRange(); rg.selectNodeContents(para);
     const words = [...document.querySelectorAll("#editor p")].flatMap(e => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()].filter(q => q.width > 4 && q.height > 8); });
@@ -248,7 +250,7 @@ async function fresh(b, width, height) {
   const s = await small(p, ".fe-sw"); ok(!s.length, `folder colours take a 44px tap ${at}` + (s.length ? ": " + s.join(", ") : ""));
   await p.keyboard.press("Escape"); await p.waitForSelector(".fedit", { state: "detached" });
   await p.locator("#firstNote").click(); await p.waitForSelector(".ProseMirror"); await p.waitForTimeout(400);
-  const n = await p.evaluate(() => { const s = document.querySelector("#editor p").getBoundingClientRect(), h = document.querySelector("#hint").getBoundingClientRect(); return { top: Math.round(s.top), under: h.top >= document.querySelector("#ewrap").getBoundingClientRect().bottom, h: innerHeight }; });
+  const n = await p.evaluate(() => { const s = document.querySelector("#editor p").getBoundingClientRect(), h = document.querySelector("#hint").getBoundingClientRect(); return { top: Math.round(s.top), under: h.top >= document.querySelector("#editor p:last-child").getBoundingClientRect().bottom + 40, h: innerHeight }; });
   ok(n.under && (n.h < 800 || n.top <= n.h / 3), `the first note opens ready to write, with the tip under the page ${at} (${n.top}px)`);
   await ctx.close();
 }

@@ -4,6 +4,7 @@
    marker on it, and on a PDF page ink is kept per page. A real iPad and Pencil (pressure feel, Scribble staying off)
    can't be checked here. Part of `npm test`. */
 const { chromium } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const fs = require("fs"), path = require("path"), os = require("os");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
@@ -13,10 +14,10 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
-  const p = await ctx.newPage();
+  const p = lineTop(await ctx.newPage());
   p.setDefaultTimeout(15000);
   /* the notebook tools live in the note's Marker menu: open it first when a click is aimed at them */
-  { const raw = p.click.bind(p); p.click = async (sel, o) => { if (/\.notetools/.test(sel) && await p.waitForTimeout(80).then(() => p.$("#markMenu[hidden]"))) await raw(await p.isVisible("#fbTools") ? "#fbTools" : "#markTools"); return raw(sel, o); }; }
+  { const raw = p.click.bind(p); p.click = async (sel, o) => { if (/\.notetools/.test(sel) && await p.waitForTimeout(80).then(() => p.$("#markMenu[hidden]"))) await raw("#markTools"); return raw(sel, o); }; }
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -38,7 +39,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click("#info .openlink");
   await p.waitForSelector("#editor .ProseMirror"); await p.waitForTimeout(900); // the page is still swinging in: measure it once it has landed
   const box = await (await p.$("#ewrap")).boundingBox();
-  const X = box.x + 80, Y = box.y + box.height - 60;
+  const X = box.x + 80, Y = Math.min(box.y + box.height, p.viewportSize().height) - 240; // clear of the pen's bar
 
   /* ----- the pencil writes, no mode needed ----- */
   ok(await p.isHidden(".inkbar"), "no pen bar until the pencil is used");
@@ -157,9 +158,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   s = await ink();
   ok(s.length === 1 && s[0].page === 0 && s[0].pts[0] > 0.15 && s[0].pts[0] < 0.25 && s[0].pts[1] > 0.45 && s[0].pts[1] < 0.55, "on a PDF page, ink is kept as fractions of that page");
   ok(await inked(".pdfpage canvas.pdfink"), "and drawn on the page");
-  ok(await p.isVisible("#fbTools"), "scrolled down a long note, the Format bar has a Tools button (the Marker control is out of sight)");
-  await p.click("#fbTools");
-  const fm = await p.evaluate(() => { const m = document.querySelector("#markMenu").getBoundingClientRect(), t = document.querySelector("#fbTools").getBoundingClientRect(); return { shown: m.height > 0, under: m.top >= t.bottom - 1 && m.top < t.bottom + 30 && m.bottom <= innerHeight + 1 }; });
+  ok(await p.isVisible("#markTools"), "scrolled down a long note, the Marker control is still in the bar");
+  await p.click("#markTools");
+  const fm = await p.evaluate(() => { const m = document.querySelector("#markMenu").getBoundingClientRect(), t = document.querySelector("#markTools").getBoundingClientRect(); return { shown: m.height > 0, under: m.top >= t.bottom - 1 && m.top < t.bottom + 30 && m.bottom <= innerHeight + 1 }; });
   ok(fm.shown && fm.under, `it opens the tools right there, without scrolling back up (${JSON.stringify(fm)})`);
   await p.click('.notetools .nt[data-t="lasso"]');
   const closed = await p.waitForSelector("#markMenu", { state: "hidden", timeout: 3000 }).then(() => true, () => false);
@@ -173,7 +174,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const { devices } = require("playwright");
   const ictx = await b.newContext({ ...devices["iPad Pro 11"], serviceWorkers: "block" });
   await ictx.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
-  const ip = await ictx.newPage();
+  const ip = lineTop(await ictx.newPage());
   ip.on("pageerror", e => errs.push("ipad pageerror: " + e.message));
   await ip.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await ip.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
