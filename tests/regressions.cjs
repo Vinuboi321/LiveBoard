@@ -186,10 +186,10 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   ok(scoped, "the recall scope is chosen from the heading");
   await p.click("#scopeBtn"); await p.click(".scope button[data-s='due']");
   await p.click("#mapOpen"); await p.waitForSelector("#mapView .mapmark");
-  ok((await p.$$("#mapView .mapmark")).length >= 2 && /still open|all settled/.test(await p.textContent("#mapSum")) && (await p.$$("#mapView .mapcourse")).length >= 1, "the small garden opens into the learning map with every marker and a summary");
+  ok((await p.$$("#mapView .mapmark")).length >= 2 && / due/.test(await p.textContent("#mapSum")) && (await p.$$("#mapView .mapcourse")).length >= 1, "the small sky chart opens into the learning map with every marker and a summary");
   await p.waitForTimeout(700); // the map unfolding
   await p.evaluate(() => document.querySelector("#mapView .mapnote-hit").click()); await p.waitForSelector("#mapView .mapnote.on", { state: "attached" });
-  ok(await p.isVisible("#mapBack") && (await p.$$("#mapView .mapnote.on .mapwords")).length >= 1, "tapping a plant opens its note's markers to read");
+  ok(await p.isVisible("#mapBack") && (await p.$$("#mapView .mapnote.on .mapwords")).length >= 1, "opening a note shows its markers' words");
   await p.keyboard.press("Escape"); // steps back to the whole map
   await p.keyboard.press("Escape");
   await p.waitForSelector("#mapView", { state: "detached" });
@@ -441,10 +441,11 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
   await p.waitForTimeout(600);
   if (await p.$("#mapOpen")) {
     await p.click("#mapOpen"); await p.waitForSelector("#mapView .mapmark[data-closed]");
-    ok((await p.$$("#mapView .mapmark[data-closed]")).length === 1 && /quokkaphase.*closed out/.test(await p.getAttribute("#mapView .mapmark[data-closed]", "aria-label")), "it is kept in the learning map, quietly");
+    ok((await p.$$("#mapView .mapmark[data-closed]")).length === 1 && !!(await p.$("#mapView .mdone button")), "it is kept in the learning map, quietly");
     await p.waitForTimeout(700); // the map unfolding out of the chart
     await p.evaluate(() => document.querySelector("#mapView .mapmark[data-closed]").closest(".mapnote").querySelector(".mapnote-hit").click());
-    await p.waitForTimeout(600); // walking up to its plant
+    await p.waitForTimeout(600); // its note opening
+    ok(/quokkaphase.*closed out/.test(await p.getAttribute("#mapView .mapmark[data-closed]", "aria-label")), "and says it is closed out");
     await p.click("#mapView .mapmark[data-closed]"); await p.waitForSelector(".mws #mReopen");
     await p.click("#mReopen");
     await p.waitForFunction(() => !document.querySelector("#editor .pin.closed"));

@@ -9,7 +9,7 @@ import { aiHealth, askMarker, askQuestions } from "../ai";
 import { type Asked, compareAnswer, fingerprint, forecast, gradeMarker, isDue, ownQuestion, recallable, recallText, sourceHTML, studiedOn, upcomingExams } from "../study";
 import { givesAway, spoken } from "../questions";
 import { closeMap, openMap } from "./map";
-import { renderGardenPreview } from "./mapGarden";
+import { renderMapPreview } from "./mapSky";
 import { pulse, recolor, startBezel, stopBezel } from "./bezel";
 import { openCram } from "./cram";
 import { onTheme } from "../theme";
@@ -399,8 +399,8 @@ function renderFollow() {
     b.addEventListener("blur", () => hidePeek());
   });
   const sky = $("#sky")!;
-  renderGardenPreview(sky);
-  // the small garden is a doorway: tap it (or the button) and it opens into the full learning map
+  renderMapPreview(sky);
+  // the small chart is a doorway: tap it (or the button) and it opens into the full learning map
   const showMap = () => openMap({ from: sky.hidden ? null : sky, openMarker });
   sky.onclick = showMap;
   const mo = $("#mapOpen");
