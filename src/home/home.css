@@ -595,12 +595,6 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 @media (prefers-reduced-motion: reduce) { .rslip, .rslip .rslip-wave { animation: none !important; } }
 @media (max-width: 520px) { .rslip { width: 38px; } .rslip-n { min-width: 24px; font-size: 15px; } }
 
-/* ---------- Pop quizzes, student side ---------- */
-.rslip[data-state="quiz"] { background: linear-gradient(180deg, var(--g2), var(--g3)); box-shadow: 6px 10px 26px -10px color-mix(in srgb, var(--g2) 70%, transparent), inset -2px 0 0 rgba(255, 255, 255, .18); animation: slipbob 6.5s cubic-bezier(.4, 0, .3, 1) infinite; }
-.rslip[data-state="quiz"] .rslip-wave { animation: slipwave 6.5s ease-out infinite; }
-.rslip[data-state="quiz"].required { animation-duration: 4.5s; }
-.rslip[data-state="quiz"] .rslip-n::before { content: "?"; margin-right: 2px; opacity: .8; }
-
 @media (max-width: 520px) { .rslip-bubble { white-space: normal; width: max-content; max-width: calc(100vw - 72px); } }
 .fscard .fsf .file { box-shadow: 0 -1px 3px rgba(20, 15, 50, .14); }
 @media (hover: hover) { .fscard:hover .fsf .file { transform: translate(calc(var(--k) * .7em), calc(-1.6em - var(--k) * 2em)) rotateX(calc(9deg + var(--k) * 7deg)) rotate(calc(var(--k) * 1.1deg)); } }

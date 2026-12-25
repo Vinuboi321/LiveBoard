@@ -105,7 +105,7 @@ const S = 1000, MIN = 60 * S;
       await p.setViewportSize({ width: vw, height: vh }); await p.waitForTimeout(100);
       const pile = await p.evaluate(async () => {
         const add = (cls, b) => { const n = document.createElement("aside"); n.className = cls; n.style.animation = "none"; n.innerHTML = `<i></i><div class="lntext"><small>AP Biology</small><b>${b}</b><span>Ms. Rivera started it</span></div><button class="btn primary">Join</button><button class="lnx">×</button>`; document.body.appendChild(n); return n; };
-        const made = [add("updatebar", "A new version is ready"), add("livenotice quiznotice", "Membranes check"), add("livenotice", "How membranes choose")];
+        const made = [add("updatebar", "A new version is ready"), add("parentask", "A parent asks"), add("livenotice", "How membranes choose")];
         const t = document.querySelector("#toast"); t.style.transition = "none"; t.textContent = "Tap where the marker goes"; t.classList.add("on");
         await new Promise(r => setTimeout(r, 0)); await new Promise(r => requestAnimationFrame(() => setTimeout(r, 60)));
         const box = e => e.getBoundingClientRect(), chip = box(document.querySelector(".driftchip")), tray = box(document.querySelector("#notices")), live = made[2], L = box(live), T = box(t);

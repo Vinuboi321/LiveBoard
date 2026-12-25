@@ -512,7 +512,7 @@ export async function leaveClass(classId: string) {
   const { error } = await sb.rpc("leave_class", { p_class: classId });
   if (error) throw new Error(error.message);
 }
-export type ClassPing = { type: "live"; classId: string; room: string; title: string } | { type: "ended"; classId: string } | { type: "quiz"; classId: string; quizId: string };
+export type ClassPing = { type: "live"; classId: string; room: string; title: string } | { type: "ended"; classId: string };
 /** Tells `cb` the moment a teacher starts (or stops) a live lesson for one of this account's classes. It's pushed by
  *  Supabase Realtime from the class_pings table, which row level security limits to the class's members; nothing
  *  asks the server on a timer. Returns a function that stops listening. */
@@ -522,37 +522,8 @@ export function subscribeClassPings(cb: (p: ClassPing) => void): () => void {
   const ch = client.channel("class-pings").on("postgres_changes", { event: "*", schema: "public", table: "class_pings" }, (p: { eventType: string; new: Record<string, unknown>; old: Record<string, unknown> }) => {
     if (p.eventType === "DELETE") { if (p.old?.class_id) cb({ type: "ended", classId: String(p.old.class_id) }); }
     else if (p.new?.class_id && p.new.room) cb({ type: "live", classId: String(p.new.class_id), room: String(p.new.room), title: String(p.new.title || "") });
-  }).on("postgres_changes", { event: "INSERT", schema: "public", table: "class_quizzes" }, (p: { new: Record<string, unknown> }) => {
-    // a pop quiz released to one of this account's classes (row level security sends it to members only)
-    if (p.new?.id && p.new.class_id) cb({ type: "quiz", classId: String(p.new.class_id), quizId: String(p.new.id) });
   }).subscribe();
   return () => { void client.removeChannel(ch); };
-}
-export type QuizItem = { type: "short" | "choice" | "tf"; q: string; a: string; options?: string[]; correct?: number; img?: string };
-export type Quiz = { id: string; classId: string; className: string; teacher: string; title: string; questions: QuizItem[]; required: boolean; dueAt: number | null; createdAt: number; done: boolean; score: number | null; total: number | null; shuffle: boolean };
-/** Pop quizzes released to this account's classes: open ones, and ones already taken (with the score). */
-export async function myQuizzes(): Promise<Quiz[] | null> {
-  if (!sb || !session) return null;
-  const { data, error } = await sb.rpc("my_quizzes");
-  if (error) { console.warn(error); return null; }
-  return ((data || []) as Record<string, unknown>[]).map(r => ({
-    id: String(r.id), classId: String(r.class_id), className: String(r.class_name || ""), teacher: String(r.teacher_name || ""), title: String(r.title || "Pop quiz"),
-    questions: Array.isArray(r.questions) ? (r.questions as Record<string, unknown>[]).map((x): QuizItem => {
-      const type = x?.type === "choice" || x?.type === "tf" ? x.type : "short";
-      const options = Array.isArray(x?.options) ? (x.options as unknown[]).map(String) : undefined;
-      const img = typeof x?.img === "string" && /^data:image\/(png|jpeg|webp|gif);base64,/.test(x.img) ? x.img : undefined;
-      return { type, q: String(x?.q || ""), a: String(x?.a || ""), options: type === "tf" ? ["True", "False"] : options, correct: typeof x?.correct === "number" ? x.correct : undefined, img };
-    }).filter(x => (x.q || x.img) && (x.type === "short" || (x.options && x.options.length >= 2 && typeof x.correct === "number"))) : [],
-    required: !!r.required, dueAt: r.due_at ? Date.parse(String(r.due_at)) : null, createdAt: Date.parse(String(r.created_at)) || Date.now(), done: !!r.done,
-    score: r.score == null ? null : Number(r.score), total: r.total == null ? null : Number(r.total), shuffle: !!r.shuffle
-  }));
-}
-/** Sends a quiz result: for each question, whether the student marked it Got it, and what they wrote or said. */
-export async function submitQuiz(quizId: string, answers: { got: boolean; said: string; pick?: number }[]): Promise<{ score: number; total: number }> {
-  if (!sb || !session) throw new Error("Sign in to send your quiz.");
-  const { data, error } = await sb.rpc("submit_quiz", { p_quiz: quizId, p_answers: answers });
-  if (error) throw new Error(error.message || "Couldn't send your quiz.");
-  return data as { score: number; total: number };
 }
 
 /** Sends the Feedback form (send_feedback in supabase/schema.sql). Throws with a message to show when it can't. */
