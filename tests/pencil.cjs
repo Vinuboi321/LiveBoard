@@ -298,6 +298,49 @@ function hands() {
       await shot(p, "bar-small"); await p.click(".pbgrow"); ok(await p.isVisible('.penbar [data-t="pen"]'), "and opens it again");
       await p.context().close();
     },
+    /* ----- PDF pages ----- */
+    async pdf() {
+      if (ENGINE === "webkit") return console.log("skip PDF pages: Playwright's WebKit can't keep a file in IndexedDB, so none opens");
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lb-pencil-")), pdf = path.join(dir, "Notes.pdf");
+      const maker = await pw.chromium.launch(), mp = await maker.newPage(); // only Chromium can print a PDF
+      await mp.setContent("<h1>Cell membranes</h1><p>Phospholipids form a bilayer.</p><h1 style='break-before:page'>Page two</h1>"); await mp.pdf({ path: pdf }); await maker.close();
+      const p = await open();
+      /** Scrolls the pane the note is in until the first page's edge is at y. */
+      const roll = async (edge, y) => { await p.$eval(".pdfpage", (e, { edge, y }) => { let q = e.parentElement; while (q && !(q.scrollHeight > q.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(q).overflowY))) q = q.parentElement; (q || window).scrollBy({ top: e.getBoundingClientRect()[edge] - y, behavior: "instant" }); }, { edge, y }); await p.waitForTimeout(450); };
+      const pageTop = () => p.$eval(".pdfpage", e => Math.round(e.getBoundingClientRect().top));
+      await p.evaluate(() => { location.hash = ""; }); await p.waitForSelector("#dial");
+      await p.setInputFiles("#fileIn", pdf);
+      await p.waitForFunction(() => document.querySelector(".pdfpage canvas")?.width > 100 && document.querySelectorAll(".pdfpage").length === 2, null, { timeout: 20000 });
+      await roll("top", 100);
+      const pg = await p.$eval(".pdfpage", e => { const r = e.getBoundingClientRect(); return { x: r.left, y: Math.max(r.top, 100), w: r.width }; }), y = pg.y + 200;
+      const top = await pageTop();
+      await p.evaluate(({ pg, y }) => { hand.down(20, pg.x + pg.w * 0.6, y + 120, 60); hand.down(21, pg.x + pg.w * 0.7, y + 180, 34); pen.line(pg.x + pg.w * 0.2, y, pg.x + pg.w * 0.5, y + 6); hand.up(21); hand.up(20); }, { pg, y });
+      let k = await ink(p);
+      ok(k.length === 1 && k[0].page === 0 && Math.abs(k[0].pts[0] - 0.2) < 0.02 && !(await card(p)) && Math.abs(top - 100) < 2 && await pageTop() === top, "on a PDF page a line lands where it was written, with a hand resting on the page");
+      await roll("bottom", 410);
+      const gap = await p.$$eval(".pdfpage", e => { const a = e[0].getBoundingClientRect(), b = e[1].getBoundingClientRect(); return { x: a.left + a.width * 0.3, y: (a.bottom + b.top) / 2 }; });
+      await p.evaluate(({ x, y }) => pen.line(x, y - 40, x + 60, y + 2), gap);
+      k = await ink(p);
+      ok(k.length === 2 && k[1].page === 0 && k[1].pts.length > 3, "a line that runs off the end of a page stays on that page");
+      await p.click('.penbar [data-mode="text"]'); await p.waitForTimeout(300);
+      await roll("top", 100);
+      await p.evaluate(({ x, y }) => { hand.down(20, x + 200, y + 150, 60); pen.down(x, y); pen.up(x, y); hand.up(20); }, { x: pg.x + pg.w * 0.3, y: y + 60 }); await p.waitForTimeout(500);
+      ok(await p.evaluate(() => { const a = document.activeElement; return a.isContentEditable || a.tagName === "TEXTAREA"; }) && (await ink(p)).length === 2, "on Text, the pencil on a PDF page opens a box to write in, and leaves no ink");
+      await p.keyboard.type("Lipids"); await p.click('.penbar [data-mode="ink"]'); await p.waitForTimeout(300);
+      ok((await ink(p)).some(s => s.tool === "text" && /Lipids/.test(JSON.stringify(s))), "and the words stay on the page");
+      await p.context().close(); fs.rmSync(dir, { recursive: true, force: true });
+    },
+    /* ----- a page opened from a marker ----- */
+    async places() {
+      const q = await open(), from = await q.evaluate(() => location.hash); await openCard(q);
+      await q.click("[data-tab='expand']"); await q.click(".paperpick[data-paper='ruled']");
+      await q.waitForFunction(h => location.hash !== h && document.querySelector("#paper")?.dataset.paper === "ruled", from); await q.waitForSelector("#editor .ProseMirror"); await q.waitForTimeout(1200);
+      const s = await sheet(q), at = { x: s.x + 80, y: Math.min(Math.max(s.y, 90) + 160, 600) };
+      await q.evaluate(({ x, y }) => { hand.down(20, x + 120, y + 90, 60); pen.line(x, y, x + 200, y + 4); hand.up(20); hand.down(20, 6, y, 40); hand.up(20); }, at);
+      ok((await ink(q)).length === 1 && await locked(q) && await q.$eval("#paper", e => e.dataset.paper === "ruled"), "on a page opened from a marker, writing is kept, and a hand on its edge doesn't close the page");
+      await shot(q, "marker-page");
+      await q.context().close();
+    },
     /* ----- the recorder ----- */
     async log() {
       const off = await open(); ok(!(await off.$(".pencillog")), "no recorder unless the address asks for it"); await off.context().close();
