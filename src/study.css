@@ -338,6 +338,15 @@ html.cramming { overflow: hidden; }
 .rscard .rscore { color: var(--muted); font: 500 14px var(--display); } .rscard .rcheck { min-height: 32px; font: 600 14px var(--display); color: var(--cobalt); }
 .rscard .rscore.ok b { color: color-mix(in srgb, var(--good) 40%, var(--ink)); } .rscard .rscore.low b { color: color-mix(in srgb, var(--bad) 45%, var(--ink)); }
 .rscard .rai { width: 100%; max-height: 9em; font-size: 14.5px; background: var(--desk); border-color: var(--cobalt); }
+/* where the answer came from: the student's own sentence with the asked-for part marked, and the way back to it */
+.rscard .rfrom { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.rscard .rfrom p { width: 100%; margin: 0; max-height: 24vh; overflow: auto; font: 15.5px/1.5 var(--serif); overflow-wrap: anywhere; }
+.rscard .rfrom small { display: block; margin-bottom: 2px; font: 600 12.5px var(--display); color: var(--muted); }
+.rscard .rfrom .rcheck { min-height: var(--tap); }
+/* the same highlight the words have in the note, in the marker's own colour */
+mark.asked { background: color-mix(in srgb, var(--tc, var(--mark)) 24%, transparent); color: inherit; border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.rscard .rgo { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.rscard .rgo .rbetter { min-height: var(--tap); color: var(--muted); } .rscard .rgo .rbetter:disabled { opacity: 1; text-decoration: none; }
 .rscard .racts { width: 100%; gap: 10px; }
 .rscard .racts button { --b: color-mix(in srgb, var(--good) 40%, var(--ink)); flex: 1; min-height: 52px; border: 1.5px solid var(--b); border-radius: var(--r-card); background: var(--b); color: var(--paper); font: 700 16px var(--display); }
 .rscard .racts .again { --b: color-mix(in srgb, var(--bad) 45%, var(--ink)); background: var(--paper); color: var(--b); }

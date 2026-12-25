@@ -32,6 +32,9 @@ Mastered keeps its type's icon, so a tick means one thing only: closed out.
 There is one drawing function, `sealSVG`, and everything that shows a marker uses it: the page, the margin, the card, the
 dial, note cards, lists, Review, Recall, games, the map, print and export.
 
+Where an answer shows the sentence it came from ("In your note", in Recall and cramming), the words asked for have the
+same highlight, in the marker's own colour. Green there would read as "right".
+
 ## Where the badge goes
 
 - On the text line, level with the highlight and no taller than it. It touches no letter or full stop.

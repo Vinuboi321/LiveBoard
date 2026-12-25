@@ -71,32 +71,35 @@ const checkThemes = async (p, scheme, pal) => {
 // Use the actual renderer with local data, as in cram.cjs. A pale course colour
 // catches controls that accidentally assume all course colours support white text.
 const ts = require("typescript");
-const cramCode = ts.transpileModule(fs.readFileSync("src/home/cram.ts", "utf8"), {
+const [cramCode, questionCode] = ["src/home/cram.ts", "src/questions.ts"].map(f => ts.transpileModule(fs.readFileSync(f, "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
-}).outputText;
+}).outputText);
 const checkCram = async (ctx, scheme, pal) => {
   const p = await ctx.newPage();
   await p.emulateMedia({ reducedMotion: "reduce" });
   await p.goto(BASE);
   await p.waitForSelector("#dial");
-  await p.evaluate(code => {
+  await p.evaluate(([code, questions]) => {
     const note = { id: "n", courseId: "c", title: "Cells and energy", plain:
       "The mitochondrion supplies energy through cellular respiration. The chloroplast converts sunlight into sugars through photosynthesis." };
     const markers = [0, 0, 1, 2].map((mastery, i) => ({ id: "m" + i, noteId: note.id, mastery, due: i }));
+    const Q = {};
+    new Function("exports", questions)(Q);
     const mods = {
+      "../questions": Q,
       "../ai": { aiHealth: async () => ({ ai: false }) },
       "../store": { courseName: () => "Biology", courseColor: () => "#ffe396", note: () => note,
         course: () => ({ examDate: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10) }),
         liveMarkers: () => markers, liveNotes: () => [note], state: { markers: new Map(markers.map(m => [m.id, m])) } },
       "../study": { recallable: () => true, studiedOn: () => true, gradeMarker: async () => {},
         recallText: () => ({ q: "How do cells get energy?", a: "Respiration: the process of releasing energy from sugars." }),
-        keyIdeas: s => s.match(/[a-z]{5,}/gi) || [], compareAnswer: (_, a) => ({ html: a, hit: 1, total: 2 }) },
+        keyIdeas: s => s.match(/[a-z]{5,}/gi) || [], compareAnswer: (_, a) => ({ html: a, hit: 1, total: 2 }), sourceHTML: () => "" },
       "../util": { $: (s, root = document) => root.querySelector(s), uid: () => crypto.randomUUID(), DAY: 86400000, esc: String }
     };
     const cram = {};
     new Function("require", "exports", code)(id => mods[id], cram);
     window.startCramTest = () => cram.openCram({ courseId: "c", onClose() {} });
-  }, cramCode);
+  }, [cramCode, questionCode]);
   for (const [width, height] of [[1280, 800], [390, 844]]) {
     await p.setViewportSize({ width, height });
     const check = async state => {
@@ -213,7 +216,7 @@ const checkWorkspace = async (p, scheme, pal) => {
   await checkThemes(p, scheme, pal);
   await p.setViewportSize({ width: 1280, height: 900 });
   await p.emulateMedia({ reducedMotion: null });
-  await p.click(".hbtn[data-act='blank']"); await p.waitForTimeout(600); const np = await p.$("[data-newpaper='blank']"); if (np) await np.click(); await p.waitForTimeout(800);
+  await p.click(".hbtn[data-act='blank']"); await p.waitForSelector("#editor .ProseMirror"); await p.waitForTimeout(800);
   await run(p, `note ${scheme} ${pal}`);
 };
 /* Every study sheet, in every theme, light and dark, wide and on a phone. Each sheet is opened once and the theme is

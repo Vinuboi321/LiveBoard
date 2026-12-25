@@ -207,7 +207,7 @@ const quizAsks = [];
     fs.writeFileSync(txt, "Week 5: Elasticity\n\nPrice elasticity of demand is the percent change in quantity over the percent change in price.\n\nIf |E| > 1 demand is elastic.");
     await p.setInputFiles("#fileIn", txt);
     await p.waitForSelector("#editor p");
-    check((await p.inputValue("#ptitle")) === "lecture", "text file imports as a note");
+    check((await p.inputValue("#ptitle")) === "Week 5: Elasticity", "text file imports as a note, called after its first line");
 
     // import a PDF made on the fly
     const pdfPage = await ctx.newPage();

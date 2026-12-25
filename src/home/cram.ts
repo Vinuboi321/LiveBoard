@@ -1,6 +1,7 @@
 import { aiHealth, askMarker, askQuiz } from "../ai";
 import { course, courseColor, courseName, liveMarkers, liveNotes, note, putMeta, state } from "../store";
-import { compareAnswer, gradeMarker, keyIdeas, recallText, recallable, studiedOn } from "../study";
+import { fillIn, terms, unlabel } from "../questions";
+import { compareAnswer, gradeMarker, keyIdeas, recallText, recallable, sourceHTML, studiedOn } from "../study";
 import type { Marker, Note } from "../types";
 import { $, DAY, dayKey, esc, uid } from "../util";
 
@@ -19,7 +20,7 @@ import { $, DAY, dayKey, esc, uid } from "../util";
    Almost changes nothing and just asks again). Generated questions never touch the schedule. */
 
 type Res = "got" | "almost" | "again";
-interface Q { id: string; kind: "short" | "choice" | "blank" | "explain" | "reverse"; q: string; a: string; choices?: string[]; why?: string; noteId?: string; markerId?: string; made?: "ai" | "device" }
+interface Q { id: string; kind: "short" | "choice" | "blank" | "explain" | "reverse"; q: string; a: string; choices?: string[]; why?: string; from?: string; noteId?: string; markerId?: string; made?: "ai" | "device" }
 /** What the cram is for (docs/cram-plan.md). "exam": a student's course exam (the default). "goal": anything someone is
  *  getting ready for, called `goalName` in their words ("AWS exam", "the interview"). The date is the course's examDate. */
 export type CramPurpose = "exam" | "goal";
@@ -69,27 +70,15 @@ function markerQs(): Q[] {
   if (S.len) ms = ms.slice(0, S.len);
   return ms.map((m, i) => {
     const t = recallText(m);
-    const base: Q = { id: m.id, kind: "short", q: t.q, a: t.a, noteId: m.noteId, markerId: m.id };
-    if (i % 3 === 1) return { ...base, kind: "explain", q: `Explain in one sentence: ${t.q}` };
+    const base: Q = { id: m.id, kind: t.form === "blank" ? "blank" : "short", q: t.q, a: t.a, from: sourceHTML(t), noteId: m.noteId, markerId: m.id };
+    // only a question with a sentence for an answer can be explained in one: not a gap, a formula or a missing item
+    if (i % 3 === 1 && /^(?:own|define|why|then|fact)$/.test(t.form || "own") && !/^(?:Explain|What do you remember)/.test(t.q) && t.a.split(/\s+/).length > 4) return { ...base, kind: "explain", q: `Explain in one sentence: ${t.q}` };
     // Reverse only an explicit definition, so a whole question never becomes a guessed term.
     const definition = t.a.match(/^([^:—=]{2,60})\s*[:=—]\s*(.{15,})$/);
     if (i % 3 === 2 && definition) return { ...base, kind: "reverse", q: `Which term fits? ${definition[2]}`, a: definition[1].trim() };
     return base;
   });
 }
-
-/** A note's plain text runs its headings into the next sentence ("Slide 3 If f has derivatives…"). A slide, page or
- *  lecture label like that is a heading, not part of what to learn, so it comes out of a question. A label in the
- *  middle of a sentence ("see Slide 3 for the graph") stays: it's followed by a lowercase word. */
-const LABEL_WORDS = ["slides?", "page", "pg", "lecture", "lec", "chapter", "ch", "section", "sec", "part", "week", "unit"]
-  .map(w => `${w}|${w[0].toUpperCase()}${w.slice(1)}|${w.toUpperCase()}`).join("|");
-// not case-insensitive as a whole: what follows a label must really start with a capital, a quote or a number
-const LABEL = new RegExp(`(^|\\s)(?:${LABEL_WORDS})\\.?\\s*\\d+[a-z]?(?:\\s*(?:of|\\/)\\s*\\d+)?(?:\\s*[:.)\\-–—·|]+\\s*|\\s+(?=[A-Z“"(\\d])|\\s*$)`, "g");
-export const unlabel = (s: string) => {
-  let out = s.trim();
-  for (let k = 0, was = ""; k < 4 && was !== out; k++) { was = out; out = out.replace(LABEL, (_, pre: string, at: number) => (at === 0 ? "" : pre)).replace(/\s+/g, " ").trim(); }
-  return out;
-};
 
 /** Fill-in-the-blank questions made on the device from the notes' own sentences (no AI). `ask` narrows them to sentences
  *  that mention its words. Every other one is offered as multiple choice when the notes hold enough other terms. */
@@ -107,14 +96,13 @@ export function localQuestions(notes: Pick<Note, "id" | "plain">[], ask: string,
   const pool = want.length && sents.some(x => x.score) ? sents.filter(x => x.score) : sents;
   // spread the picks through the notes instead of taking the first few sentences
   const step = Math.max(1, Math.floor(pool.length / max)), picked = pool.filter((_, i) => i % step === 0).slice(0, max);
-  const terms = [...new Set(sents.flatMap(x => keyIdeas(x.s).filter(w => w.length > 4 && !/\d/.test(w))))];
+  const others_ = [...new Set(sents.flatMap(x => terms(x.s).slice(0, 4).map(t => t.text).filter(w => w.length > 4 && !/\d/.test(w))))];
   const out: Q[] = [];
   picked.forEach((x, k) => {
-    const ideas = keyIdeas(x.s).filter(w => x.s.indexOf(w) > 0 && !/\d/.test(w)); // a word to recall, never a number to compute
-    const term = ideas.sort((a, b) => b.length - a.length)[0];
-    if (!term) return;
-    const blanked = x.s.replace(term, "_____");
-    const others = terms.filter(t => t.toLowerCase() !== term.toLowerCase() && !x.s.includes(t));
+    const gap = fillIn(x.s); // the same gap a marker on this sentence would get (src/questions.ts)
+    if (!gap) return;
+    const { blanked, term } = gap;
+    const others = others_.filter(t => t.toLowerCase() !== term.toLowerCase() && !x.s.includes(t));
     if (k % 2 && others.length >= 3) {
       const pick = [0, 1, 2].map(j => others[(k * 7 + j * 3) % others.length]).filter((v, j, a) => a.indexOf(v) === j);
       if (pick.length === 3) {
@@ -303,13 +291,13 @@ function run(body: HTMLElement) {
   } else if (!s.revealed) {
     const ideas = keyIdeas(q.a);
     mid = `<textarea id="crAns" class="crans" rows="3" maxlength="600" autocapitalize="sentences" placeholder="Answer from memory. It's fine to be rough." aria-label="Your answer from memory">${esc(s.typed)}</textarea>
-      ${s.hint ? `<div class="crhint">${ideas.length > 1 ? `The answer has <b>${ideas.length}</b> key ideas. ` : ""}It starts: “${esc(q.a.split(/\s+/).slice(0, 3).join(" "))}…”</div>` : ""}
+      ${s.hint ? `<div class="crhint">${ideas.length > 1 ? `The answer has <b>${ideas.length}</b> key ideas. ` : ""}${q.a.split(/\s+/).length > 5 ? `It starts: “${esc(q.a.split(/\s+/).slice(0, 3).join(" "))}…”` : `It starts with “${esc([...q.a][0] || "")}”.`}</div>` : ""}
       <div class="cracts"><button class="crshow" id="crShow">Show answer<kbd>Enter</kbd></button>${s.hint ? "" : `<button class="crlink" id="crHint">Hint</button>`}</div>`;
   } else {
     const cmp = s.typed ? compareAnswer(s.typed, q.a) : null;
     const strong = cmp && cmp.total ? cmp.hit / cmp.total >= 0.6 : null;
     mid = `${s.typed ? `<div class="cryou"><small>You wrote</small>${esc(s.typed)}</div>` : ""}
-      <div class="crans2"><small>Answer</small><div>${cmp ? cmp.html : esc(q.a)}</div>${q.why && q.why !== q.a ? `<p class="crwhy">${esc(q.why)}</p>` : ""}</div>
+      <div class="crans2"><small>Answer</small><div>${cmp ? cmp.html : esc(q.a)}</div>${q.from ? `<p class="crwhy" data-type="${state.markers.get(q.markerId || "")?.type || "note"}">${q.from}</p>` : q.why && q.why !== q.a ? `<p class="crwhy">${esc(q.why)}</p>` : ""}</div>
       ${cmp && cmp.total ? `<div class="crscore ${strong ? "ok" : "low"}"><b>${cmp.hit} of ${cmp.total}</b> key ideas${s.aiOn && !s.ai ? ` · <button class="crlink" id="crCheck" ${s.checking ? "disabled" : ""}>${s.checking ? "Checking…" : "Check with AI"}</button>` : ""}</div>` : ""}
       ${s.ai ? `<div class="crai">${esc(s.ai)}</div>` : ""}
       <div class="crgrade" role="group" aria-label="How did you do?"><button data-g="again" class="again"><b>Again</b><small>didn't know it</small><kbd>1</kbd></button><button data-g="almost" class="almost"><b>Almost</b><small>ask me once more</small><kbd>2</kbd></button><button data-g="got" class="got"><b>Got it</b><small>knew it cold</small><kbd>3</kbd></button></div>

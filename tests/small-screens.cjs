@@ -247,7 +247,7 @@ async function fresh(b, width, height) {
   await p.locator(".folder.addf .addbtn").click(); await p.waitForSelector(".fedit"); await p.waitForTimeout(200);
   const s = await small(p, ".fe-sw"); ok(!s.length, `folder colours take a 44px tap ${at}` + (s.length ? ": " + s.join(", ") : ""));
   await p.keyboard.press("Escape"); await p.waitForSelector(".fedit", { state: "detached" });
-  await p.locator("#firstNote").click(); await p.waitForSelector("[data-newpaper='blank']"); await p.locator("[data-newpaper='blank']").click(); await p.waitForSelector(".ProseMirror"); await p.waitForTimeout(400);
+  await p.locator("#firstNote").click(); await p.waitForSelector(".ProseMirror"); await p.waitForTimeout(400);
   const n = await p.evaluate(() => { const s = document.querySelector("#editor p").getBoundingClientRect(), h = document.querySelector("#hint").getBoundingClientRect(); return { top: Math.round(s.top), under: h.top >= document.querySelector("#ewrap").getBoundingClientRect().bottom, h: innerHeight }; });
   ok(n.under && (n.h < 800 || n.top <= n.h / 3), `the first note opens ready to write, with the tip under the page ${at} (${n.top}px)`);
   await ctx.close();

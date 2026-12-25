@@ -1,5 +1,5 @@
 import { aiHealth, askSummary, type LectureSummary } from "../ai";
-import { course, ensureStarterCourse, liveCourses, newMarker, newNote, putMarker, putNote, state } from "../store";
+import { course, courseForNew, newMarker, newNote, putMarker, putNote, state } from "../store";
 import { esc, htmlText } from "../util";
 
 /* Lecture summary (Pro): a lecture you paste, or one of your notes, becomes a new note: an overview, sections of points
@@ -68,8 +68,7 @@ export interface SummaryResult { noteId: string; summary: LectureSummary; marker
 export async function summarizeLecture(o: { text: string; title: string; courseId?: string; keys: number; onStep?: (i: number) => void }): Promise<SummaryResult> {
   const text = o.text.trim();
   if (text.length < 200) throw new Error("Give it a bit more of the lecture to summarize (a few paragraphs at least).");
-  await ensureStarterCourse();
-  const cid = o.courseId && course(o.courseId) && !course(o.courseId)!.deleted ? o.courseId : liveCourses()[0].id;
+  const cid = o.courseId && course(o.courseId) && !course(o.courseId)!.deleted ? o.courseId : courseForNew();
   o.onStep?.(0);
   let summary: LectureSummary | null = null, byAI = false;
   if ((await aiHealth()).ai) {

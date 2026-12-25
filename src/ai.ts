@@ -135,6 +135,12 @@ export async function askQuiz(req: { material: string; course: string; topics: s
   const j = (await post({ action: "quiz", intent: req.ask.slice(0, 600), note: req.material.slice(0, 9000), title: req.topics.slice(0, 140), course: req.course.slice(0, 60) })) as { questions?: GenQuestion[] };
   return Array.isArray(j.questions) ? j.questions : [];
 }
+/** Better recall questions for a set of marked passages, in one request that counts as one. Sent only when the student
+ *  taps "Write better questions" in Recall. Comes back by position in the list; any it couldn't do well are left out. */
+export async function askQuestions(items: { passage: string; topic: string }[]): Promise<{ i: number; q: string; a: string }[]> {
+  const j = (await post({ action: "questions", items: items.slice(0, 20).map(x => ({ passage: x.passage.slice(0, 700), topic: x.topic.slice(0, 140) })) })) as { questions?: { i: number; q: string; a: string }[] };
+  return Array.isArray(j.questions) ? j.questions : [];
+}
 export interface LectureSummary { title: string; overview: string; sections: { heading: string; points: string[] }[]; key: { quote: string; why: string; q: string; a: string }[] }
 /** Lecture summary (Pro): the summary to study from, and the passages in it worth a marker. */
 export async function askSummary(req: { lecture: string; title: string; course: string; keys: number }): Promise<LectureSummary> {

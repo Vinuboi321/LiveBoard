@@ -42,17 +42,13 @@ const focusInfo = p => p.evaluate(() => {
   await p.keyboard.press("ArrowRight"); await p.waitForTimeout(500);
   ok(await p.evaluate(() => document.activeElement?.id === "dial"), "the dial keeps focus while spun with the arrow keys");
 
-  // a new note from the keyboard: Enter on Blank page, pick a paper with Enter, type
+  // a new note from the keyboard: Enter on Blank page, then type
   await p.focus(".hbtn[data-act='blank']"); await p.keyboard.press("Enter");
-  await p.waitForSelector("[data-newpaper]");
-  const pf = await focusInfo(p);
-  ok(!!pf, `the paper picker takes focus when it opens (${pf?.label})`);
-  await p.keyboard.press("Enter");
   await p.waitForSelector(".ProseMirror");
   await p.waitForTimeout(500);
   await p.keyboard.type("Typed without a mouse");
-  ok(/Typed without a mouse/.test(await p.inputValue("#ptitle")), "the new note puts you in its title, ready to type");
-  await p.keyboard.press("Enter"); await p.waitForFunction(() => !!document.activeElement?.closest(".ProseMirror")); await p.keyboard.type("and the page.");
+  ok(/Typed without a mouse/.test(await p.inputValue("#ptitle")), "the new note puts you on the page, ready to type, and is called after the first line");
+  await p.focus("#ptitle"); await p.keyboard.press("Enter"); await p.waitForFunction(() => !!document.activeElement?.closest(".ProseMirror")); await p.keyboard.type("and the page.");
   ok(/and the page/.test(await p.textContent(".ProseMirror")), "Enter from the title goes on to the page");
 
   // the Marker menu opens and closes from the keyboard

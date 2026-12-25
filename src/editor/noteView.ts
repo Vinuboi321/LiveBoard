@@ -11,7 +11,7 @@ import { Diagram, MarkerMark, MarkerOutput, Picture, Pin, repaintAll } from "./e
 import { isPicture, NOTE_PICTURE_BUDGET, shrink } from "./picture";
 import { aiAvailable, closeBox, contextActions, openBox, openMarker, runIntent, setOpenNote, setPendingOpen, takePendingOpen, TYPE_INFO } from "./markerBox";
 import { dropFreeMarker, giveOutputIds, markRange, moveFreeMarker, outputsInDoc, pdfLayer, pinIds, setEditor } from "./ops";
-import { courseColor, deleteNote, keepUnsaved, liveCourses, liveMarkers, markersOf, newCourse, newMarker, note, onChange, onRemote, patchNote, putMarker, putMeta, putNote, recordOpened, reconcilePins, state } from "../store";
+import { courseColor, courseName, deleteNote, keepUnsaved, liveCourses, liveMarkers, markersOf, newCourse, newMarker, note, onChange, onRemote, patchNote, putLocalMeta, putMarker, putMeta, putNote, recordOpened, reconcilePins, state } from "../store";
 import type { Marker, Note, Paper } from "../types";
 import { gradeMarker } from "../study";
 import { inkState, sealSVG, STATE_NAME } from "./markerInk";
@@ -20,7 +20,9 @@ import { $, armButton, debounce, esc, oneMenu, toast, uid } from "../util";
 import { stripMarkers } from "../sync";
 import { bindNoteMenu } from "./noteMenu";
 import { destroyPdf, mountPdf } from "./pdfPages";
-import { destroyInk, inkControls, mountInk } from "./ink";
+import { destroyInk, inkControls, mountInk, pencilSeen } from "./ink";
+import { askCourse, shouldAsk } from "./askCourse";
+import { firstLine, nextTitle, UNTITLED } from "../noteName";
 import { mountPages, PAGE_SIZES } from "./pageLayout";
 import { SHEETS } from "../sheets";
 import { pickPaper } from "../paperPicker";
@@ -30,6 +32,9 @@ let ed: Editor | null = null;
 let unsub: (() => void) | null = null;
 let cleanup: (() => void)[] = [];
 let flushSave: (() => void) | null = null;
+/** A new page to start typing in as it opens. `typed` gives back what was typed while it was being drawn. */
+let typing: { id: string; typed: () => string } | null = null;
+export const typeOnOpen = (id: string, typed: () => string) => { typing = { id, typed }; };
 /** Write any edit still waiting in the editor (used before switching accounts and when the page is hidden). */
 export function flushNote() { flushSave?.(); }
 
@@ -102,7 +107,6 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   const shown = new Set<string>();
   const patch = (p: Partial<Note>) => { const done = patchNote(id, p); n = state.notes.get(id) || n; baseAt = n.updatedAt; return done; };
 
-  const courses = liveCourses();
   const backlinks = liveMarkers().filter(m => m.type === "link" && m.linkNoteId === id && m.noteId !== id);
   stage.innerHTML = `
     <article class="paper" id="paper" data-paper="${n.paper || ""}"${n.sheet ? ` data-sheet="${esc(n.sheet)}"` : ""}>
@@ -125,9 +129,9 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
               <div class="nmdanger"><button id="delNote">Delete note</button></div>
             </div></span>
             <div class="coursesel" id="courseWrap"><span class="dot" id="cdot" style="background:${courseColor(n.courseId)}"></span>
-              <button type="button" class="cbtn" id="courseBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="courseList" aria-label="Course"><span id="courseName">${esc(courses.find(c => c.id === n.courseId)?.name || "Course")}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <button type="button" class="cbtn" id="courseBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="courseList" aria-label="Course"><span id="courseName">${esc(courseName(n.courseId))}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               <ul class="clist" id="courseList" data-pop role="listbox" aria-label="Course" hidden></ul>
-              <select id="courseSel" class="csel" aria-hidden="true" tabindex="-1">${courses.map(c => `<option value="${c.id}" ${c.id === n.courseId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}<option value="__new">+ New course…</option></select>
+              <select id="courseSel" class="csel" aria-hidden="true" tabindex="-1"></select>
               <input id="newCourse" placeholder="Course name" hidden maxlength="32"></div>
           </div>
         </div>
@@ -144,7 +148,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
           </div>
         </div>
       </div>
-      <input class="ptitle" id="ptitle" value="${esc(n.title)}" aria-label="Title" maxlength="140" placeholder="Untitled note">
+      <input class="ptitle" id="ptitle" value="${esc(n.title === UNTITLED ? "" : n.title)}" aria-label="Title" maxlength="140" placeholder="${UNTITLED}">
       <div class="pulse"><span class="mcount" id="mcount"></span></div>
       <div class="toolbar" id="toolbar" role="toolbar" aria-label="Format" ${state.meta.showTools ? "" : "hidden"}>${formatBarHTML()}<button type="button" class="fbtools" id="fbTools" aria-haspopup="true" aria-expanded="false" aria-controls="markMenu" title="Tools: write and draw, insert, Focus" hidden><span>Tools</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3"/></svg></button></div>
       ${n.from ? `<button class="sheetx" id="sheetClose" aria-label="Close this page and go back to its marker" title="Back to the marker (Esc)">×</button>` : ""}
@@ -198,7 +202,8 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     baseRev = cur?.rev ?? baseRev;
     const doc = ed.getJSON();
     n = { ...n, doc };
-    patch({ doc, html: null, plain: plainNow() });
+    patch({ doc, html: null, plain: plainNow(), ...newName });
+    newName = null;
     syncPassages();
     recordRevisions();
   }, 600, 2500); // and at least every 2.5 seconds while typing without a pause
@@ -221,7 +226,8 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       repaintAll(); layoutRail();
     }
     const t = $("#ptitle", stage) as HTMLInputElement | null;
-    if (t && document.activeElement !== t) t.value = r.title;
+    if (t && document.activeElement !== t) t.value = r.title === UNTITLED ? "" : r.title;
+    line = lineNow();
   }));
   const onHide = () => { if (document.visibilityState === "hidden") save.flush(); };
   const onPageHide = () => {
@@ -260,11 +266,27 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       if (!r) continue;
       const now = ed.state.doc.textBetween(r.from, r.to, " ").replace(/\s+/g, " ").trim().slice(0, 2000);
       if (!now || now === m.text) continue;
-      putMarker({ ...m, text: now, recallA: !m.recallA || m.recallA === m.text ? now : m.recallA, passageEditedAt: Date.now() });
+      putMarker({ ...m, text: now, recallA: m.recallA === m.text ? now : m.recallA, passageEditedAt: Date.now() });
     }
   }
   cleanup.push(() => save.flush());
 
+  /* An untitled note is called after its first line (noteName.ts), shown as the title while it's being written. */
+  const lineNow = () => {
+    let first = "";
+    ed?.state.doc.descendants(b => { if (!first && b.isTextblock) first = firstLine({ content: [b.toJSON()] }); return !first && !b.isTextblock; });
+    return first;
+  };
+  let line = "", newName: Pick<Note, "title" | "autoTitle"> | null = null; // saved together with the words it came from
+  const nameIt = () => {
+    const was = line;
+    line = lineNow();
+    const next = nextTitle({ ...n, ...newName }, was, line);
+    if (!next) return;
+    newName = next;
+    const t = $("#ptitle", stage) as HTMLInputElement | null;
+    if (t && document.activeElement !== t) t.value = next.title === UNTITLED ? "" : next.title;
+  };
   let lastPins = ""; // which markers are in the text, to notice one placed or removed
   ed = new Editor({
     element: $("#editor", stage)!,
@@ -293,6 +315,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       }
     },
     onUpdate: () => {
+      nameIt();
       save();
       const pins = [...pinIds()].join();
       if (pins !== lastPins) { lastPins = pins; setTimeout(() => save.flush(), 0); } // a marker placed or removed is saved at once
@@ -302,6 +325,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     onFocus: () => updateFloat()
   });
   setEditor(ed);
+  line = lineNow();
   lastPins = [...pinIds()].join();
   if (n.pdf) mountPdf($("#ewrap", stage)!, n, { openBox: (mid, el) => openBox(mid, el), isTesting: () => testing });
   /* handwriting: the Pencil always writes; a loop drawn with the "mark handwriting" tool puts a marker on what it caught */
@@ -384,6 +408,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     const L = note(id)?.layout, cur = currentPage();
     if (L?.mode === "manual" && cur > 0) { const papers = pages.papers().slice(1); papers[cur - 1] = p; await setLayout({ ...L, papers }); return; }
     paper0.dataset.paper = p;
+    void putLocalMeta({ lastPaper: p });
     await patch({ paper: p });
     pages.render(); syncLayout();
   }
@@ -432,12 +457,28 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   /* ----- header ----- */
   $("#backBtn", stage)!.onclick = goHome;
   const sel = $("#courseSel", stage) as HTMLSelectElement, nc = $("#newCourse", stage) as HTMLInputElement;
+  /** The courses as they are now, with this note's chosen. "No course" is there only while the note has none. */
+  const fillCourses = () => {
+    const cs = liveCourses(), has = cs.some(c => c.id === n.courseId);
+    sel.innerHTML = `${has ? "" : `<option value="" selected>No course</option>`}${cs.map(c => `<option value="${c.id}" ${c.id === n.courseId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}<option value="__new">+ New course…</option>`;
+  };
+  fillCourses();
+  const fileIn = (courseId: string) => {
+    void patch({ courseId });
+    $("#cdot", stage)!.style.background = courseColor(courseId);
+    paper0.style.setProperty("--cc", courseColor(courseId));
+    fillCourses(); showCourseName();
+  };
+  // the first real note asks which course it's for, once, without getting in the way of the writing
+  const ask = shouldAsk(n) ? askCourse($("#toolbar", stage)!, fileIn, () => { if (!penLocked) ed?.view.focus(); }) : null;
+  if (ask) cleanup.push(() => {
+    const now = note(id); // written on and left without an answer: that's an answer too
+    if (ask.open() && now && (now.plain.trim() || now.ink?.length || markersOf(id).length)) ask.done(); else ask.close();
+  });
   sel.onchange = () => {
     if (sel.value === "__new") { nc.hidden = false; cbtn.hidden = true; nc.focus(); return; }
-    patch({ courseId: sel.value });
-    $("#cdot", stage)!.style.background = courseColor(n.courseId);
-    paper0.style.setProperty("--cc", courseColor(n.courseId));
-    showCourseName();
+    fileIn(sel.value);
+    if (ask?.open()) ask.done();
   };
   /* The course list: drawn by the page (a native list can't be themed), exactly as wide as the pill it opens from, on
      the same day or night gradient glass as the rest of the note. The <select> underneath still holds the value. */
@@ -454,6 +495,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   cbtn.onclick = () => {
     if (!clist.hidden) { closeCourses(); return; }
     oneMenu(shutCourses);
+    fillCourses();
     clist.innerHTML = [...sel.options].map(courseItem).join("");
     clist.hidden = false; cbtn.setAttribute("aria-expanded", "true"); cwrap.classList.add("open");
     const cur = courseOpts().find(o => o.getAttribute("aria-selected") === "true") || courseOpts()[0];
@@ -476,17 +518,15 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     const v = nc.value.trim();
     if (!v) return;
     const c = liveCourses().find(x => x.name.toLowerCase() === v.toLowerCase()) || (await newCourse(v));
-    await patch({ courseId: c.id });
-    sel.insertAdjacentHTML("afterbegin", `<option value="${c.id}">${esc(c.name)}</option>`);
-    sel.value = c.id;
     nc.hidden = true; cbtn.hidden = false;
     nc.value = "";
-    $("#cdot", stage)!.style.background = c.color;
-    showCourseName();
+    fileIn(c.id);
+    if (ask?.open()) ask.done();
   };
   nc.onblur = () => { if (!nc.value.trim()) { nc.hidden = true; cbtn.hidden = false; sel.value = n.courseId; showCourseName(); } };
   const title = $("#ptitle", stage) as HTMLInputElement;
-  title.oninput = () => { patch({ title: title.value.trim() || "Untitled note" }); };
+  title.oninput = () => { newName = null; patch({ title: title.value.trim() || UNTITLED, autoTitle: null }); }; // theirs from the first letter
+  title.onchange = () => { if (title.value.trim()) return; line = ""; nameIt(); if (newName) { title.value = newName.title; save(); } }; // cleared: back to its first line
   title.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); ed?.commands.focus("start"); } };
   bindNoteMenu($("#moreBtn", stage)!, $("#noteMenu", stage)!, () => note(id), () => void pickPictures());
   armButton($("#delNote", stage)!, "Delete note", "Tap again to delete this note", async () => { save.flush(); await deleteNote(id); toast("Note deleted."); goHome(); });
@@ -686,7 +726,8 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     const m = old || newMarker(id, text, "question");
     if (m.thread.at(-1)?.text === LOST) return null;
     const next = {...m, understanding: "unresolved" as const, mastery: 0 as const, due: Date.now(), recallOff: false,
-      recallQ: m.recallQ || (focus ? "You drifted here during Focus. What is this passage saying, in your own words?" : "What was unclear here, and how would you explain it now?"),
+      // with words to go on, Recall asks about them (src/questions.ts); a bare point can only ask about itself
+      recallQ: m.recallQ || (text ? null : "What was unclear here, and how would you explain it now?"),
       thread: [...m.thread, {role: "user" as const, text: LOST, at: Date.now(), ...(focus ? { from: "focus" as const } : {})}]};
     await putMarker(next);
     if (!old) {
@@ -1218,7 +1259,17 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     el?.scrollIntoView({ block: "center" });
     openBox(pend, el);
   }, 120);
-  if (!n.plain.trim() && n.title === "Untitled note") title.select();
+  if (typing) {
+    const { id: forId, typed } = typing;
+    typing = null;
+    // where an Apple Pencil writes, the page stays ready for ink: with the cursor in it, iPadOS would turn strokes into typing
+    if (forId === id && !pencilSeen()) {
+      inkControls()?.unlock();
+      ed.view.focus();
+      const early = typed();
+      if (early) ed.commands.insertContent({ type: "text", text: early });
+    } else typed();
+  }
 }
 
 export const currentEditor = () => ed;

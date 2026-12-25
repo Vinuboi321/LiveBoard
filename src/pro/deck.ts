@@ -1,6 +1,7 @@
 import { courseColor, liveMarkers, liveNotes, note } from "../store";
 import { recallable, recallText } from "../study";
 import { localQuestions } from "../home/cram";
+import { holds } from "../questions";
 
 /* The questions every review game is played with: multiple choice, written from the student's own markers first, then
    fill-in-the-blanks made from their notes, then (only to fill the round) a small sample deck so a new student can still
@@ -15,6 +16,10 @@ function short(s: string, max = 70) {
   const pick = first.length >= 3 ? first : t;
   return pick.length > max ? pick.slice(0, max - 1).replace(/\s+\S*$/, "") + "…" : pick;
 }
+const clip = (s: string, max = 70) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > max ? t.slice(0, max - 1).replace(/\s+\S*$/, "") + "…" : t; };
+/** How far apart two answers look: what they're made of first, then how long they are. */
+const kindOf = (a: string) => (/^[\d.,%\s-]+$/.test(a) ? 0 : /[=+^/²³→()]/.test(a) ? 1 : a.split(/\s+/).length <= 3 ? 2 : 3);
+const unlike = (p: { a: string; form: string }, x: { a: string; form: string }) => (kindOf(p.a) === kindOf(x.a) ? 0 : 3) + (p.form === x.form ? 0 : 1) + Math.min(2, Math.abs(p.a.length - x.a.length) / 30);
 const shuffle = <T,>(a: T[]) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 
 const SAMPLE: [string, string, string[]][] = [
@@ -38,11 +43,17 @@ export function gameDeck(max = 40, prefer?: string | null, only = false): { deck
   const out: GameQ[] = [];
   // 1. markers: their recall question, with other markers' answers as the wrong options
   const ms = liveMarkers().filter(recallable);
-  const qa = ms.map(m => { const t = recallText(m); const n = note(m.noteId); return { q: t.q, a: short(t.a), from: n?.title || "Your notes", color: courseColor(n?.courseId), course: n?.courseId || null }; })
-    .filter(x => x.a.length > 1);
-  const answers = [...new Set(qa.map(x => x.a))];
+  const qa = ms.flatMap(m => { const t = recallText(m); const n = note(m.noteId);
+    // nothing to pick between: the note never answers it, or the "answer" is just whatever was marked
+    if (t.form === "ask" && /^Your note asks this/.test(t.a) || t.form === "explain") return [];
+    return [{ q: t.q, form: t.form, a: t.form === "own" ? short(t.a) : clip(t.a), from: n?.title || "Your notes", color: courseColor(n?.courseId), course: n?.courseId || null }]; })
+    .filter(x => x.a.length > (x.form === "own" ? 1 : 0));
+  const answers = [...new Map(qa.map(x => [x.a.toLowerCase(), x])).values()];
   for (const x of qa) {
-    const wrong = shuffle(answers.filter(a => a !== x.a)).slice(0, 3);
+    // wrong options that look like the right one (a formula among formulas, a word among words), and that the question
+    // doesn't already show
+    const wrong = shuffle(answers.filter(y => y.a.toLowerCase() !== x.a.toLowerCase() && !holds(x.q, y.a) && !holds(y.a, x.a)))
+      .sort((p, q) => unlike(p, x) - unlike(q, x)).slice(0, 3).map(y => y.a);
     if (wrong.length < 3) continue;
     out.push({ q: x.q, a: x.a, choices: shuffle([x.a, ...wrong]), from: x.from, color: x.color, own: true, course: x.course });
   }

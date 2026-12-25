@@ -2,9 +2,11 @@ import { esc, toast } from "./util";
 import { mdToNoteHtml } from "./md";
 import { describePdf } from "./pdf";
 import type { NotePdf, PdfFile } from "./types";
+import { asTitle } from "./noteName";
 
 /* Turn an uploaded lecture file into note HTML. */
-export interface Imported { title: string; html: string | null; pdf?: NotePdf; file?: PdfFile; missing?: string }
+/** `named`: the title is the file's first heading or line, so it keeps up with the note until the student types one. */
+export interface Imported { title: string; named?: boolean; html: string | null; pdf?: NotePdf; file?: PdfFile; missing?: string }
 const OPENS = "LiveBoard opens PDF, PowerPoint (.pptx), Word (.docx), .txt and .md files. Save it as a PDF and import that.";
 
 /** Reads one file on the device. Throws with a sentence to show when it can't. */
@@ -26,8 +28,15 @@ export async function fileToHtml(file: File): Promise<Imported> {
   if (/^(ppt|pps|doc|dot)$/.test(ext)) throw new Error(OLD(ext)); // not even the old format inside, but the way out is the same
   if (file.size > 40 * 1024 * 1024) throw new Error("That file is over 40 MB. Try a smaller export.");
   if (ext === "pdf" || file.type === "application/pdf" || starts(0x25, 0x50, 0x44, 0x46)) return { title, ...(await pdfImport(file)) };
-  if (/^(md|markdown)$/.test(ext) || file.type === "text/markdown") return { title, html: mdToNoteHtml(await file.text()) };
-  if (ext === "txt" || (file.type.startsWith("text/") && !/html|rtf|csv/.test(file.type))) return { title, html: textToHtml(await file.text()) };
+  if (/^(md|markdown)$/.test(ext) || file.type === "text/markdown") {
+    const html = mdToNoteHtml(await file.text());
+    const first = [...new DOMParser().parseFromString(html, "text/html").body.querySelectorAll("h1, h2, h3, h4, h5, h6, p, li, pre, td, th")].map(e => e.textContent || "").find(t => t.trim());
+    return { ...fromFirstLine(first, title), html };
+  }
+  if (ext === "txt" || (file.type.startsWith("text/") && !/html|rtf|csv/.test(file.type))) {
+    const text = await file.text();
+    return { ...fromFirstLine(text, title), html: textToHtml(text) };
+  }
   throw new Error(OPENS);
 }
 
@@ -47,6 +56,12 @@ async function oldOrLocked(file: File, ext: string): Promise<string> {
   }
   if (/^(pptx|ppsx|docx|pptm|docm)$/.test(ext)) return "That file is password-protected or in an older format. Open it, save it as a PDF and import that.";
   return /^(ppt|pps|doc|dot)$/.test(ext) ? OLD(ext) : OPENS;
+}
+
+/** An imported text is called what a typed one would be: its first line, or the file's name when it has no words. */
+function fromFirstLine(text: string | undefined, fileName: string) {
+  const first = asTitle((text || "").replace(/^\uFEFF/, "").split(/\r?\n/).find(l => l.trim()) || "");
+  return first ? { title: first, named: true } : { title: fileName };
 }
 
 export function textToHtml(t: string) {

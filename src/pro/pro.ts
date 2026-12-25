@@ -14,7 +14,7 @@ import { animateGain, gainView } from "./gain";
 import { SAMPLE_LECTURE, summarizeLecture, type SummaryResult } from "./summary";
 import { isBlind, keepReview, reviewNote, savedReviews } from "./review";
 import { aiHealth } from "../ai";
-import { course, courseColor, liveCourses, liveMarkers as liveMarkersOf, liveNotes } from "../store";
+import { course, courseColor, courseForNew, liveCourses, liveMarkers as liveMarkersOf, liveNotes } from "../store";
 import { $, esc, toast } from "../util";
 import { ic, sealRow } from "../icons";
 import { openFriends } from "../friends/friends";
@@ -342,7 +342,7 @@ function renderSummary(body: HTMLElement): void {
   if (done) return showDone(body, done);
   const notes = liveNotes().filter(n => (n.plain || "").trim().length >= 200).sort((a, b) => b.openedAt - a.openedAt).slice(0, 30);
   const courses = liveCourses();
-  if (!draft.courseId || !courses.some(c => c.id === draft.courseId)) draft.courseId = courses[0]?.id || "";
+  if (!draft.courseId || !courses.some(c => c.id === draft.courseId)) draft.courseId = courseForNew();
   if (draft.src === "note" && !notes.length) draft.src = "paste";
   const live = new Set(liveNotes().map(n => n.id)), recent = recentSummaries().filter(x => live.has(x.id)).slice(0, 4);
   const busy = draft.busy, dis = busy ? "disabled" : "";
@@ -368,7 +368,7 @@ function renderSummary(body: HTMLElement): void {
     </section>
     <section class="psopts">
       <label class="psfield"><span>Note title</span><input id="psTitle" value="${esc(draft.title)}" placeholder="e.g. Lecture 7: Cellular respiration" maxlength="140" ${dis}></label>
-      ${courses.length ? `<label class="psfield"><span>Save in</span><select id="psCourse" ${dis}>${courses.map(c => `<option value="${c.id}" ${c.id === draft.courseId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : ""}
+      ${courses.length ? `<label class="psfield"><span>Save in</span><select id="psCourse" ${dis}>${draft.courseId ? "" : `<option value="" selected>No course</option>`}${courses.map(c => `<option value="${c.id}" ${c.id === draft.courseId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : ""}
       <div class="psfield"><span>Markers</span><div class="psseg" role="radiogroup" aria-label="How many markers">${KEYS.map(([k, l]) => `<button role="radio" aria-checked="${draft.keys === k}" data-keys="${k}" ${dis}>${l}<small>${k}</small></button>`).join("")}</div></div>
     </section>
     <div class="psbar ${busy ? "busy" : ""}">

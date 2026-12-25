@@ -40,15 +40,11 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
 
   /* ----- a new note: pick the paper ----- */
   await p.click(".hbtn[data-act='blank']");
-  await p.waitForSelector(".newpaper");
-  ok((await p.$$("[data-newpaper]")).length === 4, "a new note asks for its paper: Blank, Lined, Graph or Dotted");
-  await p.keyboard.press("Escape");
-  await p.waitForTimeout(300);
-  ok(!(await p.$(".newpaper")) && !!(await p.$("#dial")), "Esc closes the picker without making a note");
-  await p.click(".hbtn[data-act='blank']");
-  await p.click("[data-newpaper='dotted']");
   await p.waitForSelector("#editor .ProseMirror");
-  ok(await p.getAttribute("#paper", "data-paper") === "dotted" && (await ink()).paper === "dotted", "picking Dotted opens the note on dotted paper");
+  ok(!(await p.$(".newpaper")) && await p.getAttribute("#paper", "data-paper") === "blank", "a new note opens at once, on blank paper the first time");
+  await p.click("#markTools"); await p.click('.notetools [data-a="page"]'); await p.click('.ntpop [data-p="dotted"]');
+  await p.waitForTimeout(300); await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
+  ok(await p.getAttribute("#paper", "data-paper") === "dotted" && (await ink()).paper === "dotted", "picking Dotted from the Page menu puts the note on dotted paper");
   ok(await p.$eval("#paper", e => parseFloat(getComputedStyle(e).borderLeftWidth) >= 1 && parseFloat(getComputedStyle(e).borderRightWidth) >= 1), "the paper's edges are drawn on both sides");
 
   /* ----- the course list ----- */
@@ -56,7 +52,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.waitForSelector("#courseList:not([hidden])");
   const [pill, list] = await p.evaluate(() => ["#courseWrap", "#courseList"].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.right]; }));
   ok(Math.abs(pill[0] - list[0]) <= 2 && Math.abs(pill[1] - list[1]) <= 2, `the course list is exactly as wide as its pill (${pill} / ${list})`);
-  await p.keyboard.press("ArrowDown"); await p.keyboard.press("Enter");
+  await p.keyboard.press("End"); await p.keyboard.press("Enter");
   await p.waitForSelector("#newCourse:not([hidden])");
   await p.fill("#newCourse", "Econ 101"); await p.keyboard.press("Enter");
   await p.waitForTimeout(300);

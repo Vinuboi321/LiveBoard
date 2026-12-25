@@ -2,10 +2,11 @@ import { aiHealth } from "./ai";
 import { openFeedback } from "./feedback";
 import { ACCOUNTS } from "./pilot";
 import { blockedCount, course, exportAll, liveCourses, pendingCount, putCourse, putMeta, rekeyRefused, restoreBackup, safeColor, state, wipeLocal } from "./store";
-import { createClass, currentUser, deleteAccountData, reuploadAfterErase, signIn, signOut, syncConfigured, verifyCode } from "./sync";
+import { createClass, currentUser, deleteAccountData, reuploadAfterErase, signOut, syncConfigured } from "./sync";
 import { MAX_BACKUP_BYTES, validateBackup } from "./backup";
 import { $, armButton, esc, toast } from "./util";
 import { ic } from "./icons";
+import { bindSignIn, signInHTML } from "./signInForm";
 import { legalUrl } from "./legal";
 import { classroomUrl, getRole, rolesOn, setRole, type Role } from "./role";
 import { teachingOn } from "./teaching";
@@ -59,10 +60,7 @@ export async function openSettings(section?: string, onChanged?: () => void) {
           <div class="row"><button class="btn" id="sOut">Sign out</button><button class="btn" id="sOutRemove" title="Also delete this account's notes from this device once they're uploaded">Sign out and remove from this device</button></div>
           <p class="muted small">Signing out keeps a copy on this device for next time, unless you remove it. Someone else signing in here never sees it.${sides ? "" : " To switch accounts, sign out, then sign in with the other email."}</p>`
         : !ACCOUNTS ? `<p class="muted">In this test version your notes are saved on this device. Export a backup below to keep a copy.</p>`
-        : `<p class="muted">${parent ? "Sign in to connect to your student." : "Sign in to sync notes across devices, use AI markers and join a class."}</p><form id="sIn"><div class="row"><input type="email" id="sEmail" required placeholder="Your email" autocomplete="email" aria-label="Your email"><button class="btn primary">Email me a sign-in link</button></div>
-          <label class="agree"><input type="checkbox" id="sAgree" required> <span>I'm 13 or older and agree to the <a href="${legalUrl("terms")}" target="_blank" rel="noopener">Terms</a> and <a href="${legalUrl("privacy")}" target="_blank" rel="noopener">Privacy Policy</a>.</span></label></form>
-          <form class="row" id="sCode" hidden><input id="sCodeIn" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code from the email" aria-label="Code from the email"><button class="btn primary">Sign in</button></form>
-          <p class="muted small" id="sCodeHint" hidden>Tap the link in the email, or type the code from it here. On iPad, use the code if you added LiveBoard to your home screen.</p>`}
+        : `<p class="muted">${parent ? "Sign in to connect to your student." : "Sign in to sync notes across devices, use AI markers and join a class."}</p>${signInHTML()}`}
       ${user && state.meta.erasedAt ? `<div class="restorebox" role="alert"><p><b>This account's online notes were deleted</b> from another device. The notes on this device weren't uploaded again, and they stay here only.</p><div class="row"><button class="btn" data-export>Download a backup</button><button class="btn" id="sReupload">Upload them again as my account's notes</button></div></div>` : ""}
       ${user && !state.meta.erasedAt && blockedCount() ? `<div class="restorebox" role="alert"><p><b>${blockedCount()} item${blockedCount() === 1 ? "" : "s"} couldn't upload.</b> ${blockedReasons()} They are kept on this device and aren't counted as saved, so this device's copy can't be removed until they're fixed.</p><div class="row"><button class="btn" data-export>Download a backup</button>${[...state.blocked.values()].includes("refused") ? `<button class="btn" id="sRekey">Upload them as new copies</button>` : ""}</div></div>` : ""}
     </section>
@@ -115,23 +113,8 @@ export async function openSettings(section?: string, onChanged?: () => void) {
   $("#sOut", panel)?.addEventListener("click", () => out(false));
   const outRm = $("#sOutRemove", panel);
   if (outRm) armButton(outRm, "Sign out and remove from this device", "Tap again to remove this device's copy", () => out(true));
-  ($("#sIn", panel) as HTMLFormElement | null)?.addEventListener("submit", async e => {
-    e.preventDefault();
-    const email = ($("#sEmail", panel!) as HTMLInputElement).value.trim();
-    try {
-      await signIn(email, ($("#sAgree", panel!) as HTMLInputElement).checked);
-      toast(`Check ${email} for a sign-in email.`, 5000);
-      $("#sCode", panel!)!.hidden = false; $("#sCodeHint", panel!)!.hidden = false;
-      ($("#sCodeIn", panel!) as HTMLInputElement).focus();
-    } catch (err) { toast((err as Error).message, 6000); }
-  });
-  ($("#sCode", panel) as HTMLFormElement | null)?.addEventListener("submit", async e => {
-    e.preventDefault();
-    const email = ($("#sEmail", panel!) as HTMLInputElement).value.trim(), code = ($("#sCodeIn", panel!) as HTMLInputElement).value.trim();
-    if (!code) return;
-    try { await verifyCode(email, code); toast("Signed in."); void openSettings("account", onChanged); }
-    catch (err) { toast((err as Error).message, 6000); }
-  });
+  // signing in brings them back to the note behind Settings
+  bindSignIn(panel, () => ({ note: location.hash.match(/^#note-([\w-]+)/)?.[1] || "" }), () => { void openSettings("account", onChanged); });
   const delSrv = $("#sDelServer", panel);
   if (delSrv) armButton(delSrv, "Delete my account data", "Tap again: deletes it online and on this device", async () => {
     try {

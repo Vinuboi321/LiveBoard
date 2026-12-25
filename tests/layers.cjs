@@ -75,7 +75,7 @@ const HOME = "home", NOTE = "note";
 const DIALOGS = [
   ["Settings", HOME, "#settingsBtn", ".sheetwrap", "#sClose"], ["Search", HOME, "#searchBtn", ".searchwrap"], ["Pro", HOME, "#proBtn", "#pro", ".proclose"],
   ["Focus", HOME, "#focusBtn", "#focusSheet", "#fcClose"], ["Recall", HOME, ".rslip", "#recallSheet", "#rsClose"], ["Crew", HOME, ".crewtab", "#friends", ".frclose"],
-  ["Courses", HOME, ".rotunda", "#folderSheet", "#fsClose"], ["Calendar", HOME, "#calBtn, .calchip", "#calSheet", "#calClose"], ["New note", HOME, ".hbtn[data-act='blank']", ".newpaper", ".npx"]
+  ["Courses", HOME, ".rotunda", "#folderSheet", "#fsClose"], ["Calendar", HOME, "#calBtn, .calchip", "#calSheet", "#calClose"]
 ];
 /** Size of a button as seen, and as tapped (its ::before / ::after count when they take the tap). */
 const closeLook = (p, sel) => p.evaluate(sel => {
