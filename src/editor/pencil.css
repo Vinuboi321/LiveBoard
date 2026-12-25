@@ -1,0 +1,91 @@
+/* Writing with an Apple Pencil (ink.ts, palm.ts): the stroke being written, the pen bar, the Text side and the recorder.
+   The canvases that hold finished ink are in note.css (.inkcanvas, .pdfink). */
+
+/* a double tap never zooms the page; one finger scrolls and two fingers zoom, whatever tool is in hand */
+.paper { touch-action: manipulation; }
+@media (pointer: coarse) { .paper.inking:not(.fingerink) :is(.editorwrap, .pdfpage) { touch-action: manipulation; } }
+
+/* the stroke being written lies over the page until the pencil lifts */
+.inkwet { position: fixed; left: 0; top: 0; z-index: 6; pointer-events: none; }
+@media print { .inkwet, .penbar, .pencillog { display: none !important; } }
+
+/* ---------- the pen bar ---------- */
+.penbar { --gap: 12px; position: fixed; z-index: 70; display: flex; align-items: center; gap: 2px; box-sizing: border-box; padding: 5px; width: max-content; max-width: calc(100vw - 16px); color: var(--ink); background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, var(--line)); border-radius: 29px; box-shadow: var(--lift-pop); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; transition: opacity var(--t-state) var(--ease); }
+.penbar[hidden] { display: none; }
+.penbar.aside { opacity: .22; }
+.penbar.moving { transition: none; box-shadow: var(--lift-dialog); }
+.penbar[data-dock="bottom"] { left: 0; right: 0; margin-inline: auto; bottom: calc(var(--gap) + max(var(--note-bottom, 0px), env(safe-area-inset-bottom, 0px))); }
+.penbar[data-dock="top"] { left: 0; right: 0; margin-inline: auto; top: calc(var(--gap) + max(var(--note-top, 0px), var(--stage-top, 0px))); }
+.penbar:is([data-dock="left"], [data-dock="right"]) { flex-direction: column; top: max(var(--note-top, 0px), var(--stage-top, 0px)); bottom: max(var(--note-bottom, 0px), env(safe-area-inset-bottom, 0px)); margin-block: auto; height: max-content; }
+.penbar[data-dock="left"] { left: calc(6px + env(safe-area-inset-left, 0px)); }
+.penbar[data-dock="right"] { right: calc(6px + env(safe-area-inset-right, 0px)); }
+
+.penbar .pb { position: relative; display: grid; place-items: center; flex: none; width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; transition: background var(--t-press); }
+.penbar .pb svg { width: 23px; height: 23px; }
+.penbar .pb:disabled { opacity: .32; cursor: default; }
+.penbar .pb[aria-pressed="true"], .penbar .pbmore:is(.on, [aria-expanded="true"]) { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.penbar .pb[data-t="pen"] svg [fill^="var(--"] { fill-opacity: 1; }
+.penbar :is(.pb, .pbmode button):focus-visible { outline: 2px solid var(--cobalt); outline-offset: -2px; }
+@media (hover: hover) { .penbar .pb:not(:disabled):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); } .penbar .pb[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); } }
+.penbar .pbgrip { width: 30px; border-radius: 15px; color: var(--muted); cursor: grab; }
+.penbar .pbgrip::before { content: ""; position: absolute; inset: 0 -7px; } /* 44px to a finger */
+.penbar.moving .pbgrip { cursor: grabbing; }
+.penbar .pbtoolrow { display: flex; gap: 2px; }
+.penbar :is(.pbgrow, .pbdone) { display: none; }
+.penbar.bymouse .pbdone { display: grid; width: auto; padding: 0 14px; border-radius: var(--r-round); font: 600 var(--fs-control) var(--display); }
+
+/* Ink or Text: which one the pencil makes, always in sight */
+.pbmode { display: flex; flex: none; height: var(--tap); padding: 3px; gap: 2px; box-sizing: border-box; border-radius: var(--r-round); background: color-mix(in srgb, var(--ink) 9%, transparent); margin-inline: 2px 4px; }
+.pbmode[hidden] { display: none; }
+.pbmode button { position: relative; min-width: 52px; padding: 0 12px; border: 0; border-radius: var(--r-round); background: none; color: color-mix(in srgb, var(--ink) 72%, var(--muted)); font: 600 var(--fs-control) var(--display); cursor: pointer; }
+.pbmode button::before { content: ""; position: absolute; inset: -3px 0; }
+.pbmode button[aria-pressed="true"] { background: var(--cobalt); color: var(--oncobalt); }
+.penbar:is([data-dock="left"], [data-dock="right"]) .pbtoolrow { flex-direction: column; }
+.penbar:is([data-dock="left"], [data-dock="right"]) .pbmode { flex-direction: column; height: auto; width: var(--tap); margin: 2px 0 4px; border-radius: 22px; }
+.penbar:is([data-dock="left"], [data-dock="right"]) .pbmode button { min-width: 0; height: 41px; padding: 0; font-size: var(--fs-label); }
+.penbar:is([data-dock="left"], [data-dock="right"]) .pbgrip { width: var(--tap); height: 30px; }
+.penbar:is([data-dock="left"], [data-dock="right"]) .pbgrip svg { rotate: 90deg; }
+.penbar:is([data-dock="left"], [data-dock="right"]) .pbgrip::before { inset: -7px 0; }
+/* words need no pen, highlighter or eraser */
+.penbar.typed :is(.pbtoolrow, .pbmore) { display: none; }
+/* tucked away: one button that still says which side it's on */
+.penbar.small > :not(.pbgrow) { display: none; }
+.penbar.small .pbgrow { display: flex; align-items: center; gap: 7px; width: auto; padding: 0 14px 0 11px; border-radius: var(--r-round); font: 600 var(--fs-control) var(--display); }
+.penbar.small:is([data-dock="left"], [data-dock="right"]) .pbgrow { flex-direction: column; gap: 2px; height: auto; width: var(--tap); padding: 8px 0; font-size: var(--fs-label); }
+@media (max-width: 420px) { .penbar { gap: 0; padding: 4px; } .penbar .pbtoolrow { gap: 0; } .pbmode { margin-inline: 0 2px; } .pbmode button { min-width: 46px; padding: 0 9px; } .penbar .pbgrip { width: 24px; } }
+
+/* behind ⋯ */
+.penbar .inkpop { position: absolute; box-sizing: border-box; width: 336px; max-width: calc(100vw - 16px); max-height: min(62vh, 520px); overscroll-behavior: contain; touch-action: pan-y; animation: none; border: 1px solid color-mix(in srgb, var(--ink) 12%, var(--line)); background: var(--paper); box-shadow: var(--lift-pop); }
+.penbar[data-dock="bottom"] .inkpop { bottom: calc(100% + 10px); }
+.penbar[data-dock="top"] .inkpop { top: calc(100% + 10px); }
+.penbar:is([data-dock="bottom"], [data-dock="top"]) .inkpop { left: 50%; transform: translateX(calc(-50% + var(--px, 0px))); }
+.penbar[data-dock="left"] .inkpop { left: calc(100% + 10px); }
+.penbar[data-dock="right"] .inkpop { right: calc(100% + 10px); }
+.penbar:is([data-dock="left"], [data-dock="right"]) .inkpop { top: 50%; transform: translateY(-50%); }
+.penbar .iopts { display: flex; flex-direction: column; gap: 8px; }
+.penbar .popgrid { grid-template-columns: repeat(7, 1fr); justify-items: center; gap: 2px; }
+.penbar .popgrid > *, .penbar .poprow > * { min-width: var(--tap); min-height: var(--tap); }
+.penbar .segc button, .penbar .tgl { min-height: 38px; }
+.penbar .popbtn { min-height: var(--tap); }
+.penbar .iopts > .poprow:has(+ .wrange) { margin-right: 160px; } /* the three sizes, and the slider beside them */
+.penbar .wrange { margin: -52px 4px 0 152px; height: 44px; justify-content: center; } .penbar .wrange span { display: none; }
+.pbtools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.pbtools .popbtn.poptool { flex-direction: column; gap: 4px; padding: 8px 2px; font-size: var(--fs-label); text-align: center; }
+.pbfoot { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+@media (max-width: 420px) { .penbar .popgrid { grid-template-columns: repeat(6, 1fr); } }
+.pbfoot { border-top: 1px solid var(--line); padding-top: 8px; }
+.pbfoot .chev { width: 20px; height: 14px; }
+
+/* ---------- the Text side on an iPad: the whole sheet takes writing, empty space included ---------- */
+.paper.texting .editorwrap { box-shadow: 0 0 0 2px color-mix(in srgb, var(--cobalt) 55%, transparent); }
+.paper.texting #editor .ProseMirror { min-height: calc(100dvh - 300px); padding-bottom: 42vh; box-sizing: border-box; }
+.paper.texting #editor .ProseMirror > p:last-child:has(> br:only-child) { position: relative; min-height: 60px; margin-inline: -10px; padding: 14px 10px 0; border-radius: var(--r-control); background: color-mix(in srgb, var(--cobalt) 8%, transparent); }
+.paper.texting #editor .ProseMirror > p:last-child:has(> br:only-child)::before { content: "Write here, or anywhere below. It turns into typing."; position: absolute; left: 12px; right: 12px; top: 18px; font: 500 var(--fs-body) var(--display); color: color-mix(in srgb, var(--ink) 72%, var(--muted)); pointer-events: none; }
+.paper.texting .tapzone { display: none; }
+.paper.texting .inktext { min-width: 14em; min-height: 3.4em; }
+
+/* ---------- the recorder (?pencillog=1) ---------- */
+.pencillog { position: fixed; left: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); z-index: 71; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 300px; padding: 4px 6px 4px 14px; border-radius: 22px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: 500 var(--fs-label) var(--display); box-shadow: var(--lift-pop); }
+.pencillog button { min-height: var(--tap); padding: 0 12px; border: 0; border-radius: var(--r-round); background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font: 600 var(--fs-control) var(--display); }
+.pencillog textarea { width: 100%; height: 120px; font: 11px var(--mono); }

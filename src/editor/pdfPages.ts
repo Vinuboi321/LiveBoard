@@ -240,14 +240,15 @@ export function mountPdf(host: HTMLElement, n: Note, opts: Opts) {
       const sx = e.clientX, sy = e.clientY, start = { x: el.offsetLeft / box.width, y: el.offsetTop / box.height, w: el.offsetWidth / box.width };
       let last = start;
       const mv = (ev: PointerEvent) => {
+        if (ev.pointerId !== e.pointerId) return;
         const dx = (ev.clientX - sx) / box.width, dy = (ev.clientY - sy) / box.height;
         last = mode === "move"
           ? { ...start, x: clamp(start.x + dx, -0.2, 0.98 - Math.min(start.w, 0.3)), y: clamp(start.y + dy, -0.05, 1.2) }
           : { ...start, w: clamp(start.w + dx, 0.18, 1) };
         el.style.left = `${last.x * 100}%`; el.style.top = `${last.y * 100}%`; el.style.width = `${last.w * 100}%`;
       };
-      const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); void updateCard(m.id, c.oid, () => last); };
-      addEventListener("pointermove", mv); addEventListener("pointerup", up);
+      const up = (ev: PointerEvent) => { if (ev.pointerId !== e.pointerId) return; removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); void updateCard(m.id, c.oid, () => last); };
+      addEventListener("pointermove", mv); addEventListener("pointerup", up); addEventListener("pointercancel", up);
     };
     el.querySelector<HTMLElement>(".pchead")!.addEventListener("pointerdown", e => drag(e, "move"));
     el.querySelector<HTMLElement>(".pcsize")!.addEventListener("pointerdown", e => drag(e, "size"));
