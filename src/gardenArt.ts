@@ -1,7 +1,7 @@
 import type { MarkerType } from "./types";
 import { sealSVG, type InkState } from "./editor/markerInk";
 
-/* Little pieces of the learning map's ink garden (src/home/map.ts), for the people screens: a plant for a person on the
+/* Little pieces of an ink garden, for the people screens: a plant for a person on the
    crew's leaderboard, and a hillside for a page with nothing on it yet. Drawn once, decoration only; the look is at the
    end of people.css. */
 

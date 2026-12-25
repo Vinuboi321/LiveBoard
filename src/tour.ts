@@ -108,7 +108,7 @@ function build(h: H): Step[] {
       before: () => topOfHome(), skip: () => !document.querySelector("#mPin"), actions: [next()] },
     { key: "recall", target: () => document.querySelector("#recallSlip"), title: "Every morning: Recall", body: "Recall, on the left edge, quizzes you on what you marked. Use a reminder to bring a marker back tomorrow. Answering keeps your streak going and moves markers toward mastered.",
       actions: [next()] },
-    { key: "map", target: () => document.querySelector("#follow"), title: "Your learning map", body: "Scroll down from the dial: your latest markers, and a garden where every note is a plant. Open markers are bright at the top and turn to leaves as you master them. <b>Open your map</b> shows all of it.",
+    { key: "map", target: () => document.querySelector("#follow"), title: "Your learning map", body: "Scroll down from the dial: your latest markers, and a small sky where every marker is a star and every note a constellation. A star fills in as you learn its point. <b>Open your map</b> shows all of it.",
       before: () => document.querySelector("#follow")?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" }),
       skip: () => !document.querySelector("#follow"), actions: [next()] },
     { key: "dial", target: () => document.querySelector("#dial"), title: "The dial is time", body: "Notes sit around the dial by when you last opened them. Spin it to go back in time; older weeks fold into coloured folders. Use the wheel on the right to browse by subject.",

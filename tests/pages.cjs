@@ -105,15 +105,16 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   marker = await db("markers", markerId);
   ok(marker.pages?.length === 2, "the marker now lists both pages");
 
-  /* ----- the learning map: a page grows as its own plant ----- */
+  /* ----- the learning map: a page has its own constellation ----- */
   await p.keyboard.press("Escape"); await p.waitForTimeout(300);
   await p.evaluate(() => { location.hash = ""; });
   await p.waitForSelector("#dial");
   await p.waitForTimeout(600);
   await p.click("#mapOpen"); await p.waitForSelector("#mapView .mapmark");
   ok(!!(await p.$(`#mapView .mapmark[data-m="${markerId}"]`)), "the learning map has the marker the pages came from");
+  ok(!!(await p.$(`#mapView .maplink.page[data-a="${markerId}"]`)), "joined to the page by a dotted line");
   const grown = await p.evaluate(id => { const n = document.querySelector(`#mapView .mapnote[data-note="${id}"] .mapnote-hit`); n?.click(); return !!n; }, pageId);
-  ok(grown && /^A page from /.test(await p.textContent("#mapSum")), `and the page has a plant of its own, which says where it came from (${await p.textContent("#mapSum")})`);
+  ok(grown && /^A page from /.test(await p.textContent("#mapSum")), `and the page has a constellation of its own, which says where it came from (${await p.textContent("#mapSum")})`);
   await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await p.waitForSelector("#mapView", { state: "detached" });
 
   /* ----- phone width ----- */
