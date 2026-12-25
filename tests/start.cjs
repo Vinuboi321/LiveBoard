@@ -28,6 +28,7 @@ async function run(eng, name) {
     ok(x.words && x.share > 0.75 && x.btn[0].t === "New note" && x.btn[1].t === "Import lecture" && x.btn[0].a > x.btn[1].a && x.btn.every(q => q.h >= 60 && q.px >= 17), `New note and Import lecture fill the hub, New note the larger ${at} ${JSON.stringify(x)}`);
     const early = await seen();
     ok(!early.length, `with no notes of their own, home is only the greeting, the hub and one line ${at}` + (early.length ? ": also " + early.join(", ") : ""));
+    ok(w < 700 || await p.$eval("#showAll", e => e.getBoundingClientRect().bottom <= innerHeight), `Show everything is on the screen ${at}`);
     ok(/Write a note or bring in a lecture/.test(await p.textContent(".mline")) && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `the line says what to do ${at}`);
 
     // everything else is one press away, for this visit
@@ -49,7 +50,7 @@ async function run(eng, name) {
     await p.keyboard.type("My own words"); await p.waitForTimeout(700);
     await p.evaluate(() => { location.hash = ""; }); await p.waitForSelector("#dial"); await p.waitForTimeout(700);
     const later = await seen();
-    ok(["#rvBtn", "#focusBtn", "#calBtn", ".folder.addf"].every(s => later.includes(s)) && !(await p.$("#showAll")) && !later.includes(".streakchip"), `after their first note the rest is there, and a streak still waits for a first recall ${at}`);
+    ok(["#rvBtn", "#focusBtn", "#calBtn", ".folder.addf"].every(s => later.includes(s)) && !(await p.$("#showAll")) && !/day streak/.test(await p.textContent("#morning")), `after their first note the rest is there, and a streak still waits for a first recall ${at}`);
     ok((await hub()).words && (await p.textContent("#hub")).includes("New note"), `the two buttons stay ${at}`);
 
     // a lecture dropped on the hub comes in

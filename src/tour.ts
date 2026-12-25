@@ -113,10 +113,10 @@ function go(i: number) {
   if (!s || !card) return;
   s.before?.();
   card.innerHTML = `<div class="tourtop"><span class="tourdots" aria-label="Step ${i + 1} of ${steps.length}">${steps.map((_, k) => `<i class="${k < i ? "past" : k === i ? "now" : ""}"></i>`).join("")}</span>
-      <button class="tourskip" id="tourSkip">${i === 0 ? "Not now" : "Skip tour"}</button></div>
+      ${i === steps.length - 1 ? "" : `<button class="tourskip" id="tourSkip">${i === 0 ? "Not now" : "Skip tour"}</button>`}</div>
     <h3 id="tourTitle">${s.title}</h3><p>${s.body}</p>
     ${s.actions?.length ? `<div class="touracts">${s.actions.map(a => `<button class="btn ${a.primary ? "primary" : ""}" id="${a.id}">${esc(a.label)}</button>`).join("")}</div>` : ""}`;
-  ($("#tourSkip", card) as HTMLElement).onclick = () => finish(false);
+  card.querySelector("#tourSkip")?.addEventListener("click", () => finish(false));
   s.actions?.forEach(a => { const b = $(`#${a.id}`, card) as HTMLButtonElement | null; if (b) b.onclick = () => a.run(); });
   if (!reducedMotion()) card.animate([{ opacity: 0, transform: "translateY(10px) scale(.97)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: "cubic-bezier(.2,.9,.3,1.2)" });
   if (i === 0 || window.innerWidth > 640) setTimeout(() => (card.querySelector(".btn.primary, .btn") as HTMLElement | null)?.focus({ preventScroll: true }), 40);
@@ -149,7 +149,7 @@ function place() {
   wrap.classList.remove("nohole");
   const r = el.getBoundingClientRect(), pad = 8;
   const x = Math.max(4, r.left - pad), y = Math.max(4, r.top - pad), w = Math.min(W - 8, r.width + pad * 2), h = Math.min(H - 8, r.height + pad * 2);
-  hole.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+  hole.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px${el.id === "hub" ? ";border-radius:50%" : ""}`;
   const cw = card.offsetWidth, ch = card.offsetHeight, gap = 14;
   let cx: number, cy: number;
   if (phone) {

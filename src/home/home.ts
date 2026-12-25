@@ -261,9 +261,9 @@ async function renderMorning() {
     : doneToday() && state.meta.scope === "due" ? `Today's recall is done · ${scopePick}` : `Nothing due from ${scopePick}`;
   const broke = brokenStreak();
   // each part of this line is here because it has something to say; for someone just starting, almost none of it does
-  const fresh = isFresh(), streaked = state.meta.studyDays.length > 0;
+  const fresh = isFresh(), streaked = state.meta.studyDays.length > 0, coming = fc.reduce((t, d) => t + d.n, 0);
   document.body.classList.toggle("newhome", fresh);
-  el.innerHTML = `<div class="mside left">${!streaked ? "" : `<div class="lbwrap"><button class="chip streakchip${broke ? " broken" : ""}" data-popbtn="fc" aria-expanded="${pop === "fc"}" title="${broke ? `Your ${broke.was}-day streak broke. Tap to see how to restore it.` : "Study streak: days you finished a recall. Tap for what's coming up."}"><b>${st}</b><small>day streak</small><span class="wk" aria-hidden="true">${wk}</span>${broke ? `<span class="mend" aria-hidden="true">${ic("restore")}</span>` : ""}</button>
+  el.innerHTML = `<div class="mside left">${!streaked && (fresh || !coming) ? "" : `<div class="lbwrap"><button class="chip streakchip${broke ? " broken" : ""}" data-popbtn="fc" aria-expanded="${pop === "fc"}" title="${broke ? `Your ${broke.was}-day streak broke. Tap to see how to restore it.` : streaked ? "Study streak: days you finished a recall. Tap for what's coming up." : "What's coming up to recall this week."}">${streaked ? `<b>${st}</b><small>day streak</small><span class="wk" aria-hidden="true">${wk}</span>` : `<b>${coming}</b><small>coming up</small>`}${broke ? `<span class="mend" aria-hidden="true">${ic("restore")}</span>` : ""}</button>
       <div class="lbpop fcpop" data-pop="fc" ${pop === "fc" ? "" : "hidden"}>${broke ? restoreBox(broke) : ""}<h3>Coming up · next 7 days</h3>
         <div class="fcbars">${fc.map((d, i) => `<div class="fcd ${i === 0 ? "today" : ""}" title="${d.n} marker${d.n === 1 ? "" : "s"} due ${i === 0 ? "today" : d.day.toLocaleDateString(undefined, { weekday: "long" })}"><b>${d.n || ""}</b><i style="height:${d.n ? Math.max(8, Math.round(56 * d.n / fcMax)) : 3}px"></i><small>${i === 0 ? "Today" : d.day.toLocaleDateString(undefined, { weekday: "narrow" })}</small></div>`).join("")}</div>
         <div class="note">${studiedOn(Date.now()) ? "Today is done. " : ""}Each time you get one right, it comes back later: a day, then a few days, then a week.</div></div></div>`}</div>
@@ -440,7 +440,7 @@ function layout() {
 /** How big each item is next to the newest note: recent work is drawn largest and every step back in time shrinks. */
 const SIZE = [1, 0.8, 0.71, 0.63, 0.56], MORE_SIZE = 0.84;
 /** How far each item reaches over the center circle, as a share of its width: most at the top, fading to none at
- *  the bottom so folders never cover the hub's Import and Blank page buttons. */
+ *  the bottom so folders never cover the hub's two buttons. */
 const OVERLAP = 0.14;
 /** A folder holding a lot grows a little (on a log scale, so 300 notes is not 30 times 10): it reads as fuller without
  *  ever outgrowing the cards for more recent work by much. Loose cards are one note each and never change. */
@@ -708,7 +708,7 @@ function sizeDial() {
   // the dial is small, so the dial gets nearly all the height.
   const morning = $("#morning")!;
   morning.style.setProperty("--mh", morning.offsetHeight + "px");
-  const w = st.clientWidth - 32, h = st.clientHeight - morning.offsetHeight * TUCK - 54;
+  const w = st.clientWidth - 32, h = st.clientHeight - morning.offsetHeight * TUCK - (isFresh() ? 116 : 54); // the row under the dial, or Show everything
   const mw = (sz: number) => Math.max(120, Math.min(250, sz * 0.33));
   const rise = (W: number) => (W / 13) * (1.6 + (MAXFILES - 1) * 2) - W * 0.74 * 0.16;
   let size = Math.max(300, Math.min(w, 940));
