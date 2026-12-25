@@ -1,6 +1,6 @@
 /* Accessibility (WCAG 2.1 A and AA, by axe-core) on home, Settings, a note, Review, exam dates, cram and review games, in every app theme, light and dark:
    colour contrast, labels, alt text, roles. Then every study sheet, Crew, Classes and the marker card, with the words over their scenery measured too. Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const fs = require("fs");

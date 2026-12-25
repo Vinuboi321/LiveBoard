@@ -14,7 +14,7 @@
      and the game screens have no WCAG A/AA problems in roles, names and structure (axe), at phone and
    desktop sizes, light and dark. Colour contrast on these screens is checked in tests/a11y.cjs, with the look.
    Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const fs = require("fs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const axe = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");

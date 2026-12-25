@@ -107,7 +107,7 @@ const checks = {
   /* a question in the starter note takes that note along, and doesn't leave two starter notes */
   async starter(b, ok) {
     const { p, asked, fake } = await open(b, { user: id(4) });
-    await p.click("#info .openlink"); await p.waitForSelector("#editor .pin"); await p.click("#editor .pin"); await p.waitForSelector(".mws");
+    await p.click(".folder.open .file.solo"); await p.waitForSelector("#editor .pin"); await p.click("#editor .pin"); await p.waitForSelector(".mws");
     await ask(p, "Why does that happen?");
     await p.waitForSelector(".mws #sGoogle"); await p.check(".mws #sAgree"); await p.click(".mws #sGoogle");
     await p.waitForSelector(".claimbar"); await p.click("#clYes");

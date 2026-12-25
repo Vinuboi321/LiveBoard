@@ -51,31 +51,15 @@ async function welcome(p, pick) {
       await p.click("#tourSelect"); await until(p, /Place a marker/);
     }
     await p.click(".floatbtn.place"); await until(p, /Tell it what you want/);
-    await p.click("#tourRemind"); await until(p, /Saved with/);
-    const m = await p.evaluate(() => [...document.querySelectorAll("#editor [data-pin]")].length);
-    ok(m === 1, `the marker is real, placed on the note ${tag}`);
-    await p.click("#tourNext"); await until(p, /Every tool is in the marker/);
-    ok(await p.evaluate(() => !!document.querySelector(".mws .toolarc") && !document.querySelector("#tour").classList.contains("nohole")), `it shows the marker's tool arc ${tag}`);
-    await p.click("#tourArc"); await p.waitForTimeout(400);
-    ok(await p.getAttribute('.mws .toolarc [data-tab="draw"]', "aria-selected") === "true", `"Spin to Draw" turns the arc to Draw ${tag}`);
-    await p.click("#tourNext"); await until(p, /How well you know it/);
-    await p.click("#tourNext"); await until(p, /Your marker is on the page/);
-    ok(await p.waitForSelector(".mws", { state: "detached", timeout: 2000 }).then(() => true, () => false), `Next closes the marker box ${tag}`);
-    await p.click("#tourNext"); await until(p, /One button for the page/);
-    await p.click("#tourNext"); await until(p, /Back to the dial/);
-    await p.click("#tourHome"); await until(p, /Your markers lead|Recall/);
-    if (/Your markers lead/.test(await title(p))) { ok(await p.isVisible(".mrail"), `back home, it shows the markers leading the home screen ${tag}`); await p.click("#tourNext"); await until(p, /pinned|Recall/); }
-    if (/pinned/.test(await title(p))) { ok(!!(await p.$("#mPin")) && !(await p.evaluate(() => document.querySelector("#tour").classList.contains("nohole"))), `it points out the latest-marker pin on the dial ${tag}`); await p.click("#tourNext"); await until(p, /Recall/); }
-    ok(await p.isVisible("#recallSlip"), `it reaches Recall on the home screen ${tag}`);
-    // then a stop for each part of the home screen; what isn't on this screen is skipped
-    const seen = [];
-    for (let i = 0; i < 12 && !(await p.$("#tourFinish")); i++) {
-      await p.click("#tourNext"); await p.waitForTimeout(700);
-      seen.push([await p.textContent("#tourTitle"), await p.evaluate(() => !document.querySelector("#tour").classList.contains("nohole"))]);
-    }
-    const titles = seen.map(x => x[0]);
-    ok(["Your learning map", "The dial is time", "Study together", "Settings"].every(t => titles.includes(t)) && titles.length <= 5, `then a few stops: the learning map, the dial and Settings (${titles.join(" / ")}) ${tag}`);
-    ok(seen.every(([, hole]) => hole), `every stop spotlights what it's about ${tag}`);
+    await p.click("#tourRemind"); await until(p, /Your marker is on the page/);
+    ok(await p.evaluate(() => document.querySelectorAll("#editor [data-pin]").length) === 1, `the marker is real, placed on the note ${tag}`);
+    await p.click("#tourHome"); await until(p, /Now make your own/); await p.waitForTimeout(600);
+    const end = await p.evaluate(() => {
+      const card = document.querySelector(".tourcard").getBoundingClientRect(), hits = [...document.querySelectorAll(".hbtn")].map(b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height * .6)); });
+      return { hits, card: card.top >= 0 && card.bottom <= innerHeight && card.left >= 0 && card.right <= innerWidth, hole: !document.querySelector("#tour").classList.contains("nohole"), n: document.querySelectorAll(".tourdots i").length };
+    });
+    ok(end.hits.length === 2 && end.hits.every(Boolean) && end.card && end.hole, `it ends at the two buttons, lit and free to press ${tag} ${JSON.stringify(end)}`);
+    ok(end.n === 6, `in six short steps ${tag}`);
     await p.click("#tourFinish"); await p.waitForSelector("#tour", { state: "detached" });
     ok(await p.evaluate(() => localStorage.getItem("lb-toured")) === "1", `finishing marks it done ${tag}`);
     await p.reload(); await p.waitForSelector("#dial"); await p.waitForTimeout(1500);
@@ -83,7 +67,9 @@ async function welcome(p, pick) {
     // replay from Settings
     await p.click("#settingsBtn"); await p.click("#sTour"); await p.waitForSelector("#tourGo");
     ok(true, `Settings → Help → Take the marker tour runs it again ${tag}`);
-    await p.click("#tourSkip"); await p.waitForSelector("#tour", { state: "detached" });
+    // pressing one of the buttons is the end of the tour too
+    await p.click("#tourGo"); await until(p, /Select a sentence/); await p.click("#tourSkip"); await p.waitForSelector("#dial"); await p.waitForSelector("#tour", { state: "detached" });
+    ok(await p.isVisible(".hbtn[data-act='blank']") && await p.isVisible(".hbtn[data-act='import']"), `skipping half way lands at the two buttons too ${tag}`);
     await ctx.close();
   }
 

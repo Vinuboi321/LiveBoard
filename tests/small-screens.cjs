@@ -235,19 +235,13 @@ async function home(b, width, height) {
 
 async function fresh(b, width, height) {
   const at = `at ${width}x${height}`, { ctx, p } = await open(b, width, height, { empty: true });
-  const l = await p.evaluate(() => {
-    const r = q => document.querySelector(q).getBoundingClientRect(), cross = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
-    const word = r(".folder.addf .addbtn span"), hub = r("#hub"), d = Math.hypot(word.left + word.width / 2 - hub.left - hub.width / 2, word.top + word.height / 2 - hub.top - hub.height / 2);
-    return { word: d > hub.width / 2, wordOn: word.left >= 0 && word.right <= innerWidth, first: !!document.querySelector("#firstNote"), covers: [...document.querySelectorAll(".hbtn")].some(h => cross(h.getBoundingClientRect(), r("#firstNote"))), says: document.querySelector("#info").textContent };
-  });
-  ok(l.word && l.wordOn, `on an empty dial “New folder” is beside the hub, not over it ${at}`);
-  ok(l.first && !l.covers && /Start with a note/.test(l.says), `an empty dial leads with the first note ${at}`);
+  const s = await small(p, ".hbtn, #showAll"); ok(!s.length && !(await p.$(".folder")), `an empty dial is the two buttons in the middle, each a full-size tap ${at}` + (s.length ? ": " + s.join(", ") : ""));
   await p.evaluate(() => document.querySelector("#dial").dispatchEvent(new WheelEvent("wheel", { deltaY: 200, bubbles: true, cancelable: true }))); await p.waitForTimeout(300);
-  ok(/Start with a note/.test(await p.textContent("#info")), `turning an empty dial goes nowhere ${at}`);
-  await p.locator(".folder.addf .addbtn").click(); await p.waitForSelector(".fedit"); await p.waitForTimeout(200);
-  const s = await small(p, ".fe-sw"); ok(!s.length, `folder colours take a 44px tap ${at}` + (s.length ? ": " + s.join(", ") : ""));
+  ok(await p.isVisible(".hbtn[data-act='blank']"), `turning an empty dial goes nowhere ${at}`);
+  await p.click("#showAll"); await p.locator(".folder.addf .addbtn").click(); await p.waitForSelector(".fedit"); await p.waitForTimeout(200);
+  const sw = await small(p, ".fe-sw"); ok(!sw.length, `folder colours take a 44px tap ${at}` + (sw.length ? ": " + sw.join(", ") : ""));
   await p.keyboard.press("Escape"); await p.waitForSelector(".fedit", { state: "detached" });
-  await p.locator("#firstNote").click(); await p.waitForSelector(".ProseMirror"); await p.waitForTimeout(400);
+  await p.locator(".hbtn[data-act='blank']").click(); await p.waitForSelector(".ProseMirror"); await p.waitForTimeout(400);
   const n = await p.evaluate(() => { const s = document.querySelector("#editor p").getBoundingClientRect(), h = document.querySelector("#hint").getBoundingClientRect(); return { top: Math.round(s.top), under: h.top >= document.querySelector("#ewrap").getBoundingClientRect().bottom, h: innerHeight }; });
   ok(n.under && (n.h < 800 || n.top <= n.h / 3), `the first note opens ready to write, with the tip under the page ${at} (${n.top}px)`);
   await ctx.close();

@@ -3,7 +3,7 @@
    part of a button opens that button. One page is resized, not reloaded. Then one menu at a time: opening any pop-up on
    the top line, on home or on a note closes the one that was open. And the first paint, before the script has run, fits a phone.
    Part of `npm test`. ENGINE=webkit runs it in Safari's engine. */
-const pw = require("playwright");
+const pw = require("./helpers/all.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/", PILOT = process.env.PILOT_URL || "http://localhost:4175/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };

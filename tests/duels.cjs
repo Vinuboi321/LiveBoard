@@ -10,7 +10,7 @@
      the profiles: Gus's week up close, his marker map once he shares it; a page finished; a Pro note review of it; and a
      study crew: Fran's invite link and QR code, Gus joining from it, and Fran removing him after confirming.
    Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const { FakeClasses } = require("./fake-classes.cjs");
 const { FakeChallenges } = require("./fake-challenges.cjs");

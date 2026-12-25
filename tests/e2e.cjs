@@ -1,6 +1,6 @@
 // End-to-end check of LiveBoard against `vite preview` with the AI endpoint mocked.
 // Usage: npx vite preview --port 4173 & node tests/e2e.cjs
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const fs = require("fs");
 const path = require("path");
 const OUT = process.env.SHOTS || path.join(__dirname, "shots");
@@ -50,7 +50,7 @@ const quizAsks = [];
     await p.screenshot({ path: `${OUT}/01-home.png` });
     check((await p.$$("#dial .folder")).length >= 1, "home shows the welcome note on the dial");
 
-    await p.click("#info .openlink");
+    await p.press("#dial", "Enter");
     await p.waitForSelector("#editor .pin");
     await p.screenshot({ path: `${OUT}/02-welcome.png` });
     await p.click("#editor .pin");
@@ -255,7 +255,7 @@ const quizAsks = [];
     }
 
     // free markers: drop anywhere, drag, and connect with a string
-    await p.click("#info .openlink");
+    await p.press("#dial", "Enter");
     await p.waitForSelector("#editor .ProseMirror");
     await p.waitForTimeout(300);
     await p.click("#dropBtn");
@@ -318,7 +318,7 @@ const quizAsks = [];
     await p.waitForTimeout(800);
     await p.screenshot({ path: `${OUT}/07-phone-home.png` });
     check(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), "phone: no sideways scroll on home");
-    await p.click("#info .openlink");
+    await p.press("#dial", "Enter");
     await p.waitForSelector("#editor .pin");
     await p.click("#editor .pin");
     await p.waitForSelector(".mws");
@@ -380,7 +380,7 @@ const quizAsks = [];
     await p.evaluate(() => localStorage.removeItem("lb-pro"));
     await p.reload(); await p.waitForSelector("#dial .folder"); await p.waitForTimeout(900);
 
-    await p.click("#info .openlink");
+    await p.press("#dial", "Enter");
     await p.waitForSelector("#editor .pin");
     await p.waitForTimeout(700);
     check((await p.$$("#rail .rdot:not(.ghost)")).length === 1 && (await p.getAttribute("#rail .rdot:not(.ghost)", "data-mastery")) === "0" && /1 marker · 0 mastered/.test(await p.textContent("#mcount")), "the note shows how its markers stand, in the margin and under the title");
@@ -444,7 +444,7 @@ const quizAsks = [];
     await p.click("#doneBtn");
     await p.waitForSelector("#recallSheet", { state: "detached" });
     await p.waitForTimeout(500);
-    await p.click("#info .openlink");
+    await p.press("#dial", "Enter");
     await p.waitForSelector("#editor .pin");
 
 

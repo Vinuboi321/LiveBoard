@@ -29,7 +29,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.goto(BASE);
   await p.waitForSelector("#dial");
   // the welcome note has a marker to start from
-  await p.click("#info .openlink");
+  await p.click(".folder.open .file.solo");
   await p.waitForSelector("#editor .pin");
   const sourceId = await p.evaluate(() => location.hash.replace("#note-", ""));
   await p.click("#editor .pin");

@@ -1,7 +1,7 @@
 // Checks for the reliability fixes: strict backup restore, markers that keep their thinking when their passage is deleted,
 // exam-date reminders, the sandboxed calculator and the all-due recall default.
 // Usage: npx vite preview --port 4173 & node tests/safety.cjs
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const fs = require("fs"), os = require("os"), path = require("path");
 const BASE = process.env.BASE || "http://localhost:4173";
 

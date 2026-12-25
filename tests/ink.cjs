@@ -35,7 +35,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
 
   await p.goto(BASE);
   await p.waitForSelector("#dial");
-  await p.click("#info .openlink");
+  await p.click(".folder.open .file.solo");
   await p.waitForSelector("#editor .ProseMirror"); await p.waitForTimeout(900); // the page is still swinging in: measure it once it has landed
   const box = await (await p.$("#ewrap")).boundingBox();
   const X = box.x + 80, Y = box.y + box.height - 60;
@@ -178,7 +178,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await ip.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await ip.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
   await ip.goto(BASE); await ip.waitForSelector("#dial");
-  await ip.tap("#info .openlink"); await ip.waitForSelector("#editor .ProseMirror");
+  await ip.tap(".folder.open .file.solo"); await ip.waitForSelector("#editor .ProseMirror");
   await ip.waitForTimeout(300);
   ok(await ip.$eval("#editor .ProseMirror", e => e.getAttribute("contenteditable")) === "false", "on an iPad a note opens with its text locked, so the very first pencil stroke is ink, not Scribble");
   await ip.tap("#editor p");

@@ -10,7 +10,7 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { buildSync } = require("esbuild");
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 
 const errs = [];

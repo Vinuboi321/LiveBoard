@@ -1,7 +1,7 @@
 // Sync and account checks against a fake Supabase: offline edits survive restarts and sign-out, accounts stay separate,
 // two devices editing one note keep both versions, and signed-out notes are only moved into an account when asked.
 // Usage: npm run build:synctest && npx vite preview --outDir dist-synctest --port 4174 & node tests/sync.cjs
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const BASE = process.env.SYNC_BASE || "http://localhost:4174";
 const KEY = "sb-sb-auth-token"; // supabase-js storage key for http://sb.test

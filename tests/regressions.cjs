@@ -1,6 +1,6 @@
 // Regression checks for reported bugs and the marker features built on them.
 // Usage: npx vite preview --port 4173 & node tests/regressions.cjs
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const BASE = process.env.BASE || "http://localhost:4173";
 
 /** Marks today's automatic recall as already shown, so it doesn't open over what a check is looking at. */
@@ -487,7 +487,7 @@ const noAutoRecall = () => { try { const d = new Date(); localStorage.setItem("l
 
   // touch screens (iPad): hover styles are off, and what a mouse gets by resting has another way in
   {
-    const { devices } = require("playwright");
+    const { devices } = require("./helpers/all.cjs");
     const c3 = await b.newContext({ ...devices["iPad Pro 11 landscape"], serviceWorkers: "block" });
     await c3.addInitScript(noAutoRecall); // recall opening by itself is checked on its own
     await c3.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); } catch {} }); // the role picker is covered on its own

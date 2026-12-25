@@ -25,13 +25,14 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     ok(!(await p.$(".welcome")), `the first run asks nothing: there's one personal account ${tag}`);
     ok(await p.evaluate(() => localStorage.getItem("liveboard-role")) === "student", `and it's kept as the personal account ${tag}`);
     await p.waitForSelector("#tourGo");
-    ok((await p.$$(".tourdots i")).length === 19, `the marker tour starts on the first run: mostly markers, then a few home stops, ending on the Feedback button (${(await p.$$(".tourdots i")).length} steps) ${tag}`);
+    ok((await p.$$(".tourdots i")).length === 6, `the marker tour starts on the first run, and is short (${(await p.$$(".tourdots i")).length} steps) ${tag}`);
     await p.click("#tourSkip"); await p.waitForSelector("#tour", { state: "detached" }); await p.waitForTimeout(600);
 
     // the core is there
-    for (const [sel, what] of [["#dial", "the time dial"], [".hbtn[data-act='import']", "Import"], [".hbtn[data-act='blank']", "Blank page"], ["#settingsBtn", "Settings"]]) ok(await shown(p, sel), `${what} is there ${tag}`);
-    if (w > 600) { ok(await shown(p, "#searchBtn"), `Search is there ${tag}`); ok(await shown(p, ".streakchip"), `the streak is there ${tag}`); }
-    // the whole app is there now, except the developer switch
+    for (const [sel, what] of [["#dial", "the time dial"], [".hbtn[data-act='import']", "Import"], [".hbtn[data-act='blank']", "New note"], ["#settingsBtn", "Settings"]]) ok(await shown(p, sel), `${what} is there ${tag}`);
+    if (w > 600) { ok(await shown(p, "#searchBtn"), `Search is there ${tag}`); }
+    // the whole app is there, one press away for someone with no notes yet, except the developer switch
+    await p.click("#showAll"); await p.waitForTimeout(300);
     if (w > 600) for (const [sel, what] of [["#focusBtn", "Focus"], ["#discussionJoin", "Classes"]]) ok(await shown(p, sel), `${what} is there ${tag}`);
     ok(!(await p.$("#devSwitch")) || !(await shown(p, "#devSwitch")), `the developer switch is hidden ${tag}`);
     // feedback
