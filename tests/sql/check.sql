@@ -558,4 +558,7 @@ reset role;
 -- study crews from an invite link
 \ir crews.sql
 
+-- PDFs kept online
+\ir files.sql
+
 \echo 'ALL SQL CHECKS PASS'
