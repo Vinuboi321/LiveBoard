@@ -98,7 +98,7 @@ export async function summarizeLecture(o: { text: string; title: string; courseI
   };
   const html = `${summary.overview ? `<p><em>${esc(summary.overview)}</em></p>` : ""}
 ${summary.sections.map(s => `<h2>${esc(s.heading)}</h2><ul>${s.points.map(p => `<li><p>${point(p)}</p></li>`).join("")}</ul>`).join("\n")}
-<p></p><p><strong>Markers were placed on the passages that matter most.</strong> Tap a dot to see why, and they'll come up in Recall.</p>`;
+<p></p><p><strong>Markers were placed on the passages that matter most.</strong> Tap one to see why, and they'll come up in Recall.</p>`;
   for (const m of markers) { state.markers.set(m.id, m); await putMarker(m); }
   await putNote({ ...n, html, plain: htmlText(html) });
   return { noteId: n.id, summary, markers: markers.length, byAI };

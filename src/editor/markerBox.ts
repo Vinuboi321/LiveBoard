@@ -7,7 +7,7 @@ import { course, courseName, liveMarkers, liveNotes, newMarker, newNote, note, p
 import type { Marker, MarkerType, Mastery, Note, Paper, ThreadMsg } from "../types";
 import { $, agoLong, armButton, DAY, debounce, esc, htmlText, keyScroll, toast } from "../util";
 import { repaintAll, setOpenMarker } from "./extensions";
-import { inkState, inkVars, sealSVG, TYPE_NAME } from "./markerInk";
+import { GOT, inkState, inkVars, sealSVG, TYPE_NAME, type InkState } from "./markerInk";
 import { getRole } from "../role";
 import { openFocus } from "../session";
 import { applyFormat, type Fmt, contextAround, insertOutput, pdfLayer, removeMarkerFromDoc, reattachAtEnd, restoreOutput, scrollToOutput } from "./ops";
@@ -59,7 +59,7 @@ function kick(el: Element | null | undefined, cls: string) {
   if (!el) return;
   el.classList.remove(cls); void (el as HTMLElement).offsetWidth; el.classList.add(cls);
 }
-/** A small burst of sparks from an element, in the marker's colour: for the moments worth marking (kept, inserted, mastered). */
+/** A small burst of sparks from an element, in the marker's colour: for something it wrote going into the note. */
 function burst(from: Element | null | undefined) {
   if (!from || still()) return;
   const r = from.getBoundingClientRect(), b = document.createElement("div");
@@ -78,6 +78,8 @@ let reopenTab: Tab | null = null; // shown at the top of the Calculate tab after
 let openNoteFn: (id: string) => void = () => {};
 export const setOpenNote = (fn: (id: string) => void) => { openNoteFn = fn; };
 export const boxOpen = () => !!ws;
+/** The marker whose card is open, if one is. */
+export const openMarker = () => (ws && current ? current.id : null);
 /** True once the AI is known to be connected. Until then, quick actions stick to what works offline. */
 export const aiAvailable = () => aiOn === true;
 /** Type a request into the open marker, as if the student had (used by the one-tap actions on selected text). */
@@ -132,8 +134,6 @@ export function openBox(id: string, anchorEl?: Element | null, startTab?: Tab) {
   if (matchMedia("(pointer: fine)").matches) setTimeout(() => (ws?.querySelector<HTMLElement>("[data-autofocus]"))?.focus({ preventScroll: true }), 40);
 }
 
-/** A note's row of markers (fingerprint in study.ts) drawn as the seals on its page, each filled as far as it's learned. */
-export const sealRow = (html: string) => html.replace(/<i data-type="(\w+)" data-mastery="(\d)"([^>]*)><\/i>/g, (_, t, k, rest) => `<i data-type="${t}" data-mastery="${k}"${rest}>${sealSVG(t as MarkerType, k)}</i>`);
 
 /* ---------- the card: opens out of its marker, floats over the page, can be dragged by its header ---------- */
 const pinEl = (id: string) => pdfLayer()?.pinEl(id) || document.querySelector<HTMLElement>(`#editor .pin[data-pin="${CSS.escape(id)}"]`);
@@ -301,25 +301,25 @@ function render() {
   ws.dataset.mid = m.id; ws.dataset.tl = String(m.thread.length);
   const n = note(m.noteId);
   const linkCount = (m.links || []).length + (m.linkNoteId ? 1 : 0);
-  // the ink in the head's seal rises (or falls) from where it was before this draw
+  // the ink in the head's sign, and under the words, runs on from where it was before this draw
   const level = inkState(m), levelWas = same ? ws.dataset.level || "" : "";
   ws.dataset.level = level;
   ws.dataset.type = m.type;
   ws.innerHTML = `
     <button class="wsgrab" id="mGrab" aria-label="Drag to move" title="Drag to move"><i></i></button>
     <div class="wshead">
-      <span class="eyebrow"><i class="wsseal big${levelWas && levelWas !== level ? " rose" : ""}" data-mastery="${m.mastery}" data-was="${levelWas}">${sealSVG(m.type, level)}</i>${TYPE_INFO[m.type].label}</span>
+      <span class="eyebrow"><i class="wsseal big${levelWas && levelWas !== level ? " rose" : ""}" data-mastery="${m.mastery}" style="--was:${levelWas === "2" ? 100 : levelWas === "1" ? 46 : 0}">${sealSVG(m.type, level)}</i>${TYPE_INFO[m.type].label}</span>
       <button class="textlink" id="mCompare" title="Compare two markers side by side">Compare ⇄</button>
       <button class="mx" id="mClose" aria-label="Close marker">×</button>
     </div>
     <div class="wsanchor">
       ${m.detachedAt ? `<div class="detached" role="status"><b>Source removed.</b> The ${m.text ? "passage" : "point"} this marker sat on was deleted from the note. Everything in the marker is kept.<div class="wsrow"><button class="btn2" id="mReattach">Put back at the end of the note</button><button class="textlink danger" id="mForget">Delete marker</button></div></div>` : ""}
-      ${m.text ? `<blockquote>${m.pdf && m.pdf.rects.length === 1 && !m.pdf.rects[0][2] ? `<small class="readfrom">Read from the page</small>` : ""}<span class="wsmark" style="${inkVars(m.type, level)}">${esc(m.text)}</span></blockquote>` : `<blockquote class="blank">${reading.has(m.id) ? `<span class="readingdots" role="status">Reading this part of the page…</span>` : m.pdf ? "No words right here, like a picture or diagram." : m.ink?.length ? "Your handwriting here." : isFree(m.id) ? "A free point on your page." : "A blank point in your note."}${reading.has(m.id) ? "" : " Write, draft or generate here."}</blockquote>`}
+      ${m.text ? `<blockquote>${m.pdf && m.pdf.rects.length === 1 && !m.pdf.rects[0][2] ? `<small class="readfrom">Read from the page</small>` : ""}<span class="wsmark${levelWas && levelWas !== level ? " rose" : ""}" style="${inkVars(m.type, level)};--was:${levelWas ? GOT[levelWas as InkState] * 100 : 0}%">${esc(m.text)}</span></blockquote>` : `<blockquote class="blank">${reading.has(m.id) ? `<span class="readingdots" role="status">Reading this part of the page…</span>` : m.pdf ? "No words right here, like a picture or diagram." : m.ink?.length ? "Your handwriting here." : isFree(m.id) ? "A free point on your page." : "A blank point in your note."}${reading.has(m.id) ? "" : " Write, draft or generate here."}</blockquote>`}
       <div class="wsmeta"><span>Anchored in ${esc(n?.title || "this note")}${n?.from && note(n.from.note) && !note(n.from.note)!.deleted ? `, a page from <button class="trail" data-trail="${n.from.marker}" data-note="${n.from.note}">${esc(note(n.from.note)!.title)}</button>` : ""}</span><span>${esc(courseName(n?.courseId))}</span><span>Placed ${agoLong(m.createdAt)}</span></div>
       ${m.closedAt ? `<div class="closedout" role="status"><i aria-hidden="true">✓</i><span><b>Closed out ${new Date(m.closedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}.</b> Out of recall and off your home page, kept in your learning map.</span><button class="btn2" id="mReopen">Reopen</button></div>` : ""}
       <div class="wschips">${mastOpen
-        ? `<span class="mastpick" role="radiogroup" aria-label="How well you know this">${MASTERY.map((l, i) => `<button role="radio" data-mast="${i}" data-mastery="${i}" aria-checked="${i === m.mastery}"><i class="wsseal" data-mastery="${i}">${sealSVG(m.type)}</i>${l}</button>`).join("")}</span>`
-        : `<button class="chipm status" id="mMast" data-mastery="${m.mastery}" aria-haspopup="true" aria-expanded="false" title="Change how well you know this"><i class="wsseal" data-mastery="${m.mastery}">${sealSVG(m.type)}</i>${MASTERY[m.mastery]}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}${m.recallOff ? `<span class="chipm off">Not in recall</span>` : `<span class="chipm">Review ${m.due <= Date.now() ? "due now" : new Date(m.due).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>`}${linkCount ? `<span class="chipm">${linkCount} link${linkCount > 1 ? "s" : ""}</span>` : ""}</div>
+        ? `<span class="mastpick" role="radiogroup" aria-label="How well you know this">${MASTERY.map((l, i) => `<button role="radio" data-mast="${i}" data-mastery="${i}" aria-checked="${i === m.mastery}"><i class="wsseal" data-mastery="${i}">${sealSVG(m.type, String(i) as InkState)}</i>${l}</button>`).join("")}</span>`
+        : `<button class="chipm status" id="mMast" data-mastery="${m.mastery}" aria-haspopup="true" aria-expanded="false" title="Change how well you know this">${MASTERY[m.mastery]}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}${m.recallOff ? `<span class="chipm off">Not in recall</span>` : `<span class="chipm">Review ${m.due <= Date.now() ? "due now" : new Date(m.due).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>`}${linkCount ? `<span class="chipm">${linkCount} link${linkCount > 1 ? "s" : ""}</span>` : ""}</div>
     </div>
     <nav class="wstabs toolarc" role="tablist" aria-label="Marker tools">${TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}"><i class="tic">${TOOL_ICON[k]}</i><span>${l}</span></button>`).join("")}</nav>
     <div class="wsbody" id="wsBody" role="tabpanel">${body()}</div>
@@ -388,13 +388,12 @@ function bindCommon() {
   const mast = $("#mMast", ws);
   if (mast) mast.onclick = () => { mastOpen = true; render(); ws?.querySelector<HTMLElement>('.mastpick [aria-checked="true"]')?.focus(); };
   ws.querySelectorAll<HTMLButtonElement>(".mastpick [data-mast]").forEach(b => {
-    b.onclick = () => { const v = Number(b.dataset.mast) as Mastery, was = current?.mastery; mastOpen = false; if (v === 2 && was !== 2) burst(b); if (v === was) render(); else update({ mastery: v }); };
+    b.onclick = () => { const v = Number(b.dataset.mast) as Mastery, was = current?.mastery; mastOpen = false; if (v === was) render(); else update({ mastery: v }); };
     b.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); mastOpen = false; render(); ws?.querySelector<HTMLElement>("#mMast")?.focus(); } };
   });
   // closing out: for a marker you're finished with but don't want to lose
   const fin = $("#mFinish", ws);
   if (fin) fin.onclick = async () => {
-    burst(fin);
     await update({ closedAt: Date.now() });
     toast("Closed out. It's kept in your learning map.");
     setTimeout(() => { if (current?.id === id) closeBox(); }, 650);
@@ -865,7 +864,7 @@ function bindTab() {
     const on = $("#rcOn", ws) as HTMLInputElement, q = $("#rcQ", ws) as HTMLTextAreaElement, a = $("#rcA", ws) as HTMLTextAreaElement;
     on.onchange = () => update({ recallOff: !on.checked });
     q.oninput = a.oninput = () => saveQA(q.value.trim(), a.value.trim());
-    ws.querySelectorAll<HTMLButtonElement>(".mastery button").forEach(b => b.onclick = () => { if (b.dataset.m === "2" && m.mastery !== 2) burst(b); update({ mastery: Number(b.dataset.m) as Mastery }); });
+    ws.querySelectorAll<HTMLButtonElement>(".mastery button").forEach(b => b.onclick = () => { update({ mastery: Number(b.dataset.m) as Mastery }); });
     ws.querySelectorAll<HTMLButtonElement>("[data-in]").forEach(b => b.onclick = () => {
       const d = Number(b.dataset.in);
       const at = d === 0 ? Date.now() - 1000 : (() => { const x = new Date(Date.now() + d * DAY); x.setHours(8, 0, 0, 0); return x.getTime(); })();

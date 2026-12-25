@@ -59,7 +59,7 @@ async function welcome(p, pick) {
     await p.click("#tourArc"); await p.waitForTimeout(400);
     ok(await p.getAttribute('.mws .toolarc [data-tab="draw"]', "aria-selected") === "true", `"Spin to Draw" turns the arc to Draw ${tag}`);
     await p.click("#tourNext"); await until(p, /How well you know it/);
-    await p.click("#tourNext"); await until(p, /dot/);
+    await p.click("#tourNext"); await until(p, /A marker is one line/);
     ok(await p.waitForSelector(".mws", { state: "detached", timeout: 2000 }).then(() => true, () => false), `Next closes the marker box ${tag}`);
     await p.click("#tourNext"); await until(p, /One button for the page/);
     await p.click("#tourNext"); await until(p, /Back to the dial/);

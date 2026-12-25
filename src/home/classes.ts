@@ -43,8 +43,8 @@ const linked = (c: MyClass): Course | undefined => {
 };
 const colorOf = (c: MyClass) => { const lc = linked(c); return lc ? safeColor(lc.color) : hashColor(c.name); };
 const live = (c: MyClass) => teachingOn() && !!c.liveRoom;
-/** A status the way markers show it: the seal empty, half full or full. */
-const seal = (s: InkState) => `<li><i class="wsseal inked" data-mastery="${s}">${sealSVG("note", s)}</i>`;
+/** A status the way markers show it: a thin line, half inked, or full. */
+const seal = (s: InkState) => `<li><i class="wsseal" style="--tc:var(--t-note)">${sealSVG("note", s)}</i>`;
 
 export function renderClasses(root: HTMLElement, h: Handlers): () => void {
   let alive = true;
