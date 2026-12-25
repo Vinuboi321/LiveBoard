@@ -3,7 +3,7 @@
    tapped, that never touches a question the student wrote.
    SHOTS=/some/dir saves screenshots. BROWSER=webkit runs it in WebKit. */
 const pw = require("playwright"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path");
-const BASE = process.env.BASE_URL || process.env.BASE || "http://localhost:4173/", SHOTS = process.env.SHOTS || "";
+const BASE = process.env.BASE_URL || process.env.BASE || "http://localhost:4173/", SYNC = process.env.SYNC_URL || "http://localhost:4174", SHOTS = process.env.SHOTS || "";
 const all = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "passages.json"), "utf8"));
 const S = "Price elasticity of demand measures how much quantity demanded changes when price changes.";
 const DAY = 864e5;
@@ -13,7 +13,7 @@ const ok = (c, msg) => { assert.ok(c, msg); console.log("ok  ", msg); n++; };
 (async () => {
   const b = await pw[process.env.BROWSER || "chromium"].launch(), errs = [];
   /** A page with this many markers due, or with `markers` put in as they are. `ai`: what the AI endpoint does. */
-  async function open(markers, { w = 1440, h = 900, dark = false, ai = null, pro = false } = {}) {
+  async function open(markers, { w = 1440, h = 900, dark = false, ai = null, pro = false, base = BASE } = {}) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", reducedMotion: "reduce", colorScheme: dark ? "dark" : "light", hasTouch: w < 1000 });
     await ctx.addInitScript(pro => {
       const d = new Date(), key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -28,7 +28,7 @@ const ok = (c, msg) => { assert.ok(c, msg); console.log("ok  ", msg); n++; };
       const body = r.request().postDataJSON(); posts.push(body);
       return ai(body, r);
     });
-    await p.goto(BASE); await p.waitForSelector("#dial", { state: "attached" });
+    await p.goto(base); await p.waitForSelector("#dial", { state: "attached" });
     const now = Date.now();
     const put = {
       courses: [{ id: "c0", name: "Economics", color: "#2EC4B6", examDate: null, updatedAt: now }],
@@ -132,6 +132,14 @@ const ok = (c, msg) => { assert.ok(c, msg); console.log("ok  ", msg); n++; };
     ok((await stored(p, "m2")).recallQ === "My own question?" && first !== q2, "a question the student wrote is never overwritten");
     await ctx.close();
   }
+
+  // ---- signed out, on a build with accounts: the questions still come, and there's nothing to tap that needs signing in
+  if (await fetch(SYNC).then(r => r.ok, () => false)) {
+    const { ctx, p, posts } = await open([{ id: "a", text: S }], { base: SYNC, ai: (_, r) => r.abort() });
+    await start(p); await p.waitForTimeout(300);
+    ok(await text(p, ".rq") === "What does price elasticity of demand measure?" && !(await p.$("#rBetter")) && !posts.length, "signed out: a real question, no AI button, nothing sent");
+    await ctx.close();
+  } else console.log("(skipped: no accounts build at " + SYNC + ")");
 
   // ---- day one with 1, 3 and 30 markers
   for (const k of [1, 3, 30]) {

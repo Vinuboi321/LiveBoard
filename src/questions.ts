@@ -148,7 +148,7 @@ const VERBS: Record<string, string> = Object.fromEntries((
   "measure describe represent explain produce convert require contain involve include:- provide regulate control increase decrease reduce raise lower store transport carry:carried allow prevent protect break:broke bind:bound attach release absorb create form generate determine predict state show:showed " +
   "indicate compare combine cause affect trigger activate inhibit block stimulate maintain support connect link separate divide convey encode assemble direct replace remove add transfer transmit catalyze synthesize digest filter pump detect express define specify assume imply:implied ensure guarantee " +
   "minimize maximize equal:- return sort search map track limit restrict expand shift divide multiply:multiplied abolish establish end begin:began ban grant tax unite spread:spread found invade defeat sign lead:led favor oppose promote encourage discourage emphasize argue claim propose introduce reject reveal eat:ate make:made hold:held erode kill lack pair process sell:sold buy:bought cover face follow surround line coat engulf resist attack distribute insulate dissociate:- judge:- organize ignore lack accelerate advocate depict portray illustrate invent discover say:said resemble write:wrote paint compose publish crown converge diverge " +
-  "build:built send:sent use win:won lose:lost teach:taught help enable help mark reflect capture summarize influence shape drive:drove power supply:supplied improve weaken strengthen slow speed:sped cool heat warm dissolve oxidize reduce donate accept share attract repel split:split join fuse signal secrete"
+  "build:built send:sent use win:won lose:lost teach:taught help enable help mark reflect capture summarize influence shape drive:drove power supply:supplied improve weaken strengthen slow speed:sped cool heat warm dissolve oxidize reduce donate accept share attract repel split:split join fuse signal secrete symbolize symbolise signify neutralize neutralise organise minimise maximise catalyse synthesise oxidise summarise emphasise favour evoke foreshadow"
 ).split(" ").map(v => { const [b, p] = v.split(":"); return [b, p && p !== "-" ? p : b.endsWith("e") ? b + "d" : /[^aeiou]y$/.test(b) ? b.slice(0, -1) + "ied" : /^(stop|transfer|ban|map|control|transmit)$/.test(b) ? b + b.slice(-1) + "ed" : b + "ed"]; }));
 const third = (b: string) => (/(?:s|sh|ch|x|z|o)$/.test(b) ? b + "es" : /[^aeiou]y$/.test(b) ? b.slice(0, -1) + "ies" : b + "s");
 /** How each spelling of a verb is asked about: "measures" is "does … measure". */
@@ -192,7 +192,7 @@ function cut(s: string): Cut | null {
     const v = ASK.get(w);
     // "increases", "forms" and "measures" are nouns too: what comes next has to read like an object, not another verb
     const vn = ASK.get(nx);
-    if (v && !(vn && (v.aux !== "do" || vn.aux !== "do")) && !COPULA.test(nx) && !/^(?:of|has|have|can|will|may|must|to|from|by|and|or|with|in|at|on|for|when|whenever|if|across|as|until|because|over|under|between|during|through|into|onto|around|toward|towards|along|before|after|while|right|left|faster|slower|more|less|rapidly|slowly|quickly|along|up|down|out|away|together|him|himself|herself|itself|themselves|themself)$/.test(nx) && subject(subj)) {
+    if (v && !/^(?!(?:family|supply|assembly|anomaly|monopoly|butterfly|only|early|daily|monthly|yearly|elderly)$)[a-z]{3,}ly$/.test(nx) && !(vn && (v.aux !== "do" || vn.aux !== "do")) && !COPULA.test(nx) && !/^(?:of|has|have|can|will|may|must|to|from|by|and|or|with|in|at|on|for|when|whenever|if|across|as|until|because|over|under|between|during|through|into|onto|around|toward|towards|along|before|after|while|right|left|faster|slower|more|less|rapidly|slowly|quickly|along|up|down|out|away|together|him|himself|herself|itself|themselves|themself)$/.test(nx) && subject(subj)) {
       const plural = /s$/i.test(toks[i - 1][0]) && !/(?:ss|us|is)$/i.test(toks[i - 1][0]);
       if (v.aux === "do" && !plural && !/\band\b/.test(subj)) continue; // "the enzyme control": a noun, not a verb
       if (v.aux === "does" && plural && !/^(?:the|a|an)\s/i.test(subj)) continue;
@@ -423,7 +423,7 @@ function firstPart(rest: string) {
   if (next && s.split(",").length === 2 && (ASK.has(next[2].toLowerCase()) || COPULA.test(next[2]))) s = next[1];
   for (const m of s.matchAll(/(?:,\s+(?:and\s+|but\s+|then\s+)?|\s+and\s+(?:then\s+)?)([\p{L}]+)\s/gu)) {
     const v = ASK.get(m[1].toLowerCase()) || INTRANS.get(m[1].toLowerCase());
-    if (v && v.aux !== "do" && m.index! > 5) return s.slice(0, m.index);
+    if ((v && v.aux !== "do" || /^(?:is|are|was|were|has|had|did|does)$/i.test(m[1])) && m.index! > 5) return s.slice(0, m.index);
   }
   return s;
 }
@@ -500,7 +500,7 @@ function plainFact(s0: string): Try[] {
 }
 function year(s0: string): Try[] {
   const s = noStop(s0), all = [...s.matchAll(/\b(?:1[0-9]|20)\d{2}\b(?!s)(?:\s?(?:BCE?|CE|AD))?/g)];
-  if (all.length !== 1 || !/\b(?:in|on|of|by|since|until|from|after|before|around|circa)\s+(?:[A-Z][a-z]+\s+(?:\d{1,2},\s+)?)?$/.test(s.slice(0, all[0].index)) && all[0].index !== 0) return [];
+  if (all.length !== 1 || !/\b(?:in|on|of|by|since|until|from|after|before|around|circa)\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:[A-Z][a-z]+\s+(?:\d{1,2},\s+)?)?$/.test(s.slice(0, all[0].index)) && all[0].index !== 0) return [];
   const y = all[0], g = gapAt(s, y.index!, y.index! + y[0].length);
   return [{ q: `Which year? ${quoted(around(g))}`, a: y[0], form: "year", rank: 6.5 }];
 }
