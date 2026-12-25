@@ -579,6 +579,8 @@ export function makeQuestion(text: string, ctx: QContext = {}): MadeQ {
 }
 /** What the passage is about, nearest first: its heading, then the note's title. */
 const topics = (ctx: QContext) => [ctx.heading, ctx.title].map(t => clean(t || "").replace(/[.:]+$/, "")).filter(t => t && t.length <= 120 && !/^(?:untitled(?: page| note)?|new note|blank page|notes?|from a marker)$/i.test(t));
+/** Two last resorts with no word in common, so one of them never says the answer. */
+const lastResort = (answer: string) => ["What did you mark here, and why does it matter?", "Explain this passage from memory."].find((q, i) => i || !givesAway(q, answer))!;
 /** Nothing good to ask: name the topic, and keep the passage for the answer. */
 function explain(full: string, ctx: QContext): MadeQ {
   const after = clean(ctx.after || ""), words = wordsOf(full).length;
@@ -591,14 +593,14 @@ function explain(full: string, ctx: QContext): MadeQ {
     const q = words > 6 ? `Explain this in your own words: ${quoted(t)}` : `Which key point did you mark under ${quoted(t)}?`;
     if (!givesAway(q, full)) return { q, a: full, form: "explain", full, mark: null };
   }
-  return { q: "What did you mark here, and why does it matter?", a: full, form: "explain", full, mark: null };
+  return { q: lastResort(full), a: full, form: "explain", full, mark: null };
 }
 
 /** A question for an answer the student gave in their own words, or for a marker with no words at all. */
 export function explainTopic(text: string, answer: string, ctx: QContext): string {
   const short = clean(text), names = [...(short && wordsOf(short).length <= 6 ? [noStop(short)] : []), ...topics(ctx)];
   for (const t of names) for (const q of [`Explain this in your own words: ${quoted(t)}`]) if (!givesAway(q, answer)) return q;
-  return "What did you mark here, and why does it matter?";
+  return lastResort(answer);
 }
 
 /** For cram and the games: a sentence with its most telling term left out. Null when it has no good term. */

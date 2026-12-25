@@ -76,9 +76,9 @@ for (const c of cases) { const r = ask(c.text, c.ctx); if (r.form === "blank" &&
 ok(true, "gaps are never filler words");
 
 // ---- passages nobody tidied: every stretch of real prose a student might drag over
-let seed = 7; const rnd = k => (seed = (seed * 48271) % 2147483647) % k;
-const prose = ["README.md", "docs/markers-design.md", "docs/games-plan.md", "docs/student-progress.md", "public/terms.html"].flatMap(f => { try { return [fs.readFileSync(path.join(__dirname, "..", f), "utf8")]; } catch { return []; } })
-  .join("\n").replace(/<[^>]+>/g, " ").split(/\n+/).map(x => x.trim()).filter(x => x.length > 40);
+let seed = Number(process.env.SEED) || 7; const rnd = k => (seed = (seed * 48271) % 2147483647) % k;
+// a fixed copy, so editing the docs never changes what's checked here (SEED=n picks other stretches)
+const prose = fs.readFileSync(path.join(__dirname, "fixtures", "prose.txt"), "utf8").trim().split("\n");
 let tried = 0;
 for (let i = 0; i < 4000; i++) {
   const para = prose[rnd(prose.length)], ws = para.split(/\s+/), from = rnd(ws.length), len = 1 + rnd(i % 3 ? 14 : 60), text = ws.slice(from, from + len).join(" ");
@@ -86,6 +86,7 @@ for (let i = 0; i < 4000; i++) {
   rule(text, { title: "Week 2", heading: i % 2 ? "Main points" : "", near: para.slice(0, 700), after: prose[rnd(prose.length)].slice(0, 300) }, "a random stretch");
   tried++;
 }
+for (const word of ["did.", "mark", "matter", "here", "what", "this", "memory", "passage"]) rule(word, { title: "", heading: "" }, "a word the fallback uses");
 ok(tried > 3500, `${tried} random stretches of prose checked`);
 
 // ---- short answers: key ideas, said and typed the way people do
