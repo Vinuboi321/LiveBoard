@@ -56,6 +56,9 @@ The garden's signs are bolder: strokes about 1.7 times as heavy as on a page and
 tint of the marker's own colour follows the stroke, so it stands clear of the stem, the sun and the hills without a tile
 behind it. Free markers and markers on a PDF have the same edge in the paper's colour.
 
+On a PDF the words can't move over to make room, so the sign is sized to the page's own words and hangs in the gap
+below them. The stroke turns down at the end of the line to reach it (`.pdfturn`), so it is still one stroke.
+
 ## Moments
 
 Real springs, short, each played once, and nothing loops. With reduced motion there is only the end result.
