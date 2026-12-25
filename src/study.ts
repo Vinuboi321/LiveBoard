@@ -1,8 +1,10 @@
 import { course, liveCourses, liveMarkers, note, putMarker, putMeta, state, tallyDay } from "./store";
+import { explainTopic, makeQuestion, matchIdeas, type MadeQ, type QContext } from "./questions";
 import { logRecall } from "./sync";
-import type { Marker } from "./types";
+import type { Marker, Note } from "./types";
 import { inkState, sealSVG } from "./editor/markerInk";
-import { DAY, dayKey, esc } from "./util";
+import { DAY, dayKey, esc, htmlText } from "./util";
+export { keyIdeas } from "./questions";
 
 /* What LiveBoard knows about how well you know things. Shared by the dial (recall, fingerprints, exam readiness)
    and the note page (Test me), so a marker is graded the same way wherever you answer it. */
@@ -11,7 +13,7 @@ export const isDue = (m: Marker) => m.due <= Date.now();
 export function recallable(m: Marker) {
   if (m.recallOff || m.closedAt) return false; // a closed-out marker is finished: it stays in the map, not in recall
   if (m.type === "link" && !m.text) return false;
-  return !!(m.text || m.recallQ || m.thread.some(t => t.role === "marker" && t.text && !t.text.startsWith("⚠")));
+  return !!(/[\p{L}\p{N}\p{Sm}]/u.test(m.text) || m.recallQ || m.thread.some(t => t.role === "marker" && t.text && !t.text.startsWith("⚠")));
 }
 
 /** Record one recall answer: move the marker's mastery, schedule its next review, and score the point. */
@@ -25,12 +27,100 @@ export async function gradeMarker(m0: Marker, good: boolean) {
   logRecall(course(note(m.noteId)?.courseId)?.classId, m.id, good);
 }
 
-/** The question and answer a marker is quizzed with. */
-export function recallText(m: Marker) {
-  const lastReply = [...m.thread].reverse().find(t => t.role === "marker" && t.text && !t.text.startsWith("⚠") && !/^(Formatted|This marker will|Linked to)/.test(t.text));
-  const q = m.recallQ || (m.text ? `What does this mean, in your own words? “${m.text.length > 140 ? m.text.slice(0, 140) + "…" : m.text}”` : `What did you write here about ${note(m.noteId)?.title || "this note"}?`);
-  const a = m.recallA || lastReply?.text.replace(/[#*_`>-]/g, "").slice(0, 400) || m.text || "Check the note.";
-  return { q, a };
+/* ---------- the question a marker is asked with ----------
+   A question the student wrote, or got from the AI by asking, is stored on the marker (`recallQ`, `recallA`). Every other
+   marker's is made here from its own words (src/questions.ts) each time it's needed and never stored, so old markers have
+   real questions at once and an edited passage gets a new one. */
+
+/** Stand-ins older versions saved as if they were questions. They count as no question at all. */
+const STAND_INS = /^(?:What does this mean, in your own words\?|You drifted here during Focus\. What is this passage saying|What was unclear here, and how would you explain it now\?)/;
+/** The question the student wrote or asked the AI for, or null when the device makes one. */
+export const ownQuestion = (m: Marker) => { const q = m.recallQ?.trim(); return q && !STAND_INS.test(q) ? q : null; };
+export interface Asked extends Pick<MadeQ, "q" | "a" | "full" | "mark"> { form: MadeQ["form"] | "own" }
+
+const replyOf = (m: Marker) => [...m.thread].reverse().find(t => t.role === "marker" && t.text && !t.text.startsWith("⚠") && !/^(Formatted|This marker will|Linked to)/.test(t.text))?.text.replace(/[#*_`>-]/g, "").slice(0, 400);
+const made = new Map<string, { key: string; doc: unknown; out: Asked }>();
+/** The question and answer a marker is quizzed with, and the student's own words the answer sits in. */
+export function recallText(m: Marker): Asked {
+  const n = note(m.noteId), key = JSON.stringify([m.text, m.recallQ, m.recallA, n?.title, m.thread.length, n?.updatedAt]);
+  const was = made.get(m.id);
+  if (was && was.key === key && was.doc === n?.doc) return was.out;
+  const out = askedOf(m, n);
+  if (made.size > 3000) made.clear();
+  made.set(m.id, { key, doc: n?.doc, out });
+  return out;
+}
+function askedOf(m: Marker, n: Note | undefined): Asked {
+  const q = ownQuestion(m), mine = m.recallA?.trim() && m.recallA.trim() !== m.text.trim() ? m.recallA.trim() : "";
+  if (q) return { q, a: mine || replyOf(m) || m.text || "Check the note.", full: m.text, mark: null, form: "own" };
+  const ctx = placeOf(m, n);
+  // an answer in their own words, with no question of their own: ask for exactly that
+  if (mine) return { q: explainTopic(m.text, mine, ctx), a: mine, full: m.text, mark: null, form: "own" };
+  if (m.text.trim()) return makeQuestion(m.text, ctx);
+  const a = replyOf(m) || ctx.near || ctx.after || "Check the note.";
+  return { q: explainTopic("", a, ctx), a, full: "", mark: null, form: "explain" };
+}
+
+interface DocNode { type?: string; text?: string; attrs?: Record<string, unknown> | null; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: DocNode[] }
+const places = new WeakMap<object, Map<string, QContext>>();
+/** What's around a marker in its note: the heading it's under, the paragraph it's in and what comes next. */
+function placeOf(m: Marker, n: Note | undefined): QContext {
+  const title = n?.title || "";
+  if (n && m.pdf) {
+    const page = (n.pdf?.text[m.pdf.page] || "").replace(/\s+/g, " "), i = m.text ? page.indexOf(m.text) : -1;
+    return { title, ...(i < 0 ? {} : { near: page.slice(Math.max(0, page.lastIndexOf(". ", i) + 1), (page.indexOf(". ", i + m.text.length) + 1) || i + m.text.length + 200).trim() }) };
+  }
+  if (n?.doc && typeof n.doc === "object") {
+    let all = places.get(n.doc);
+    if (!all) places.set(n.doc, all = readPlaces(n.doc as DocNode));
+    const at = all.get(m.id);
+    if (at) return { title, ...at };
+  }
+  const plain = n ? n.plain || htmlText(n.html || "") : "", i = m.text ? plain.indexOf(m.text) : -1;
+  if (i < 0) return { title };
+  const from = Math.max(plain.lastIndexOf(". ", i) + 1, plain.lastIndexOf("\n", i) + 1, 0), to = plain.slice(i + m.text.length).search(/[.!?](?:\s|$)|\n/);
+  return { title, near: plain.slice(from, to < 0 ? undefined : i + m.text.length + to + 1).trim() };
+}
+function readPlaces(doc: DocNode) {
+  const out = new Map<string, QContext>(), blocks: { text: string; heading: string; ids: string[]; isHead: boolean }[] = [];
+  let heading = "";
+  const walk = (nd: DocNode) => {
+    if (nd.type === "markerOutput") return; // what a marker wrote isn't what the student marked
+    const kids = nd.content || [];
+    if (kids.some(k => k.type === "text" || k.type === "pin") || /^(?:heading|paragraph|codeBlock)$/.test(nd.type || "")) {
+      let text = "";
+      const ids: string[] = [], isHead = nd.type === "heading";
+      for (const k of kids) {
+        text += k.type === "text" ? k.text || "" : " ";
+        for (const x of k.marks || []) if (x.type === "marker" && x.attrs?.id) ids.push(String(x.attrs.id));
+        if (k.type === "pin" && k.attrs?.id) ids.push(String(k.attrs.id));
+      }
+      text = text.replace(/\s+/g, " ").trim();
+      blocks.push({ text, heading, ids, isHead });
+      if (isHead && text) heading = text;
+      return;
+    }
+    kids.forEach(walk);
+  };
+  walk(doc);
+  blocks.forEach((b, i) => {
+    const next = blocks.slice(i + 1, i + 4).find(x => x.text);
+    for (const id of b.ids) if (!out.has(id)) out.set(id, { heading: b.heading, near: b.text, after: next && !next.isHead ? next.text : "" });
+  });
+  return out;
+}
+
+/** The student's own words with the part that was asked for marked, for under an answer. A long passage is cut to the
+ *  sentence the answer is in. Empty when the answer already is the whole passage. */
+export function sourceHTML(t: Pick<Asked, "a" | "full" | "mark">) {
+  const { full, mark } = t;
+  if (!full.trim() || full.trim().replace(/[.\s]+$/, "") === t.a.trim().replace(/[.\s]+$/, "")) return "";
+  if (!mark) return esc(full.length > 420 ? full.slice(0, 420).replace(/\s+\S*$/, "") + "…" : full);
+  let from = 0, to = full.length;
+  if (full.length > 420) {
+    for (const x of full.matchAll(/[.!?]\s+(?=\p{Lu})/gu)) { const e = x.index! + x[0].length; if (e <= mark[0]) from = e; else if (x.index! >= mark[1] - 1 && to === full.length) to = x.index! + 1; }
+  }
+  return `${from ? "…" : ""}${esc(full.slice(from, mark[0]))}<mark class="asked">${esc(full.slice(mark[0], mark[1]))}</mark>${esc(full.slice(mark[1], to))}${to < full.length ? "…" : ""}`;
 }
 
 /* ---------- a note's memory fingerprint: each marker's sign, inked as far as you know it ---------- */
@@ -74,27 +164,9 @@ export function forecast() {
 export const studiedOn = (t: number) => state.meta.studyDays.includes(dayKey(t));
 
 /* ---------- checking a typed answer against the stored one, without AI ---------- */
-const STOP = new Set("about above after again against along already always among another around because become becomes before being below between called comes could doing during either every example first found given gives going having inside instead itself known later least makes means might never often other others rather really result results second should since something still their there these thing things think those though three through together under until using usually where whether which while whose within without would yours".split(" "));
-const stem = (w: string) => w.replace(/(ing|ed|es|s|ly)$/, "").slice(0, 7);
-/** The words in an answer that carry its meaning (longer words, numbers, symbols), in order, without repeats. */
-export function keyIdeas(answer: string) {
-  const seen = new Set<string>(), out: string[] = [];
-  for (const raw of answer.match(/[\p{L}\p{N}][\p{L}\p{N}'’.+\-/%^=]*[\p{L}\p{N}%]|[\p{L}\p{N}]/gu) || []) {
-    const w = raw.toLowerCase();
-    const isNum = /\d/.test(w), acronym = /^[A-Z]{2,6}$/.test(raw);
-    if (!isNum && !acronym && (w.length < 5 || STOP.has(w))) continue;
-    const k = isNum ? w : stem(w);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(raw);
-  }
-  return out.slice(0, 10);
-}
 /** Marks up the stored answer to show which key ideas the typed answer included and which it left out. */
 export function compareAnswer(typed: string, answer: string) {
-  const ideas = keyIdeas(answer);
-  const said = new Set((typed.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'’.+\-/%^=]*[\p{L}\p{N}%]|[\p{L}\p{N}]/gu) || []).map(w => (/\d/.test(w) ? w : stem(w))));
-  const hit = new Set(ideas.filter(w => said.has(/\d/.test(w) ? w.toLowerCase() : stem(w.toLowerCase()))));
+  const { ideas, hit } = matchIdeas(typed, answer);
   let html = "", rest = answer;
   for (const w of ideas) {
     const i = rest.indexOf(w);

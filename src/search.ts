@@ -1,5 +1,6 @@
 import { understanding } from "./editor/journey";
 import { courseColor, courseName, liveMarkers, liveNotes, note, state } from "./store";
+import { ownQuestion } from "./study";
 import type { Marker } from "./types";
 import { sealOf } from "./icons";
 import { $, agoLong, esc } from "./util";
@@ -20,7 +21,8 @@ function fields(m: Marker): [string, string][] {
     if (!t.text && !t.calc) continue;
     f.push([t.role === "user" ? "Question" : t.role === "self" ? "Your answer" : "Marker", (t.text || "").replace(/^✎\s*/, "") + (t.calc ? ` ${t.calc} = ${t.result}` : "")]);
   }
-  if (m.recallQ) f.push(["Recall", m.recallQ + (m.recallA ? ` — ${m.recallA}` : "")]);
+  const asked = ownQuestion(m); // only one they wrote or asked for: the ones made from a passage would match "what" and "blank" everywhere
+  if (asked) f.push(["Recall", asked + (m.recallA ? ` — ${m.recallA}` : "")]);
   for (const id of m.links || []) { const o = state.markers.get(id); if (o && !o.deleted && o.text) f.push(["Connected to", o.text]); }
   for (const r of Object.values(m.outputs || {})) { const last = r[r.length - 1]; if (last) f.push(["Written into note", last.text]); }
   return f;

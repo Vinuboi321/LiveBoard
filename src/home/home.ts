@@ -1,12 +1,13 @@
-import { courseColor, courseName, liveCourses, liveMarkers, liveNotes, note, putMeta, putLocalMeta, state, streak, course } from "../store";
-import { leaderboard, currentUser } from "../sync";
+import { courseColor, courseName, liveCourses, liveMarkers, liveNotes, note, putMarker, putMeta, putLocalMeta, state, streak, course } from "../store";
+import { leaderboard, currentUser, syncConfigured } from "../sync";
 import type { Course, Marker, Note } from "../types";
 import { $, agoLong, DAY, dayKey, esc, H, oneMenu, reducedMotion, toast, wrapDeg } from "../util";
 import { canListen, hush, listen, MIC, say, type Listening } from "../voice";
 import { setPendingOpen, TYPE_INFO } from "../editor/markerBox";
 import { inkState, inkVars, sealSVG } from "../editor/markerInk";
-import { aiHealth, askMarker } from "../ai";
-import { compareAnswer, fingerprint, forecast, gradeMarker, isDue, recallable, recallText, studiedOn, upcomingExams } from "../study";
+import { aiHealth, askMarker, askQuestions } from "../ai";
+import { type Asked, compareAnswer, fingerprint, forecast, gradeMarker, isDue, ownQuestion, recallable, recallText, sourceHTML, studiedOn, upcomingExams } from "../study";
+import { givesAway, spoken } from "../questions";
 import { closeMap, openMap } from "./map";
 import { renderGardenPreview } from "./mapGarden";
 import { pulse, recolor, startBezel, stopBezel } from "./bezel";
@@ -54,7 +55,7 @@ const MAX_SPREAD = 16;
 
 interface Item { b: Band; label: string; ns: Note[]; w: number; loose?: boolean; more?: boolean; custom?: Course; add?: boolean; span: number; ang: number; W: number; x: number; y: number; near: number; tilt: number }
 /** One recall session. `typed` is what the student wrote from memory for the current question; `missed` collects the ones answered "Again". */
-interface Recall { grading?: boolean; queue: string[]; i: number; revealed: boolean; got: number; done: boolean; k: number; typed: string; missed: string[]; cram: string | null; ai: string | null; checking: boolean; flipped?: boolean; results: boolean[]; spoke?: boolean }
+interface Recall { grading?: boolean; queue: string[]; i: number; revealed: boolean; got: number; done: boolean; k: number; typed: string; missed: string[]; cram: string | null; ai: string | null; checking: boolean; flipped?: boolean; results: boolean[]; spoke?: boolean; card?: { id: string; t: Asked } | null; improving?: boolean }
 
 let items: Item[] = [];
 let rot = 0, target = 0, sel = -1, hoverF = -1, hoverNote: string | null = null, dragging = false, lastDrawn: number | null = null, raf = 0;
@@ -1085,7 +1086,8 @@ function showRecall() {
   if (!m || !n) { R.i++; if (R.i >= R.queue.length) R.done = true; return showRecall(); }
   setHc(courseColor(n.courseId), el);
   $("#recallSheet")?.style.setProperty("--hc", courseColor(n.courseId));
-  const { q, a } = recallText(m);
+  // the card on screen keeps the question it was asked with, even if a better one arrives while it's being answered
+  const asked = R.card?.id === m.id ? R.card.t : (R.card = { id: m.id, t: recallText(m) }).t, { q, a } = asked;
   // If the student typed an answer first, show which of the stored answer's key ideas they included.
   const cmp = R.revealed && R.typed ? compareAnswer(R.typed, a) : null;
   const strong = cmp ? cmp.total > 0 && cmp.hit / cmp.total >= 0.6 : true;
@@ -1096,17 +1098,21 @@ function showRecall() {
     ${R.revealed
       ? `${R.typed ? `<div class="ryou"><small>${R.spoke ? "You said" : "You wrote"}</small>${esc(R.typed)}</div>` : ""}
          <div class="ra">${cmp ? cmp.html : esc(a)}</div>
-         ${cmp && cmp.total ? `<div class="rscore ${strong ? "ok" : "low"}"><b>${cmp.hit} of ${cmp.total}</b> key ideas${aiOn && !R.ai ? ` · <button class="rcheck" id="rCheck" ${R.checking ? "disabled" : ""}>${R.checking ? "Checking…" : "Check with AI"}</button>` : ""}</div>` : ""}
+         ${cmp && cmp.total ? `<div class="rscore ${strong ? "ok" : "low"}"><b>${cmp.hit} of ${cmp.total}</b> key idea${cmp.total === 1 ? "" : "s"}${aiOn && !R.ai ? ` · <button class="rcheck" id="rCheck" ${R.checking ? "disabled" : ""}>${R.checking ? "Checking…" : "Check with AI"}</button>` : ""}</div>` : ""}
          ${R.ai ? `<div class="rai">${esc(R.ai)}</div>` : ""}
+         <div class="rfrom">${((h = sourceHTML(asked)) => h ? `<p><small>In your note</small>${h}</p>` : "")()}<button class="rcheck" id="rNote">Open it in the note</button></div>
          <div class="racts"><button class="again">Again<kbd>1</kbd></button><button class="got">Got it<kbd>2</kbd></button></div>`
       : `<div class="ransrow"><input id="rAns" class="rans" autocomplete="off" autocapitalize="sentences" maxlength="400" placeholder="${canListen() ? "Type it, or say it out loud" : "Type what you remember (optional)"}" aria-label="Your answer from memory">${canListen() ? `<button class="rmic" id="rMic" aria-pressed="false" aria-label="Say your answer out loud" title="Say it out loud">${MIC}</button>` : ""}</div>
          ${beadsHTML(a)}
-         <button class="openlink" id="reveal">Show answer</button>`}</div>`;
+         <div class="rgo"><button class="openlink" id="reveal">Show answer</button>${betterHTML()}</div>`}</div>`;
+  const better = $("#rBetter");
+  if (better) better.onclick = writeBetter;
   if (R.revealed) {
     const again = el.querySelector<HTMLButtonElement>(".again")!, got = el.querySelector<HTMLButtonElement>(".got")!;
     again.onclick = () => grade(m, false);
     got.onclick = () => grade(m, true);
     (strong ? got : again).focus({ preventScroll: true });
+    $("#rNote")!.onclick = () => { R = null; closeSheet(); setPendingOpen(m.id); handlers?.openNote(m.noteId); }; // not graded: it's still due
     const chk = $("#rCheck");
     if (chk) chk.onclick = () => aiCheck(m.id, q, a);
   } else {
@@ -1134,7 +1140,7 @@ const LOUD = "lb-recall-loud";
 const loud = () => { try { return canListen() && localStorage.getItem(LOUD) === "1"; } catch { return false; } };
 function beadsHTML(a: string) {
   const total = compareAnswer("", a).total;
-  return total > 1 ? `<div class="rbeads" id="rBeads" aria-live="polite" aria-label="Key ideas you've said: 0 of ${total}" data-total="${total}">${"<i></i>".repeat(Math.min(total, 12))}<small>0 of ${total} key ideas</small></div>` : "";
+  return total ? `<div class="rbeads" id="rBeads" aria-live="polite" aria-label="Key ideas you've said: 0 of ${total}" data-total="${total}">${"<i></i>".repeat(Math.min(total, 12))}<small>0 of ${total} key idea${total === 1 ? "" : "s"}</small></div>` : "";
 }
 function fillBeads(text: string, a: string) {
   const row = $("#rBeads");
@@ -1142,7 +1148,7 @@ function fillBeads(text: string, a: string) {
   const { hit, total } = compareAnswer(text, a);
   row.classList.toggle("on", !!text.trim());
   row.querySelectorAll("i").forEach((b, i) => { const was = b.classList.contains("hit"); b.classList.toggle("hit", i < hit); if (!was && i < hit && !reducedMotion()) b.animate([{ transform: "scale(1.9)" }, { transform: "scale(1)" }], { duration: 380, easing: "cubic-bezier(.2,.9,.3,1.4)" }); });
-  row.querySelector("small")!.textContent = `${hit} of ${total} key ideas`;
+  row.querySelector("small")!.textContent = `${hit} of ${total} key idea${total === 1 ? "" : "s"}`;
   row.setAttribute("aria-label", `Key ideas you've said: ${hit} of ${total}`);
 }
 /** Listens for the answer to the card on screen; a pause, or the mic again, turns it over. */
@@ -1166,11 +1172,11 @@ async function loudTurn(m: Marker, q: string, a: string, cmp: { hit: number; tot
   turn = key;
   const still = () => R && turn === key && $("#recallSheet");
   if (!R.revealed) {
-    await say(q);
+    await say(spoken(q));
     if (still()) sayAnswer(a);
     return;
   }
-  await say(`${cmp && cmp.total ? `You said ${cmp.hit} of ${cmp.total} key ideas. ` : ""}${a.slice(0, 400)}. Got it, or again?`);
+  await say(`${cmp && cmp.total ? `You said ${cmp.hit} of ${cmp.total} key idea${cmp.total === 1 ? "" : "s"}. ` : ""}${a.slice(0, 400)}. Got it, or again?`);
   if (!still()) return;
   heard = listen({
     pauseMs: 1300,
@@ -1193,6 +1199,42 @@ function setLoud(on: boolean) {
   heard?.cancel(); heard = null; hush(); turn = "";
   if (on) toast("Out loud: questions are read to you. Answer aloud, then say “got it” or “again”.", 4200);
   showRecall();
+}
+/** The markers left in this run whose question was made on the device: the ones "Write better questions" can improve.
+ *  Never one the student wrote. */
+const betterable = () => (R ? [...new Set(R.queue.slice(R.i))].map(id => state.markers.get(id)).filter((m): m is Marker => !!m && !m.deleted && !!m.text.trim() && !ownQuestion(m) && recallable(m)).slice(0, 20) : []);
+function betterHTML() {
+  if (!R || R.revealed || !aiOn || (syncConfigured() && !currentUser())) return "";
+  const n = betterable().length;
+  return R.improving ? `<button class="rcheck rbetter" id="rBetter" disabled>Writing questions…</button>`
+    : n ? `<button class="rcheck rbetter" id="rBetter" title="Sends the ${n === 1 ? "passage" : `${n} passages`} you marked to the AI. Counts as one of today's AI requests.">Write better questions</button>` : "";
+}
+/** One request for everything still to come, and only when tapped: marked text never goes to the AI by itself. Anything
+ *  that fails, or comes back giving its answer away, keeps the question made on the device. */
+async function writeBetter() {
+  const run = R, ms = betterable();
+  if (!run || run.improving || !ms.length) return;
+  run.improving = true;
+  const btn = $("#rBetter") as HTMLButtonElement | null;
+  if (btn) { btn.disabled = true; btn.textContent = "Writing questions…"; }
+  let wrote = 0, said = "";
+  try {
+    const got = await askQuestions(ms.map(m => ({ passage: m.text, topic: note(m.noteId)?.title || "" })));
+    for (const g of got) {
+      const was = ms[g.i], m = was && state.markers.get(was.id);
+      // changed, removed or given a question of its own while the AI was writing: leave it be
+      if (!m || m.deleted || m.text !== was.text || ownQuestion(m) || typeof g.q !== "string" || typeof g.a !== "string" || givesAway(g.q, g.a)) continue;
+      await putMarker({ ...m, recallQ: g.q, recallA: g.a, passageEditedAt: null });
+      wrote++;
+    }
+    said = wrote ? `${wrote === 1 ? "One question" : `${wrote} questions`} rewritten.` : "Nothing better came back, so your questions stay as they are.";
+  } catch (e) { said = `${(e as Error).message} Your questions stay as they are.`; }
+  run.improving = false;
+  toast(said, 4200);
+  if (R !== run || run.done) return;
+  const inp = $("#rAns") as HTMLInputElement | null;
+  if (!run.revealed && inp && !inp.value.trim() && !heard) { run.card = null; turn = ""; showRecall(); }
+  else $("#rBetter")?.remove(); // they're part-way through an answer: the new questions start with the next card
 }
 /** Ask the AI whether a typed answer captures the stored one. Optional, one tap, and never changes the grade by itself. */
 async function aiCheck(id: string, q: string, a: string) {
@@ -1223,6 +1265,7 @@ async function grade(m: Marker, good: boolean) {
   R.revealed = false; R.flipped = false; R.spoke = false;
   R.typed = "";
   R.ai = null;
+  R.card = null;
   R.checking = false;
   if (R.i >= R.queue.length) {
     R.done = true;
@@ -1240,7 +1283,7 @@ function showDone() {
   el.innerHTML = `<div class="rscard done"><div class="burst" aria-hidden="true">${[...Array(22)].map((_, i) => { const a = (i / 22) * Math.PI * 2, r = 70 + (i % 4) * 22; return `<i style="background:var(${cols[i % 7]});--x:${Math.cos(a) * r}px;--y:${Math.sin(a) * r}px;--d:${(i % 5) * 40}ms"></i>`; }).join("")}</div>
     <span class="pill" style="background:var(--g1)">${R!.cram === "Exit ticket" ? "Exit ticket done" : R!.cram ? "Cram done" : "Recall done"}</span><div class="donebig">${s} day${s === 1 ? "" : "s"}</div>
     <div class="rsrc">${R!.got} of ${R!.queue.length} right · streak kept</div>
-    ${shaky.length ? `<div class="shaky"><small>Still shaky · back in 10 minutes</small>${shaky.map(m => `<button data-shaky="${m.id}">${esc((m.recallQ || m.text || "A marker").slice(0, 46))}</button>`).join("")}</div>` : ""}
+    ${shaky.length ? `<div class="shaky"><small>Still shaky · back in 10 minutes</small>${shaky.map(m => `<button data-shaky="${m.id}">${esc((ownQuestion(m) || m.text || "A marker").slice(0, 46))}</button>`).join("")}</div>` : ""}
     <button class="openlink" id="doneBtn">Back to notes</button></div>`;
   $("#recallSheet")?.style.setProperty("--hc", "var(--g1)");
   $("#doneBtn")!.onclick = endRecall;

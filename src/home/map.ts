@@ -1,5 +1,6 @@
 import { sealSVG } from "../editor/markerInk";
 import { courseName, note, state } from "../store";
+import { ownQuestion } from "../study";
 import { $, esc, reducedMotion } from "../util";
 import "./map.css";
 import { beds, clip, doing, ground, plantOf, plants, plural, reshape } from "./mapGarden";
@@ -32,7 +33,7 @@ export function openMap(opts: { from: HTMLElement | null; openMarker: (id: strin
   const data = beds(), { marks, notes, byId, next } = data, empty = !marks.length;
   const open = marks.filter(isOpen).length;
   const first = next.length ? byId.get(next[0])! : null;
-  const question = first ? state.markers.get(first.id)?.recallQ?.trim() || first.text || "A blank point" : "";
+  const marked = first && state.markers.get(first.id), question = first ? (marked && ownQuestion(marked)) || first.text || "A blank point" : "";
   const summary = empty ? "Nothing planted yet" : `${plural(marks.length, "marker")} in ${plural(notes.size, "note")}, ${open ? `${open} still open` : "all settled"}`;
   const bubble = first ? `<button class="mapbubble" type="button" data-m="${esc(first.id)}"><small>Look at this next, in ${esc(clip(notes.get(first.note)!.title, 44))}</small><b>${esc(clip(question, 150))}</b></button>` : "";
 

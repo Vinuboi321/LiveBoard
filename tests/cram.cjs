@@ -3,9 +3,10 @@ const { chromium } = require("playwright");
 const ts = require("typescript");
 const fs = require("fs");
 const assert = require("node:assert/strict");
-const code = ts.transpileModule(fs.readFileSync("src/home/cram.ts", "utf8"), {
+const compile = f => ts.transpileModule(fs.readFileSync(f, "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
+const code = compile("src/home/cram.ts"), questions = compile("src/questions.ts"); // the real question maker, not a stand-in
 (async () => {
   const browser = await chromium.launch();
   try {
@@ -15,7 +16,7 @@ const code = ts.transpileModule(fs.readFileSync("src/home/cram.ts", "utf8"), {
       await page.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
       await page.goto(process.env.BASE_URL || "http://localhost:4173");
       await page.waitForSelector("#dial");
-      await page.evaluate(({ code, dark }) => {
+      await page.evaluate(({ code, questions, dark }) => {
         document.documentElement.dataset.theme = dark ? "dark" : "light";
         const notes = ["n1", "n2"].map((id, i) => ({ id, title: "Topic " + i, courseId: "c", openedAt: i,
           plain: [
@@ -30,23 +31,26 @@ const code = ts.transpileModule(fs.readFileSync("src/home/cram.ts", "utf8"), {
         const store = { state: { markers: new Map(markers.map(m => [m.id, m])), meta: { studyDays: [] } },
           course: () => ({ examDate: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10) }), courseName: () => "Biology", courseColor: () => "#587d50",
           liveNotes: () => notes, liveMarkers: () => markers, note: id => notes.find(n => n.id === id), putMeta: async () => {} };
+        const Q = {};
+        new Function("exports", questions)(Q);
         const mods = {
+          "../questions": Q,
           "../ai": { aiHealth: async () => ({ ai: false }), askQuiz: async () => { throw Error("Unavailable"); }, askMarker: async () => { throw Error("Unavailable"); } },
           "../store": store,
           "../study": { recallable: () => true, recallText: m => ({ q: "Recall " + m.id, a: "Mitochondrion: a structure producing energy through cellular respiration." }),
-            keyIdeas: s => s.match(/[a-z]{5,}/gi) || [], compareAnswer: (s, a) => ({ hit: 1, total: 2, html: a }),
+            keyIdeas: s => s.match(/[a-z]{5,}/gi) || [], compareAnswer: (s, a) => ({ hit: 1, total: 2, html: a }), sourceHTML: () => "",
             gradeMarker: async (m, got) => { window.grades.push([m.id, got]); }, studiedOn: () => true },
           "../util": { $: (s, root = document) => root.querySelector(s), DAY: 86400000, dayKey: () => "", uid: () => crypto.randomUUID(),
             esc: s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])) }
         };
         const exports = {};
         new Function("require", "exports", code)(id => mods[id], exports);
-        window.cram = exports;
+        window.cram = { ...exports, unlabel: Q.unlabel };
         window.opened = null;
         window.launch = () => exports.openCram({ courseId: "c", purpose: "goal", goalName: "the interview",
           onClose: () => {}, openNote: (n, m) => { window.opened = [n, m]; } });
         window.launch();
-      }, { code, dark });
+      }, { code, questions, dark });
       assert.match(await page.textContent("#cram"), /the interview/);
       // slide, page and lecture labels are headings run into the text, never part of a question (the games use these too)
       const labelled = await page.evaluate(() => {
