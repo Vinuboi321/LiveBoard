@@ -33,7 +33,7 @@ Supabase's built-in email only delivers to members of your Supabase team, and on
 ## Before real students use it
 
 - **Privacy notice.** Students' notes are stored in Supabase, and the parts of a note near a marker are sent to the AI provider (Anthropic, or DeepSeek, whose servers are in China) when they use AI. Say so in plain words, and say who to contact to delete data. Settings has "Delete my data from LiveBoard's servers"; you still need to delete the sign-in record yourself in **Authentication → Users**. If the pilot runs through a course, check with the instructor or the university about storing course material and student data.
-- **Lecture files.** Imported PDFs are kept only on the student's device and are never uploaded, but their page text is saved in the note and syncs. Ask the instructor before students import their slides.
+- **Lecture files.** Imported PDFs are kept only on the student's device and are never uploaded, but their page text is saved in the note and syncs. PowerPoint and Word files are turned into notes on the device; the file isn't kept, and the note (words and pictures) syncs. Ask the instructor before students import their slides.
 - **Custom domain.** If you put LiveBoard on your own domain, nothing changes in the app. If you point it at a self-hosted Supabase instead of `*.supabase.co`, add that address to `connect-src` in `vercel.json`.
 
 ## Release gates
