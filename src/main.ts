@@ -13,14 +13,14 @@ import { initSession } from "./session";
 initTheme(); // before anything renders, so there is no flash of the other theme
 setProCheck(isPro); onPro(applyTheme); // seasonal themes are Pro: they switch on and off with it
 import { cardFor, destroyHome, diveInto, queueRecall, takeSwipe, installHomeListeners, renderHome, setFocusNote, homeAlive, inRecall } from "./home/home";
-import { destroyNote, flushNote, renderNote } from "./editor/noteView";
+import { destroyNote, flushNote, renderNote, typeOnOpen } from "./editor/noteView";
 import { fileToHtml } from "./importers";
 import { classroomUrl, openSettings } from "./settings";
 import { openSearch } from "./search";
-import { course, ensureStarterCourse, liveCourses, liveNotes, markersOf, newNote, note, onChange, openStore, putFile, putMarker, putMeta, putNote, state, deleteNote } from "./store";
+import { course, courseForNew, ensureStarterCourse, liveCourses, liveNotes, markersOf, newNote, note, onChange, openStore, putFile, putMarker, putMeta, putNote, state, deleteNote } from "./store";
 import { bootOwner, claimSignedOutNotes, initSync, migrateLegacyShared, push, signedOutNotes } from "./sync";
 import { $, debounce, esc, htmlText, reducedMotion, toast } from "./util";
-import { pickPaper } from "./paperPicker";
+import { UNTITLED } from "./noteName";
 import { newMarker } from "./store";
 import { renderTeacher } from "./teacher/workspace";
 import { mdToNoteHtml } from "./md";
@@ -138,7 +138,7 @@ async function leaveNote() {
   const n = note(currentNote);
   // A blank note left empty and untitled isn't worth keeping, unless it holds markers (their writing lives in the marker, not the page text)
   // or handwriting, shapes and text boxes (they live in its ink, not its text).
-  const empty = n && !n.deleted && n.title === "Untitled note" && !n.plain.trim() && !(n.html || "").trim() && !n.ink?.length && markersOf(n.id).length === 0 && ![...state.markers.values()].some(m => m.noteId === n.id && !m.deleted);
+  const empty = n && !n.deleted && n.title === UNTITLED && !n.plain.trim() && !(n.html || "").trim() && !n.ink?.length && markersOf(n.id).length === 0 && ![...state.markers.values()].some(m => m.noteId === n.id && !m.deleted);
   if (empty) await deleteNote(n!.id);
   setFocusNote(n && !n.deleted ? n.id : null);
   currentNote = null;
@@ -170,16 +170,27 @@ function showNote(id: string) {
 function openNote(id: string) { location.hash = `note-${id}`; }
 function goHome() { if (location.hash) location.hash = ""; else route(); }
 
-function currentCourseId() {
-  const recent = [...liveNotes()].sort((a, b) => b.openedAt - a.openedAt)[0];
-  return (recent && liveCourses().some(c => c.id === recent.courseId) ? recent.courseId : liveCourses()[0]?.id) as string;
+/** Something to type into until the page is drawn. An iPhone only brings up its keyboard for a field focused during the
+    tap itself, and then keeps it up when the page takes over; letters typed in between are handed on. */
+function holdKeyboard(): () => string {
+  const i = document.createElement("input");
+  i.className = "typeahead"; i.setAttribute("aria-label", "Note text"); i.autocomplete = "off";
+  i.style.cssText = "position:fixed;left:0;top:30%;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:16px;pointer-events:none";
+  document.body.appendChild(i);
+  i.focus({ preventScroll: true });
+  const gone = setTimeout(() => i.remove(), 5000);
+  return () => { clearTimeout(gone); const typed = i.value; i.remove(); return typed; };
 }
 
+/** A new page, ready to type in: the paper used last, in the course used last. Both can be changed from the page. */
+let making = false; // a second tap while the first page is on its way
 async function newBlank(courseId?: string) {
-  const paper = await pickPaper(); // Blank, Lined, Graph or Dotted, like opening a new notebook
-  if (!paper) return;
-  await ensureStarterCourse();
-  const n = await newNote(courseId && course(courseId) && !course(courseId)!.deleted ? courseId : currentCourseId(), "Untitled note", "blank", null, null, { paper });
+  if (making) return;
+  making = true;
+  const typed = holdKeyboard();
+  const cid = courseId && course(courseId) && !course(courseId)!.deleted ? courseId : courseForNew();
+  const n = await newNote(cid, UNTITLED, "blank", null, null, { paper: state.meta.lastPaper || "blank" }).finally(() => { making = false; });
+  typeOnOpen(n.id, typed);
   openNote(n.id);
 }
 
@@ -191,10 +202,9 @@ async function newBlank(courseId?: string) {
   try {
     const r = await fileToHtml(f);
     if (!r) return;
-    await ensureStarterCourse();
     // the PDF is saved on this device first, so a note never points at a file that isn't here
     if (r.file) await putFile(r.file);
-    const n = await newNote(currentCourseId(), r.title, "lecture", r.html, r.pdf || null);
+    const n = await newNote(courseForNew(), r.title, "lecture", r.html, r.pdf || null, r.named ? { autoTitle: r.title } : {});
     openNote(n.id);
     toast(r.pdf ? "PDF imported as it is. Select words on a page to place a marker. The PDF stays on this device; your markers sync." : "Lecture imported. Select any text to place a marker.", 7000);
   } catch (err) {
@@ -251,8 +261,7 @@ async function takeClassNotes() {
     try { list = JSON.parse(localStorage.getItem(CLASS_NOTES_KEY) || "[]"); localStorage.removeItem(CLASS_NOTES_KEY); } catch { return; }
     const items = (Array.isArray(list) ? list : []).filter((n): n is { title: string; markdown: string } => !!n && typeof n.title === "string" && typeof n.markdown === "string").slice(0, 20);
     if (!items.length) return;
-    await ensureStarterCourse();
-    for (const n of items) await newNote(currentCourseId(), n.title.slice(0, 140), "lecture", mdToNoteHtml(n.markdown.slice(0, 200000)));
+    for (const n of items) await newNote(courseForNew(), n.title.slice(0, 140), "lecture", mdToNoteHtml(n.markdown.slice(0, 200000)));
     refresh();
     toast(items.length === 1 ? "Your class questions were added to your notes." : `${items.length} sets of class questions were added to your notes.`, 6000);
   } finally { takingClassNotes = false; }
@@ -329,10 +338,12 @@ async function boot() {
   addEventListener("hashchange", route);
   route();
   // the marker tour: once, right after the welcome, for the notes side (src/tour.ts); Settings → Help replays it
-  const tour = () => startTour({ openNote, goHome });
+  const tour = () => startTour({ openNote, goHome, later: tourLater });
+  /** The first-run tour waits for the dial: it never opens over a page someone has started writing on. */
+  const tourLater = () => { if (location.hash) addEventListener("hashchange", tourLater, { once: true }); else setTimeout(() => { if (location.hash) tourLater(); else if (!tourDone()) tour(); }, 900); };
   addEventListener("lb-start-tour", () => { if (location.hash) goHome(); setTimeout(tour, 350); });
   if (import.meta.env.VITE_SHOWCASE) (await import("./showcase")).showcase(openNote, tour);
-  if (firstRun && role !== "teacher" && role !== "parent" && !tourDone()) setTimeout(tour, 900);
+  if (firstRun && role !== "teacher" && role !== "parent" && !tourDone()) tourLater();
   // a parent asked to follow this student's progress: say so on the home screen (parents are one of the sides kept
   // for later, src/role.ts, so only with the sides on)
   if (role === "student" && rolesOn()) void noticeParentAsks(() => openSettings("parents", refresh));

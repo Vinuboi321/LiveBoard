@@ -31,7 +31,7 @@ const S = 1000, MIN = 60 * S;
     await p.goto(BASE); await p.waitForSelector("#dial"); await p.clock.runFor(2500);
 
     // a long note to read
-    await p.click(".hbtn[data-act='blank']"); await p.click("[data-newpaper='blank']");
+    await p.click(".hbtn[data-act='blank']");
     await p.waitForSelector("#editor .ProseMirror");
     await p.click("#editor .ProseMirror");
     for (let i = 1; i <= 40; i++) { await p.keyboard.insertText(`Paragraph ${i}: ${"the cell membrane controls what moves in and out of the cell. ".repeat(2)}`); if (i < 40) await p.keyboard.press("Enter"); }

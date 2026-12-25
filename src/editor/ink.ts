@@ -50,7 +50,7 @@ interface Opts {
   setReadOnly?: (on: boolean) => void;
 }
 const PENCIL = "lb-pencil"; // this device has an Apple Pencil (it's been used here once)
-const pencilSeen = () => { try { return localStorage.getItem(PENCIL) === "1"; } catch { return false; } };
+export const pencilSeen = () => { try { return localStorage.getItem(PENCIL) === "1"; } catch { return false; } };
 /* An iPad (iPadOS reports itself as a Mac, with a touch screen). Scribble takes a pencil stroke on editable text before
    the page hears about it at all, so waiting for the pencil to lock the text never works there: on an iPad the text
    starts locked, and a finger or trackpad on it unlocks it for typing. */

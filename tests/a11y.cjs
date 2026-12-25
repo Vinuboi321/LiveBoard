@@ -213,7 +213,7 @@ const checkWorkspace = async (p, scheme, pal) => {
   await checkThemes(p, scheme, pal);
   await p.setViewportSize({ width: 1280, height: 900 });
   await p.emulateMedia({ reducedMotion: null });
-  await p.click(".hbtn[data-act='blank']"); await p.waitForTimeout(600); const np = await p.$("[data-newpaper='blank']"); if (np) await np.click(); await p.waitForTimeout(800);
+  await p.click(".hbtn[data-act='blank']"); await p.waitForSelector("#editor .ProseMirror"); await p.waitForTimeout(800);
   await run(p, `note ${scheme} ${pal}`);
 };
 /* Every study sheet, in every theme, light and dark, wide and on a phone. Each sheet is opened once and the theme is

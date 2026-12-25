@@ -15,7 +15,7 @@ const KEY = "lb-unsaved:liveboard";
     p.on("pageerror", e => errs.push("pageerror: " + e.message));
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
     await p.goto(BASE); await p.waitForSelector("#dial"); await p.waitForTimeout(400);
-    await p.click(".hbtn[data-act='blank']"); await p.click("[data-newpaper='blank']");
+    await p.click(".hbtn[data-act='blank']");
     await p.waitForSelector("#editor .ProseMirror"); await p.click("#editor .ProseMirror");
     return p;
   };

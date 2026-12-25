@@ -101,12 +101,14 @@ export function validateBackup(text: string): ValidBackup {
     if (!isObj(n)) return fail(`${where} is damaged.`);
     const nid = unique(id(n.id, where), "A note");
     let courseId = typeof n.courseId === "string" ? n.courseId : "";
-    if (!courseIds.has(courseId) && !course(courseId)) courseId = fallbackCourse || "";
+    const loose = n.courseId === ""; // a note that was never put in a course stays that way
+    if (!loose && !courseIds.has(courseId) && !course(courseId)) courseId = fallbackCourse || "";
     const doc = checkDoc(n.doc, `“${String(n.title ?? where).slice(0, 40)}”`);
     const html = !doc && typeof n.html === "string" ? DOMPurify.sanitize(n.html.slice(0, 2_000_000)) : null;
     return {
       id: nid, courseId, title: str(n.title, 140, `${where}'s title`, true) || "Untitled note", kind: n.kind === "lecture" ? "lecture" : "blank",
       doc, html, plain: str(n.plain, 200000, `${where}'s text`, true) || "",
+      ...(typeof n.autoTitle === "string" && n.autoTitle ? { autoTitle: n.autoTitle.slice(0, 140) } : {}),
       createdAt: num(n.createdAt, `${where}'s date`, Date.now()), updatedAt: num(n.updatedAt, `${where}'s date`, Date.now()), openedAt: num(n.openedAt, `${where}'s date`, Date.now()),
       ...(n.pdf !== undefined && n.pdf !== null ? { pdf: checkPdf(n.pdf, where) } : {}),
       ...(["ruled", "blank", "graph", "dotted"].includes(String(n.paper)) ? { paper: n.paper as Note["paper"] } : {}),
@@ -117,7 +119,7 @@ export function validateBackup(text: string): ValidBackup {
       deleted: !!n.deleted
     };
   });
-  if (notes.some(n => !n.courseId)) fail("Some notes in the backup don't belong to a course.");
+  if (notes.some((n, i) => !n.courseId && (rawN[i] as { courseId?: unknown }).courseId !== "")) fail("Some notes in the backup don't belong to a course.");
   const noteIds = new Set(notes.map(n => n.id));
 
   const markers: Marker[] = rawM.map((m, i) => {

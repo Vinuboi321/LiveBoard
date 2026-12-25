@@ -1,0 +1,15 @@
+/* Which course is this for? One quiet line between a first note's title and its page (askCourse.ts). */
+.askcourse { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin: var(--s-1) 0 var(--s-3); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-card); background: color-mix(in srgb, var(--cobalt) 5%, var(--paper)); font: 500 var(--fs-control)/1.4 var(--display); color: var(--ink); }
+.askcourse .acq { font-weight: 650; }
+.askcourse .acrow { display: flex; flex: 1 1 260px; gap: var(--s-2); min-width: 0; }
+.askcourse input { flex: 1; min-width: 0; height: 36px; padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-control); background: var(--paper); color: var(--ink); font: 500 16px var(--display); } /* 16px: a phone zooms in on anything smaller */
+.askcourse input::placeholder { color: var(--muted); opacity: 1; }
+.askcourse small { flex-basis: 100%; font-size: var(--fs-label); color: var(--muted); }
+.askcourse .acskip { min-height: 36px; padding: 0 var(--s-1); }
+.askcourse .acpick { display: flex; flex-wrap: wrap; gap: var(--s-2); flex: 1 1 auto; }
+.askcourse .acchip { display: inline-flex; align-items: center; gap: var(--s-2); min-height: 36px; padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-round); background: var(--paper); color: var(--ink); font: 500 12px var(--mono); letter-spacing: .04em; }
+.askcourse .acchip i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+@media (hover: hover) { .askcourse .acchip:hover { border-color: var(--c); } }
+@media (pointer: coarse) { .askcourse :is(input, .btn, .acskip, .acchip) { min-height: var(--tap); } }
+@media (max-width: 640px) { .askcourse { gap: 0 var(--s-2); padding: var(--s-1) var(--s-3) var(--s-2); } .askcourse .acq { flex: 1; } .askcourse .acskip { order: 1; } .askcourse :is(.acrow, .acpick) { order: 2; flex-basis: 100%; } .askcourse small { display: none; } }
+@media print { .askcourse { display: none; } }
