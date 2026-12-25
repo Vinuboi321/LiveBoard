@@ -15,7 +15,14 @@ const store = p => p.evaluate(() => new Promise(res => {
 const put = (p, kind, rows) => p.evaluate(([kind, rows]) => new Promise(res => { const r = indexedDB.open("liveboard"); r.onsuccess = () => { const t = r.result.transaction([kind], "readwrite"); rows.forEach(x => t.objectStore(kind).put(x)); t.oncomplete = () => { r.result.close(); res(); }; }; }), [kind, rows]);
 const here = async p => { const id = (await p.evaluate(() => location.hash)).replace("#note-", ""), s = await store(p); return { ...s.notes.find(n => n.id === id), course: s.courses.find(c => c.id === s.notes.find(n => n.id === id)?.courseId)?.name || "" }; };
 const saved = p => p.waitForTimeout(800);
-const home = async p => { await saved(p); await p.evaluate(() => { location.hash = ""; }); await p.waitForSelector("#dial"); await p.waitForTimeout(300); };
+/** The dial has finished opening: Blank page has stayed put for a moment, with nothing over it (a click sooner can land beside it). */
+const still = p => p.waitForFunction(sel => {
+  const b = document.querySelector(sel); if (!b) return false;
+  const r = b.getBoundingClientRect(), at = [r.x, r.y, r.width].map(Math.round).join(), w = window.__still ||= { at: "", since: 0 };
+  if (at !== w.at || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) { w.at = at; w.since = performance.now(); }
+  return performance.now() - w.since > 250;
+}, BLANK);
+const home = async (p, covered) => { await saved(p); await p.evaluate(() => { location.hash = ""; }); await p.waitForSelector("#dial"); await p.waitForTimeout(300); if (!covered) await still(p); };
 const typing = p => p.evaluate(() => !!document.activeElement?.closest("#editor .ProseMirror"));
 const blank = async p => { await p.click(BLANK); await p.waitForSelector(ED); };
 
@@ -30,7 +37,7 @@ const blank = async p => { await p.click(BLANK); await p.waitForSelector(ED); };
     const p = await ctx.newPage(); p.setDefaultTimeout(10000);
     p.on("pageerror", e => errs.push(`pageerror: ${e.message}`));
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
-    await p.goto(BASE); await p.waitForSelector(BLANK);
+    await p.goto(BASE); await p.waitForSelector(BLANK); if (!first) await still(p);
     return p;
   };
   const checks = {
@@ -62,18 +69,19 @@ const blank = async p => { await p.click(BLANK); await p.waitForSelector(ED); };
     /* ----- a first run: Not now, Blank page, type ----- */
     async firstRun() {
       const p = await page({ w: 390, h: 844, touch: true, first: true });
-      await p.waitForSelector("#tourSkip"); await p.tap("#tourSkip"); await p.waitForSelector("#tour", { state: "detached" });
+      await p.waitForSelector("#tourSkip"); await p.tap("#tourSkip"); await p.waitForSelector("#tour", { state: "detached" }); await still(p);
       await p.tap(BLANK); await p.waitForSelector(ED);
       ok(await typing(p), "on a first run it's two taps: Not now, then Blank page");
       await p.context().close();
       const q = await page({ first: true });
-      await blank(q); await q.keyboard.type("Before the tour"); await q.waitForTimeout(1500);
+      await q.evaluate(s => document.querySelector(s).click(), BLANK); await q.waitForSelector(ED); // at once, before the tour comes up over the dial
+      await q.keyboard.type("Before the tour"); await q.waitForTimeout(1500);
       ok(!(await q.$("#tour")) && await typing(q) && /Before the tour/.test(await q.textContent(ED)), "the tour never opens over a page someone is writing on");
-      await home(q); await q.waitForSelector("#tourGo");
+      await home(q, true); await q.waitForSelector("#tourGo");
       ok(true, "it waits, and starts back on the dial");
       await q.evaluate(s => document.querySelector(s).click(), BLANK); await q.waitForSelector(ED); await q.waitForSelector("#tour", { state: "detached" });
       ok(await q.evaluate(() => localStorage.getItem("lb-toured")) !== "1", "opening a page while it's asking to start puts it away for later, not for good");
-      await home(q); await q.click("#tourGo"); await q.waitForFunction(() => /Try it/.test(document.querySelector("#ptitle")?.value || ""));
+      await home(q, true); await q.click("#tourGo"); await q.waitForFunction(() => /Try it/.test(document.querySelector("#ptitle")?.value || ""));
       await saved(q);
       ok((await here(q)).course === "MY FIRST COURSE" && !(await q.$("#askCourse")), "its practice note goes with the sample note, and doesn't ask about courses");
       await q.context().close();
