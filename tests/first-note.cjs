@@ -20,7 +20,9 @@ const typing = p => p.evaluate(() => !!document.activeElement?.closest("#editor 
 const blank = async p => { await p.click(BLANK); await p.waitForSelector(ED); };
 
 (async () => {
-  const engines = { chromium: await chromium.launch(), webkit: await webkit.launch() };
+  // Safari's engine too, where it's installed (CI has only Chromium)
+  const engines = { chromium: await chromium.launch() };
+  if (require("fs").existsSync(webkit.executablePath())) engines.webkit = await webkit.launch(); else console.log("(WebKit isn't installed here: Chromium only)");
   const page = async (o = {}) => {
     const { w = 1440, h = 900, touch = false, first = false, engine = "chromium", ua } = o;
     const ctx = await engines[engine].newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", hasTouch: touch, ...(ua ? { userAgent: ua } : {}) });
@@ -34,7 +36,7 @@ const blank = async p => { await p.click(BLANK); await p.waitForSelector(ED); };
   const checks = {
     /* ----- open the app, one tap, type ----- */
     async typeAtOnce() {
-      for (const engine of ["chromium", "webkit"]) {
+      for (const engine of Object.keys(engines)) {
         const p = await page({ w: 390, h: 844, touch: true, engine }), at = `(${engine})`;
         await p.tap(BLANK); await p.waitForSelector(ED);
         ok(!(await p.$(".newpaper")) && await typing(p), `on a phone one tap on Blank page puts the cursor on the page ${at}`);
