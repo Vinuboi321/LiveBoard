@@ -99,6 +99,7 @@
   .nbpull:hover { height: calc(35px + env(safe-area-inset-top, 0px)); background: color-mix(in srgb, var(--ink) 11%, var(--paper)); }
 }
 .notebar .marker1 .b3.drop, .notebar .marker1 .b3.mtools { height: 40px; }
+.notebar .b3.mtools:not([aria-expanded="true"]) { background: var(--paper); } /* on the plain sheet its blue is easy to read in every theme */
 .desk[data-sheet] .notebar .b3.mtools { color: var(--ink); background: none; border-color: color-mix(in srgb, var(--ink) 45%, transparent); } /* the app's blue doesn't suit every sheet */
 .notebar .marker1 .b3::after { content: ""; position: absolute; inset: -2px 0; } .notebar .marker1 .b3 { position: relative; }
 .notebar .markmenu { max-height: calc(100dvh - var(--barh) - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }
