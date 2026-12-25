@@ -352,8 +352,8 @@ html.cramming { overflow: hidden; }
 .rsside ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .rsside li { display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: var(--r-control); font-size: 14px; color: var(--muted); }
 .rsside li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* a small seal for each question: empty until it's asked, half full if it comes back, full once you knew it */
-.rsside li i { --s: color-mix(in srgb, var(--c) 45%, var(--ink)); flex: none; width: 15px; height: 15px; border-radius: 50% 50% 50% 4px; border: 2px solid var(--s); }
+/* a ring for each question: empty until it's asked, half full if it comes back, full once you knew it */
+.rsside li i { --s: color-mix(in srgb, var(--c) 45%, var(--ink)); flex: none; width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--s); }
 .rsside li[data-st="now"] { background: var(--desk); color: var(--ink); font-weight: 600; }
 .rsside li[data-st="now"] i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--cobalt) 30%, transparent); }
 .rsside li[data-st="got"] i { background: var(--s); }
@@ -468,7 +468,7 @@ html.cramming { overflow: hidden; }
 .cmain small { font: 500 12.5px/1.35 var(--display); color: var(--muted); }
 .calsheet .crow.late small { color: color-mix(in srgb, var(--bad) 72%, var(--ink)); }
 .calsheet .crow.done .ctitle { text-decoration: line-through; color: var(--muted); font-weight: 500; }
-/* the tick box is a seal: a ring in the course's colour that fills with ink when it's done */
+/* the tick box is a ring in the course's colour that fills when it's done */
 .calsheet .crow input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap); margin: 0 -8px 0 -12px; cursor: pointer; }
 .calsheet .crow input[type="checkbox"]::before { --s: color-mix(in srgb, var(--c) 45%, var(--ink)); content: ""; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--s); }
 .calsheet .crow input[type="checkbox"]:checked::before { background: var(--s); clip-path: path(evenodd, "M0 0H22V22H0Z M6 11.5 9.500 15 16.300 8 15 6.700 9.500 12.300 7.300 10.200Z"); }

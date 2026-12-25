@@ -24,8 +24,8 @@
 .floatmore button { border: 1px solid var(--line); background: var(--paper); box-shadow: var(--shadow); border-radius: 99px; padding: 7px 12px; font: 600 12.5px var(--display); white-space: nowrap; color: var(--ink); }
 @media (hover: hover) { .floatmore button:hover { border-color: var(--cobalt); color: var(--cobalt); } }
 /* Suggested markers */
-.rdot.ghost { border: 2px dashed color-mix(in srgb, var(--cobalt) 75%, var(--muted)); background: transparent; opacity: .8; animation: pop .4s ease-out; }
-@media (hover: hover) { .rdot.ghost:hover { opacity: 1; background: color-mix(in srgb, var(--cobalt) 25%, var(--paper)); } }
+.rail .rdot.ghost { border: 2px dashed color-mix(in srgb, var(--cobalt) 75%, var(--muted)); background: transparent; opacity: .8; animation: pop .4s ease-out; }
+@media (hover: hover) { .rail .rdot.ghost:hover { opacity: 1; background: color-mix(in srgb, var(--cobalt) 25%, var(--paper)); } }
 ::highlight(suggest) { background-color: color-mix(in srgb, var(--cobalt) 26%, transparent); }
 .sughint { display: flex; gap: 10px; align-items: center; justify-content: space-between; font: 500 13.5px/1.45 var(--display); color: var(--muted); border: 1px dashed color-mix(in srgb, var(--cobalt) 45%, var(--line)); border-radius: 10px; padding: 9px 13px; margin-top: 14px; background: color-mix(in srgb, var(--cobalt) 6%, var(--paper)); }
 .sughint button::before { content: ""; position: absolute; inset: -14px -12px; }
@@ -118,7 +118,7 @@
 .hint.under { display: flex; align-items: center; gap: 11px; margin: 16px 4px 0; } .hint.under[hidden] { display: none; } .hint .homeseal { width: 24px; height: 24px; } .hint b { color: var(--ink); }
 .hint .plus { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--cobalt); color: var(--oncobalt); font: 700 13px/1 var(--display); }
 .editorwrap { position: relative; padding-right: 22px; }
-.rdot.ghost { border-radius: 50%; }
+.rail .rdot.ghost { border-radius: 50%; }
 .tapzone:focus-visible { color: var(--muted); }
 @media (hover: hover) { .tapzone:hover { color: var(--muted); } }
 .pulse:has(#mcount:empty) { display: none; }
@@ -163,7 +163,7 @@
 .floatbtn { position: fixed; z-index: var(--z-float); border: 0; box-shadow: var(--shadow); }
 .floatbtn.place { background: var(--cobalt); color: var(--oncobalt); border-radius: 99px; padding: 8px 14px 8px 11px; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
 .floatbtn.place[hidden] { display: none; }
-.pindot { width: 11px; height: 11px; border-radius: 50%; border: 2.5px solid #fff; }
+.pindot { flex: none; width: 17px; height: 17px; --w: 2.6; } .pindot .seal { --rim: currentColor; }
 .floatbtn.plus { width: 30px; height: 30px; border-radius: 50%; background: var(--cobalt); color: var(--oncobalt); font: 700 20px/1 var(--display); padding: 0; display: grid; place-items: center; }
 
 /* Marker workspace: a card that opens out of its marker and floats over the page, like a note laid on top.
@@ -662,7 +662,7 @@ button.chipm { border: 0; cursor: pointer; }
 .sky .star .tick { fill: none; stroke: var(--good); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .skykey i.done { border-color: var(--good); position: relative; }
 @media (hover: none) {
-  .rdot.ghost { opacity: .8; }
+  .rail .rdot.ghost { opacity: .8; }
   .wsresize i { opacity: 0; }
 }
 
@@ -710,7 +710,7 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .pdfcard[data-status="pending"] { background: color-mix(in srgb, var(--tc, var(--mark)) 9%, var(--paper)); border-style: dashed; }
 .pdfcard .pchead { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; cursor: grab; touch-action: none; border-bottom: 1px solid color-mix(in srgb, var(--tc, var(--mark)) 20%, transparent); user-select: none; }
 .pdfcard .pchead:active { cursor: grabbing; }
-.pdfcard .pcdot { width: 11px; height: 11px; border-radius: 50%; border: 2.5px solid var(--tc, var(--mark)); background: var(--paper); padding: 0; flex: none; cursor: pointer; }
+.pdfcard .pcdot { width: 18px; height: 18px; border: 0; background: none; padding: 0; flex: none; cursor: pointer; }
 .pdfcard .pcpeek { flex: 1; min-width: 0; font: 11px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; }
 .pdfcard.folded .pcpeek { opacity: 1; }
 .pdfcard .pcpend { display: flex; gap: 4px; }
@@ -805,7 +805,7 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 /* the marker's tool arc (src/editor/markerBox.ts): a slice of a dial, the tool in use turned to the middle */
 .mws .wstabs.toolarc { display: flex; gap: 0; padding: 8px calc(50% - 34px) 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent); mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent); }
-.mws .wstabs.toolarc button { flex: 0 0 68px; display: grid; justify-items: center; gap: 4px; padding: 2px 0 0; border: 0; border-radius: 0; background: none; font-size: 12px; font-weight: 600; color: var(--muted); scroll-snap-align: center; transform-origin: 50% 0; transition: transform .2s ease-out, opacity .2s; }
+.mws .wstabs.toolarc button { flex: 0 0 68px; display: grid; justify-items: center; gap: 4px; padding: 2px 0 0; border: 0; border-radius: 0; background: none; font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--ink) 45%, var(--muted)); scroll-snap-align: center; transform-origin: 50% 0; transition: transform .2s ease-out, opacity .2s; }
 .mws .wstabs.toolarc .tic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 5%, var(--paper)); border: 1px solid var(--line); transition: background .2s, color .2s, box-shadow .2s, transform .2s; }
 .mws .wstabs.toolarc .tic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .mws .wstabs.toolarc button[aria-selected="true"] { color: var(--tc); }
@@ -839,11 +839,7 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 @media (hover: hover) { .mmi:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); } }
 .mmi:focus-visible { outline: 2px solid var(--cobalt); outline-offset: -2px; }
 .rchip { display: inline-flex; align-items: center; gap: 7px; max-width: 260px; padding: 5px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: 500 13px var(--sans, system-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: transform .15s, box-shadow .15s; }
-.rchip .rdot { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 2px solid var(--rc, var(--cobalt)); background: var(--paper); }
-.rchip.first .rdot { animation: rpulse 1.8s ease-in-out infinite; }
-@keyframes rpulse { 50% { opacity: .35; } }
 @media (hover: hover) { .rchip:hover { transform: translateY(-1px); box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--rc, var(--cobalt)) 60%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .rchip.first .rdot { animation: none; } }
 
 
 /* Marker is the note's main action: the one solid button in the header, bigger than anything else there, its label kept

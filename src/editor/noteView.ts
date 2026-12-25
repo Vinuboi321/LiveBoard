@@ -78,7 +78,7 @@ function originBar(n: Note) {
   const src = note(n.from.note), m = state.markers.get(n.from.marker);
   const passage = (m?.text || "").replace(/\s+/g, " ").trim();
   return `<div class="originbar">
-    <button class="originback" id="originBack" title="Open the marker this page came from"><i class="pindot" aria-hidden="true"></i><span>Expanded from ${src && !src.deleted ? `<b>${esc(src.title)}</b>` : "a deleted note"}${passage ? `: “${esc(passage.length > 90 ? passage.slice(0, 90) + "…" : passage)}”` : ""}</span><span class="go">Back to the marker ↗</span></button>
+    <button class="originback" id="originBack" title="Open the marker this page came from"><i class="pindot" aria-hidden="true">${sealSVG("note")}</i><span>Expanded from ${src && !src.deleted ? `<b>${esc(src.title)}</b>` : "a deleted note"}${passage ? `: “${esc(passage.length > 90 ? passage.slice(0, 90) + "…" : passage)}”` : ""}</span><span class="go">Back to the marker ↗</span></button>
   </div>`;
 }
 
@@ -173,7 +173,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   const placeBtn = document.createElement("button");
   placeBtn.className = "floatbtn place";
   placeBtn.hidden = true;
-  placeBtn.innerHTML = `<span class="pindot"></span>Place marker`;
+  placeBtn.innerHTML = `<span class="pindot">${sealSVG("note")}</span>Place marker`;
   const plusBtn = document.createElement("button");
   plusBtn.className = "floatbtn plus";
   plusBtn.hidden = true;

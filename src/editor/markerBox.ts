@@ -59,7 +59,7 @@ function kick(el: Element | null | undefined, cls: string) {
   if (!el) return;
   el.classList.remove(cls); void (el as HTMLElement).offsetWidth; el.classList.add(cls);
 }
-/** A small burst of sparks from an element, in the marker's colour: for the moments worth marking (kept, inserted, mastered). */
+/** A small burst of sparks from an element, in the marker's colour: for something it wrote going into the note. */
 function burst(from: Element | null | undefined) {
   if (!from || still()) return;
   const r = from.getBoundingClientRect(), b = document.createElement("div");
@@ -388,13 +388,12 @@ function bindCommon() {
   const mast = $("#mMast", ws);
   if (mast) mast.onclick = () => { mastOpen = true; render(); ws?.querySelector<HTMLElement>('.mastpick [aria-checked="true"]')?.focus(); };
   ws.querySelectorAll<HTMLButtonElement>(".mastpick [data-mast]").forEach(b => {
-    b.onclick = () => { const v = Number(b.dataset.mast) as Mastery, was = current?.mastery; mastOpen = false; if (v === 2 && was !== 2) burst(b); if (v === was) render(); else update({ mastery: v }); };
+    b.onclick = () => { const v = Number(b.dataset.mast) as Mastery, was = current?.mastery; mastOpen = false; if (v === was) render(); else update({ mastery: v }); };
     b.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); mastOpen = false; render(); ws?.querySelector<HTMLElement>("#mMast")?.focus(); } };
   });
   // closing out: for a marker you're finished with but don't want to lose
   const fin = $("#mFinish", ws);
   if (fin) fin.onclick = async () => {
-    burst(fin);
     await update({ closedAt: Date.now() });
     toast("Closed out. It's kept in your learning map.");
     setTimeout(() => { if (current?.id === id) closeBox(); }, 650);
@@ -865,7 +864,7 @@ function bindTab() {
     const on = $("#rcOn", ws) as HTMLInputElement, q = $("#rcQ", ws) as HTMLTextAreaElement, a = $("#rcA", ws) as HTMLTextAreaElement;
     on.onchange = () => update({ recallOff: !on.checked });
     q.oninput = a.oninput = () => saveQA(q.value.trim(), a.value.trim());
-    ws.querySelectorAll<HTMLButtonElement>(".mastery button").forEach(b => b.onclick = () => { if (b.dataset.m === "2" && m.mastery !== 2) burst(b); update({ mastery: Number(b.dataset.m) as Mastery }); });
+    ws.querySelectorAll<HTMLButtonElement>(".mastery button").forEach(b => b.onclick = () => { update({ mastery: Number(b.dataset.m) as Mastery }); });
     ws.querySelectorAll<HTMLButtonElement>("[data-in]").forEach(b => b.onclick = () => {
       const d = Number(b.dataset.in);
       const at = d === 0 ? Date.now() - 1000 : (() => { const x = new Date(Date.now() + d * DAY); x.setHours(8, 0, 0, 0); return x.getTime(); })();
