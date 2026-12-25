@@ -33,7 +33,7 @@ const shown = (p, sel) => p.$$eval(sel, els => els.some(e => { const r = e.getBo
     for (const [sel, what] of [["#dial", "the time dial"], [".hbtn[data-act='import']", "Import"], [".hbtn[data-act='blank']", "New note"], ["#settingsBtn", "Settings"]]) ok(await shown(p, sel), `${what} is there ${tag}`);
     if (w > 600) { ok(await shown(p, "#searchBtn"), `Search is there ${tag}`); }
     // the whole app is there, one press away for someone with no notes yet, except the developer switch
-    await p.click("#showAll"); await p.waitForTimeout(300);
+    await p.click("#showAll"); await p.waitForSelector("body:not(.newhome)"); await p.waitForTimeout(300);
     if (w > 600) ok(await shown(p, ".streakchip"), `the streak is there ${tag}`);
     if (w > 600) for (const [sel, what] of [["#focusBtn", "Focus"], ["#discussionJoin", "Classes"]]) ok(await shown(p, sel), `${what} is there ${tag}`);
     ok(!(await p.$("#devSwitch")) || !(await shown(p, "#devSwitch")), `the developer switch is hidden ${tag}`);
