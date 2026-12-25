@@ -18,8 +18,9 @@ touch anything else.
   account has its own on-device database; account deletion is protected by a generation barrier; AI fails closed
   (no model call without verified sign-in and a working quota check).
 - Secrets: only the Supabase URL and anon key may use the `VITE_` prefix. API keys stay server-side. Never use the
-  Supabase service_role key in the app. Ask before storing an instructor's lecture files on servers (PDFs stay on
-  the device).
+  Supabase service_role key in the app. Imported PDFs may be kept online only as `src/pdfSync.ts` does it
+  (the owner agreed on December 24, 2026): the student's own private folder, never shared, never sent to AI as a file. Ask
+  before storing lecture files any other way.
 - Keep the `/api/marker` contract and Supabase tables plain JSON (a Flutter app will read them later).
 - Database changes go in `supabase/schema.sql` (idempotent, safe to re-run) plus a dated file in
   `supabase/migrations/`. Update `README.md` and `docs/deployment.md` when behavior, setup or release gates change.

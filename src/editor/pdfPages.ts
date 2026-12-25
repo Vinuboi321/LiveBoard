@@ -2,6 +2,7 @@ import DOMPurify from "dompurify";
 import { mdToNoteHtml } from "../md";
 import { openPdf, fileHash, pdfjs } from "../pdf";
 import { getFile, markersOf, newMarker, note, onChange, patchNote, pdfPlain, putFile, putMarker, state } from "../store";
+import { fetchPdf, filesOn, soon, type Got } from "../pdfSync";
 import { linesFromTextLayer, ocrLines, passageNear, reading, type Line } from "./pdfRead";
 import type { Marker, Note, PdfCard } from "../types";
 import { esc, toast, uid } from "../util";
@@ -13,7 +14,7 @@ import { setPdfOps, type Fmt } from "./ops";
   A PDF note shows the imported file as its real pages: a canvas for the picture and PDF.js's invisible text layer on
   top, so words can be selected. A marker placed on a page remembers the page and the highlighted boxes (as fractions of
   the page, so they line up at any size), and what it writes appears as a card on the page itself, near the passage.
-  The file stays on this device; markers and cards sync like any other marker data.
+  Markers and cards sync like any other marker data; the file comes from the account when it isn't here (pdfSync.ts).
 */
 
 type Doc = Awaited<ReturnType<typeof openPdf>>;
@@ -55,11 +56,27 @@ export function mountPdf(host: HTMLElement, n: Note, opts: Opts) {
   below.innerHTML = `<span>Your notes</span>`;
   root.appendChild(below);
 
-  /* ----- the file: on this device, or ask for it once ----- */
+  /* ----- the file: on this device, in the student's account, or ask for it once ----- */
+  let loading = false;
   async function load() {
-    const f = await getFile(pdf.fileId);
+    if (loading) return;
+    loading = true;
+    try { await find(); } finally { loading = false; }
+  }
+  const retry = () => { if (!dead && !doc && filesOn()) void load(); }; // back online, or the other device has sent it since
+  for (const ev of ["online", "lb-pdfs"]) { addEventListener(ev, retry); cleanups.push(() => removeEventListener(ev, retry)); }
+  async function find() {
+    let f = await getFile(pdf.fileId), why: Got | undefined;
     if (dead) return;
-    if (!f) { showMissing(); return; }
+    if (!f && filesOn()) {
+      const box = missing();
+      box.innerHTML = `<p><b>Getting the PDF…</b> <span class="pdfgot"></span></p><progress max="1" aria-label="Getting the PDF"></progress>`;
+      why = await fetchPdf(pdf, part => { box.querySelector("progress")!.value = part; box.querySelector(".pdfgot")!.textContent = `${Math.round(part * 100)}%`; });
+      if (dead) return;
+      f = await getFile(pdf.fileId);
+      if (dead) return;
+    }
+    if (!f) { showMissing(false, why); return; }
     try { doc = await openPdf(await f.bytes.arrayBuffer()); }
     catch (e) { toast((e as Error).message); showMissing(true); return; }
     if (dead) { void doc.destroy(); return; }
@@ -67,14 +84,25 @@ export function mountPdf(host: HTMLElement, n: Note, opts: Opts) {
     root.querySelector(".pdfmissing")?.remove();
     observe();
   }
-  function showMissing(broken = false) {
+  /** The box over the pages while the file isn't here. Their text still shows, so markers and recall make sense without it. */
+  function missing() {
     root.classList.add("missing");
     root.querySelector(".pdfmissing")?.remove();
     const box = document.createElement("div");
     box.className = "pdfmissing";
-    box.innerHTML = `<p><b>${broken ? "This PDF couldn't be opened here." : "The PDF isn't on this device yet."}</b> PDFs stay on the device you import them on; your markers and cards sync. Add <i>${esc(pdf.name)}</i> here once to see the pages.</p>
-      <label class="btn primary">Add the PDF<input type="file" accept="application/pdf,.pdf" hidden></label>`;
     root.prepend(box);
+    pages.forEach((pg, i) => { const tl = pg.querySelector<HTMLElement>(".textLayer")!; tl.classList.add("plain"); tl.textContent = pdf.text[i] || ""; });
+    return box;
+  }
+  const WHY: Record<Got, string> = {
+    ok: "", offline: "You're offline. The pages will come by themselves when you're back online, or add",
+    none: "It isn't in your account yet. Open LiveBoard on the device you added it on, or add",
+    failed: "It couldn't be fetched just now. Try again in a moment, or add"
+  };
+  function showMissing(broken = false, why?: Got) {
+    const box = missing();
+    box.innerHTML = `<p><b>${broken ? "This PDF couldn't be opened here." : "The PDF isn't on this device yet."}</b> ${why && WHY[why] ? `${WHY[why]} <i>${esc(pdf.name)}</i> here.` : `PDFs stay on the device you import them on; your markers and cards sync. Add <i>${esc(pdf.name)}</i> here once to see the pages.`}</p>
+      <label class="btn primary">Add the PDF<input type="file" accept="application/pdf,.pdf" hidden></label>`;
     const inp = box.querySelector("input")!;
     inp.onchange = async () => {
       const file = inp.files?.[0];
@@ -83,11 +111,10 @@ export function mountPdf(host: HTMLElement, n: Note, opts: Opts) {
       const bytes = await file.arrayBuffer();
       if ((await fileHash(bytes)) !== pdf.fileId) { toast(`That's a different file. This note was made from "${pdf.name}".`, 6000); return; }
       await putFile({ id: pdf.fileId, name: pdf.name, bytes: new Blob([bytes], { type: "application/pdf" }), size: bytes.byteLength, at: Date.now() });
+      soon();
       toast("PDF added on this device.");
       void load();
     };
-    // the page text still shows, so markers and recall make sense without the file
-    pages.forEach((pg, i) => { const tl = pg.querySelector<HTMLElement>(".textLayer")!; tl.classList.add("plain"); tl.textContent = pdf.text[i] || ""; });
   }
 
   /* ----- drawing pages as they come near the screen ----- */

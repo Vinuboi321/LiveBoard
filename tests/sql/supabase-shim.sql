@@ -15,3 +15,11 @@ alter table auth.users add column if not exists email text;
 do $$ begin create role service_role nologin bypassrls; exception when duplicate_object then null; end $$;
 grant usage on schema public to service_role;
 alter table auth.users add column if not exists created_at timestamptz default now();
+-- Supabase Storage's two tables, as far as our policies use them. Files are rows here; the real API writes them the same way.
+create schema if not exists storage;
+create table if not exists storage.buckets (id text primary key, name text not null, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
+create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text, owner_id text, metadata jsonb, unique (bucket_id, name));
+alter table storage.objects enable row level security;
+alter table storage.buckets enable row level security;
+grant usage on schema storage to authenticated, anon, service_role;
+grant all on storage.objects, storage.buckets to authenticated, anon, service_role;

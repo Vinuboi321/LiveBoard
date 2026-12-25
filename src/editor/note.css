@@ -698,6 +698,7 @@ body:has([aria-modal="true"], .mws, .sheetwrap, .newpaper, .fcback) .livenotice 
 .pdfmissing { padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--cobalt, #3b6cff) 10%, transparent); border: 1px solid color-mix(in srgb, var(--cobalt, #3b6cff) 30%, transparent); display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .pdfmissing p { margin: 0; flex: 1 1 280px; font-size: 14px; }
 .pdfmissing .btn { cursor: pointer; }
+.pdfmissing progress { flex: 1 1 160px; height: 6px; accent-color: var(--cobalt, #3b6cff); }
 .pdfbelow { display: flex; align-items: center; gap: 10px; color: var(--muted); font: 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; margin-top: 6px; }
 .pdfbelow::after { content: ""; flex: 1; height: 1px; background: var(--line, rgb(127 127 127 / .3)); }
 /* markers drawn on the page */

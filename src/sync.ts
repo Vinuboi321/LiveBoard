@@ -15,6 +15,9 @@ const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 export const sb: SupabaseClient | null = URL_ && KEY ? createClient(URL_, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
 export const syncConfigured = () => !!sb;
+export const storageUrl = URL_ && KEY ? { url: `${URL_}/storage/v1`, key: KEY } : null;
+/** Filled in by pdfSync.ts, which keeps imported PDFs in the account (this file can't import it: it imports this one). */
+export const fileHooks = { synced: (_pulled: boolean): void => {}, flush: async () => {}, stop: async () => {}, clear: async () => {} };
 
 let session: Session | null = null;
 export const currentUser = () => session?.user ?? null;
@@ -34,6 +37,8 @@ function setStatus(text: string | null) {
   el.textContent = text || "";
 }
 const canSync = () => !!(sb && session && state.owner && session.user.id === state.owner && !suspended);
+
+export const syncReady = canSync;
 
 setWriteHook(() => { if (canSync()) schedulePush(1200); });
 function schedulePush(ms: number) { clearTimeout(pushTimer); pushTimer = window.setTimeout(() => { push(); }, ms); }
@@ -81,7 +86,7 @@ async function copyBetween(from: ReturnType<typeof openDb>, toName: string, opts
     const notes = (await from.notes.toArray()).filter(n => !skip.has(n.id));
     const markers = (await from.markers.toArray()).filter(m => !skip.has(m.noteId));
     const courses = await from.courses.toArray();
-    // the PDFs those notes show come along (local only: no outbox entry, they are never uploaded)
+    // the PDFs those notes show come along (no outbox entry: pdfSync.ts works out what to keep online)
     const fileIds = new Set(notes.map(n => n.pdf?.fileId).filter((x): x is string => !!x));
     const files = (await from.files.bulkGet([...fileIds])).filter((f): f is NonNullable<typeof f> => !!f);
     const now = Date.now();
@@ -188,7 +193,7 @@ async function doPush(): Promise<boolean> {
     }
     const left = pendingCount() - blockedCount();
     setStatus(statusLine());
-    if (left > 0) schedulePush(800);
+    if (left > 0) schedulePush(800); else fileHooks.synced(false);
     return left === 0 && blockedCount() === 0;
   } catch (e) {
     console.warn("sync push failed", e);
@@ -207,9 +212,21 @@ async function checkGeneration(): Promise<boolean> {
   const { data, error } = await sb!.rpc("sync_state");
   if (error || typeof (data as { gen?: unknown } | null)?.gen !== "number") { console.warn("sync_state", error); return false; }
   const gen = (data as { gen: number }).gen;
+  await noteFiles(data);
   if (state.meta.gen === undefined) { await putLocalMeta({ gen }); return true; }
   if (gen !== state.meta.gen) { await accountErased(); return false; }
   return true;
+}
+export const sameGeneration = checkGeneration;
+/** Whether the server can keep PDFs, and how much room there is. Silent until its migration has been run. */
+async function noteFiles(data: unknown) {
+  const f = (data as { files?: { used?: unknown; each?: unknown; student?: unknown } } | null)?.files;
+  const files = f && [f.used, f.each, f.student].every(n => typeof n === "number" && n >= 0) ? { used: f.used as number, each: f.each as number, student: f.student as number } : null;
+  if (JSON.stringify(files) === JSON.stringify(state.meta.files ?? null)) return;
+  const first = files && !state.meta.files;
+  await putLocalMeta({ files });
+  // the day it's switched on, someone whose PDFs have only ever been here is told, as the privacy page promises
+  if (first && [...state.notes.values()].some(n => !n.deleted && n.pdf)) notice("Your PDFs can now open on your other devices: LiveBoard keeps a private copy in your account.");
 }
 async function accountErased() {
   if (!state.meta.erasedAt) {
@@ -364,6 +381,7 @@ export async function pull(): Promise<boolean> {
       else if (!sameProgress(days, state.meta.progress || {})) await applyRemoteMeta({ progress: days });
     }
     setStatus(statusLine());
+    fileHooks.synced(true);
     return true;
   } catch (e) {
     console.warn("sync pull failed", e);
@@ -414,7 +432,7 @@ export async function initSync(h: Hooks): Promise<boolean> {
 }
 
 /** The version of the Terms and Privacy Policy someone agrees to at sign-in (public/terms.html, public/privacy.html). */
-export const TERMS_VERSION = "2026-12-21";
+export const TERMS_VERSION = "2026-12-24";
 export async function signIn(email: string, agreed = false) {
   if (!sb) throw new Error("Accounts aren't set up on this server yet.");
   if (!agreed) throw new Error("Tick the box to say you're 13 or older and agree to the Terms and Privacy Policy.");
@@ -443,8 +461,13 @@ export async function deleteAccountData() {
   try {
     await hooks.beforeSwitch(); // saves the open note locally; nothing uploads while suspended
     if (pushing) await pushing.catch(() => undefined);
+    // PDFs go first: they can only be deleted through Storage, and if that fails nothing else has been touched yet
+    await fileHooks.stop();
+    await noteFiles((await sb.rpc("sync_state")).data ?? { files: state.meta.files });
+    await fileHooks.clear().catch(() => { throw new Error("Couldn't delete your PDFs online, so nothing was deleted. Try again in a moment."); });
     const { error } = await sb.rpc("delete_my_data");
     if (error) throw new Error("Couldn't delete your data: " + error.message);
+    await fileHooks.clear().catch(e => console.warn("pdfs", e)); // one another device was sending at that moment
   } catch (e) { suspended = false; schedulePush(1000); throw e; }
   const name = db.name;
   const { error } = await sb.auth.signOut({ scope: "local" });
@@ -466,6 +489,7 @@ export async function signOut(opts: { removeDeviceCopy?: boolean } = {}) {
   for (let i = 0; i < 3 && pendingCount() > blockedCount() && navigator.onLine; i++) await push();
   const unsynced = pendingCount();
   if (opts.removeDeviceCopy && unsynced) throw new Error(`${unsynced} change${unsynced === 1 ? " hasn't" : "s haven't"} uploaded yet, so this device's copy can't be removed. Connect to the internet and try again, or sign out without removing it.`);
+  if (opts.removeDeviceCopy) await fileHooks.flush();
   const name = db.name;
   const { error } = await sb.auth.signOut({ scope: "local" });
   if (error) {
