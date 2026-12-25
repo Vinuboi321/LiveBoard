@@ -1094,7 +1094,7 @@ function showRecall() {
   const flip = R.revealed && !R.flipped; // the card turns over once, when the answer is first shown
   if (R.revealed) R.flipped = true;
   el.innerHTML = `<div class="rscard${flip ? " flip" : ""}${R.revealed ? " back" : ""}" style="--c:${courseColor(n.courseId)}"><div class="rtop"><span class="pill" style="background:${courseColor(n.courseId)}">${esc(courseName(n.courseId))}</span><span class="rcount">${R.i + 1} / ${R.queue.length}</span></div>
-    <div class="rq">${esc(q)}</div><div class="rsrc">from <b>${esc(n.title)}</b></div>
+    <div class="rq">${esc(q)}</div><div class="rsrc">from <b>${esc(n.title)}</b>${m.thread.some(t => t.from === "focus") ? " · you drifted here" : ""}</div>
     ${R.revealed
       ? `${R.typed ? `<div class="ryou"><small>${R.spoke ? "You said" : "You wrote"}</small>${esc(R.typed)}</div>` : ""}
          <div class="ra">${cmp ? cmp.html : esc(a)}</div>

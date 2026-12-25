@@ -51,6 +51,7 @@ for (const [text, q, a] of [
   ["A strong acid dissociates completely in water.", "What goes in the blank? “A strong acid _____ completely in water.”", "dissociates"],
   ["Germany lost 13% of its territory, had to pay reparations, and accepted blame for the war.", "What did Germany lose?", "13% of its territory"],
   ["The green light symbolises Gatsby's hope of winning Daisy back.", "What does the green light symbolise?", "Gatsby's hope of winning Daisy back"],
+  ["Paragraph 12: Osmosis is the movement of water across a membrane.", "What is osmosis?", "the movement of water across a membrane"],
   ["The Berlin Wall fell on 9 November 1989.", "Which year? “The Berlin Wall fell on 9 November _____”", "1989"]
 ]) { const r = Q.makeQuestion(text, { title: "", heading: "" }); assert.deepEqual([r.q, r.a], [q, a]); n++; }
 assert.equal(elastic.a, "how much quantity demanded changes when price changes");

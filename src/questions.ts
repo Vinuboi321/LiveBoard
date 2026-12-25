@@ -99,7 +99,7 @@ export function givesAway(q: string, a: string) {
 /** A note's plain text runs its headings into the next sentence ("Slide 3 If f has derivatives…"). A slide, page or
  *  lecture label like that is a heading, not part of what to learn, so it comes out of a question. A label in the
  *  middle of a sentence ("see Slide 3 for the graph") stays: it's followed by a lowercase word. */
-const LABEL_WORDS = ["slides?", "page", "pg", "lecture", "lec", "chapter", "ch", "section", "sec", "part", "week", "unit"]
+const LABEL_WORDS = ["slides?", "page", "pg", "lecture", "lec", "chapter", "ch", "section", "sec", "paragraph", "para", "part", "week", "unit"]
   .map(w => `${w}|${w[0].toUpperCase()}${w.slice(1)}|${w.toUpperCase()}`).join("|");
 // not case-insensitive as a whole: what follows a label must really start with a capital, a quote or a number
 const LABEL = new RegExp(`(^|\\s)(?:${LABEL_WORDS})\\.?\\s*\\d+[a-z]?(?:\\s*(?:of|\\/)\\s*\\d+)?(?:\\s*[:.)\\-–—·|]+\\s*|\\s+(?=[A-Z“"(\\d])|\\s*$)`, "g");
