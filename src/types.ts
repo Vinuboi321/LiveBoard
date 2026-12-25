@@ -34,8 +34,8 @@ export interface Note {
   openedAt: number;
   rev?: number; // server revision this copy is based on
   conflictOf?: string | null; // set on a copy made when two devices edited this note at once
-  /** An imported PDF shown as its real pages. The file itself stays on the device that imported it (store.ts `files`);
-      the page text syncs so search, recall and markers work everywhere. */
+  /** An imported PDF shown as its real pages. The file itself is in store.ts `files`, and signed in it's kept in
+      the account too (pdfSync.ts); the page text syncs so search, recall and markers work everywhere. */
   pdf?: NotePdf | null;
   /** Handwriting: Apple Pencil (or mouse, in ink mode) strokes, stored as points so they stay sharp and sync. */
   ink?: Stroke[] | null;
@@ -80,7 +80,7 @@ export interface NotePdf {
   text: string[]; // each page's text, in reading order
   size: [number, number][]; // each page's width and height in PDF points
 }
-/** The bytes of an imported PDF. Kept only on this device, never uploaded or synced. */
+/** The bytes of an imported PDF, on this device. pdfSync.ts keeps a private copy in the account when it can. */
 export interface PdfFile { id: string; name: string; bytes: Blob; size: number; at: number }
 /** Something a marker on a PDF page wrote: a card that sits on the page itself, placed in page fractions (0..1). */
 export interface PdfCard { oid: string; html: string; text: string; x: number; y: number; w: number; folded?: boolean; status: "pending" | "accepted"; at: number }
@@ -163,6 +163,7 @@ export interface Meta {
   claimDeclined?: string[]; // accounts that chose to keep this device's signed-out notes separate
   gen?: number; // the account's server data generation this device last synced with (it changes when the online data is deleted)
   erasedAt?: number | null; // when this device found the account's online data had been deleted elsewhere
+  files?: { used: number; each: number; student: number } | null; // the server can keep PDFs: bytes used, and the most for one and for all
   focusLog?: FocusEntry[]; // finished Focus sessions, kept on this device (not uploaded)
   /** Per day: recall answers marked Got it and Again, and Focus minutes. Synced (a parent who's allowed sees these
    *  counts, nothing else). Merged across devices by keeping the larger count of each. */

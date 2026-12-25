@@ -16,6 +16,7 @@ import { cardFor, destroyHome, diveInto, queueRecall, takeSwipe, installHomeList
 import { destroyNote, flushNote, renderNote } from "./editor/noteView";
 import { fileToHtml } from "./importers";
 import { installDrop } from "./drop";
+import { whereItLives } from "./pdfSync";
 import { classroomUrl, openSettings } from "./settings";
 import { openSearch } from "./search";
 import { course, ensureStarterCourse, liveCourses, liveNotes, markersOf, newNote, note, onChange, openStore, putFile, putMarker, putMeta, putNote, state, deleteNote } from "./store";
@@ -204,7 +205,7 @@ async function importFiles(files: File[]) {
         // the PDF is saved on this device first, so a note never points at a file that isn't here
         if (r.file) await putFile(r.file);
         open = (await newNote(currentCourseId(), r.title, "lecture", r.html, r.pdf || null)).id;
-        said = r.pdf ? "PDF imported as it is. Select words on a page to place a marker. The PDF stays on this device; your markers sync." : r.missing || "Lecture imported. Select any text to place a marker.";
+        said = r.pdf ? `PDF imported as it is. Select words on a page to place a marker. ${whereItLives(r.pdf.fileId, r.file?.size || 0)}` : r.missing || "Lecture imported. Select any text to place a marker.";
       } catch (err) { said = (err as Error).message || "Couldn't read that file."; }
     }
   } finally { importing = false; }
