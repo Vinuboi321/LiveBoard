@@ -1,11 +1,10 @@
 import { Mark, Node, mergeAttributes } from "@tiptap/core";
 import { state } from "../store";
-import { GOT, inkState, isLanding, landing, LANDING_MS, paintSeal, pinName } from "./markerInk";
-import { pluck } from "./pluck";
+import { inkState, landing, LANDING_MS, paintSeal, pinName } from "./markerInk";
 import { isDark } from "../theme";
 import { PIC_SRC } from "./picture";
 
-/* The marked passage: one line under the words, which the ink thickens as the point is learned. */
+/* The marked passage: a soft highlight in the type's colour. */
 export const MarkerMark = Mark.create({
   name: "marker",
   inclusive: false,
@@ -23,7 +22,6 @@ export const MarkerMark = Mark.create({
       dom.className = "mk";
       dom.dataset.marker = mark.attrs.id;
       paintWords(dom);
-      settleSoon();
       return { dom, contentDOM: dom, ignoreMutation: r => r.type === "attributes" };
     };
   }
@@ -31,42 +29,14 @@ export const MarkerMark = Mark.create({
 
 const lookup = (id?: string | null) => (id ? state.markers.get(id) : undefined);
 
-/** Give a marked passage its colour, its line and how far the ink has got. By class, not by style: spans that match the
-    same rules share one computed style, which is what keeps typing quick in a note full of them. */
+/** Give a marked passage its colour. By class and type, not by style: spans that match the same rules share one computed
+    style, which is what keeps typing quick in a note full of them. */
 function paintWords(el: HTMLElement) {
   const m = lookup(el.dataset.marker), type = m?.type || "note";
-  const cls = `mk s${m ? inkState(m) : "0"}${m && m.id === openId ? " lit" : ""}${m && isLanding(m.id) ? " fresh" : ""}${el.classList.contains("plucked") ? " plucked" : ""}`;
+  const cls = `mk${m?.closedAt ? " closed" : ""}${m && m.id === openId ? " lit" : ""}`;
   if (el.dataset.type !== type) el.dataset.type = type;
   if (el.className !== cls) el.className = cls;
 }
-
-/* Two things a passage can't know alone. Where markers overlap, the outer one's line runs just under the inner one's, so
-   both can be read. And where bold words or a new paragraph split a passage into pieces, the ink goes on from one piece to
-   the next instead of starting again. */
-let settling = 0;
-const settleSoon = () => { settling ||= requestAnimationFrame(() => { settling = 0; settle(); }); };
-function settle() {
-  const bits = new Map<string, HTMLElement[]>(), drops = new Map<string, number>();
-  document.querySelectorAll<HTMLElement>("#editor .mk").forEach(el => {
-    const id = el.dataset.marker!, had = bits.get(id);
-    if (had) had.push(el); else bits.set(id, [el]);
-    for (let up = el.parentElement?.closest<HTMLElement>(".mk"), k = 1; up; up = up.parentElement?.closest<HTMLElement>(".mk"), k++) drops.set(up.dataset.marker!, Math.max(k, drops.get(up.dataset.marker!) || 0));
-  });
-  const set = (el: HTMLElement, k: string, v: string) => { if (el.style.getPropertyValue(k) !== v) { if (v) el.style.setProperty(k, v); else el.style.removeProperty(k); } };
-  for (const [id, els] of bits) {
-    const m = lookup(id), drop = drops.has(id) ? `${Math.min(2, drops.get(id)!) * 4}px` : "";
-    els.forEach(el => set(el, "--drop", drop));
-    if (drops.has(id) || dropped.has(id)) document.querySelectorAll<HTMLElement>(`#editor .pin[data-pin="${CSS.escape(id)}"]`).forEach(el => set(el, "--drop", drop));
-    if (els.length === 1 && m) set(els[0], "--got", "");
-    else if (m) {
-      const len = els.map(el => el.textContent!.length || 1);
-      let left = GOT[inkState(m)] * len.reduce((a, b) => a + b, 0);
-      els.forEach((el, i) => { set(el, "--got", `${Math.round(Math.max(0, Math.min(1, left / len[i])) * 100)}%`); left -= len[i]; });
-    }
-  }
-  dropped = new Set(drops.keys());
-}
-let dropped = new Set<string>();
 
 /** Paint a pin or a highlight on a PDF from its marker's current type and status. `live` is a pin arriving on the open
     page, which is drawn in one go if its marker was just made. */
@@ -80,23 +50,20 @@ export function paintPin(el: HTMLElement, live = false) {
   if (!isPin) return;
   el.classList.toggle("haspages", !!m?.pages?.some(id => { const p = state.notes.get(id); return p && !p.deleted; }));
   el.classList.toggle("open", !!id && id === openId);
-  paintSeal(el, m?.type || "note", m ? inkState(m) : "0", el.matches(".free, .pdfpin"));
+  paintSeal(el, m?.type || "note", m ? inkState(m) : "0");
   const name = pinName(m);
   if (el.getAttribute("aria-label") !== name) el.setAttribute("aria-label", name);
   // the moments worth a flourish: mastered, and closed out
-  if (known && was !== "2" && now === "2" && !m?.closedAt) flash(el, "spark", 1500);
-  if (known && !wasClosed && m?.closedAt) flash(el, "sealing", 700);
+  if (known && was !== "2" && now === "2" && !m?.closedAt) flash(el, "spark", 400);
+  if (known && !wasClosed && m?.closedAt) flash(el, "spark", 400);
   if (live) {
     const at = landing(m);
-    if (at !== null) {
-      el.style.setProperty("--since", `${-at}ms`); flash(el, "landing", LANDING_MS - at); setTimeout(paintTypes, LANDING_MS + 30);
-      if (id && at < 640) setTimeout(() => pluck(id, { amp: 4 }), 640 - at);
-    }
+    if (at !== null) { el.style.setProperty("--since", `${-at}ms`); flash(el, "landing", LANDING_MS - at); }
   }
 }
 function flash(el: HTMLElement, cls: string, ms: number) { el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); }
 
-/** The marker whose card is open: its words and its sign stay lit so you can see what the card belongs to. */
+/** The marker whose card is open: its words and its badge stay lit so you can see what the card belongs to. */
 let openId: string | null = null;
 export function setOpenMarker(id: string | null) {
   if (openId === id) return;
@@ -104,12 +71,10 @@ export function setOpenMarker(id: string | null) {
   document.querySelectorAll<HTMLElement>(".pin.open").forEach(el => el.classList.remove("open"));
   if (id) document.querySelectorAll<HTMLElement>(`.pin[data-pin="${CSS.escape(id)}"]`).forEach(el => el.classList.add("open"));
   paintTypes();
-  if (id && !isLanding(id)) pluck(id, { amp: -7 }); // one just made is still being drawn
 }
 
 function paintTypes() {
   document.querySelectorAll<HTMLElement>("#editor .mk[data-marker]").forEach(paintWords);
-  settle();
 }
 export function repaintAll(root: ParentNode = document) {
   paintTypes();
@@ -120,8 +85,8 @@ export function repaintAll(root: ParentNode = document) {
   });
 }
 
-/* The marker itself. Inline: its sign, where the line under its passage ends. Free (dx/dy set): an invisible anchor in the text with
-   the sign floating at an offset from it, so it can sit anywhere on the page and still move with the words near it. */
+/* The marker itself. Inline: its badge, right after its passage. Free (dx/dy set): an invisible anchor in the text with
+   the badge floating at an offset from it, so it can sit anywhere on the page and still move with the words near it. */
 const num = (v: string | null) => (v === null || v === "" || isNaN(Number(v)) ? null : Number(v));
 export const Pin = Node.create({
   name: "pin",

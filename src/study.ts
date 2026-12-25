@@ -33,7 +33,7 @@ export function recallText(m: Marker) {
   return { q, a };
 }
 
-/* ---------- a note's memory fingerprint: each marker's sign, inked as far as you know it ---------- */
+/* ---------- a note's memory fingerprint: each marker's badge, filled as far as you know it ---------- */
 export function fingerprint(noteId: string, max = 12) {
   const ms = liveMarkers().filter(m => m.noteId === noteId && !m.detachedAt).sort((a, b) => a.createdAt - b.createdAt);
   if (!ms.length) return "";

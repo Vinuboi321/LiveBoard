@@ -4,7 +4,7 @@ import type { Course, Marker, Note } from "../types";
 import { $, agoLong, DAY, dayKey, esc, H, oneMenu, reducedMotion, toast, wrapDeg } from "../util";
 import { canListen, hush, listen, MIC, say, type Listening } from "../voice";
 import { setPendingOpen, TYPE_INFO } from "../editor/markerBox";
-import { inkState, inkVars, sealSVG } from "../editor/markerInk";
+import { inkState, sealSVG } from "../editor/markerInk";
 import { aiHealth, askMarker } from "../ai";
 import { compareAnswer, fingerprint, forecast, gradeMarker, isDue, recallable, recallText, studiedOn, upcomingExams } from "../study";
 import { closeMap, openMap } from "./map";
@@ -358,7 +358,7 @@ function renderFollow() {
       const saved = m.thread.filter(t => t.role !== "user").length + (m.draft?.trim() ? 1 : 0);
       return `<button class="fcard" data-m="${m.id}" data-type="${m.type}">
         <span class="fpath"><i class="homeseal" data-type="${m.type}" data-mastery="${m.mastery}">${sealSVG(m.type, inkState(m))}</i><span>${esc(courseName(n?.courseId))} / ${esc(n?.title || "")}</span></span>
-        <span class="ftext">${m.text ? `<span class="wsmark" style="${inkVars(m.type, inkState(m))}">${esc(m.text.length > 140 ? m.text.slice(0, 140) + "…" : m.text)}</span>` : `<em>A blank point · ${esc(TYPE_INFO[m.type].label.toLowerCase())}</em>`}</span>
+        <span class="ftext">${m.text ? `<span class="wsmark" style="--tc:var(--t-${m.type})">${esc(m.text.length > 140 ? m.text.slice(0, 140) + "…" : m.text)}</span>` : `<em>A blank point · ${esc(TYPE_INFO[m.type].label.toLowerCase())}</em>`}</span>
         <span class="fmeta"><span>${saved ? `${saved} saved · ` : ""}${agoLong(m.updatedAt)}</span><b>Open marker ↗</b></span></button>`;
     }).join("")}</div>`;
   const openMarker = (id: string, swipe = false) => {

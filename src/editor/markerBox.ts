@@ -7,7 +7,7 @@ import { course, courseName, liveMarkers, liveNotes, newMarker, newNote, note, p
 import type { Marker, MarkerType, Mastery, Note, Paper, ThreadMsg } from "../types";
 import { $, agoLong, armButton, DAY, debounce, esc, htmlText, keyScroll, toast } from "../util";
 import { repaintAll, setOpenMarker } from "./extensions";
-import { GOT, inkState, inkVars, sealSVG, TYPE_NAME, type InkState } from "./markerInk";
+import { inkState, sealSVG, TYPE_NAME, type InkState } from "./markerInk";
 import { getRole } from "../role";
 import { openFocus } from "../session";
 import { applyFormat, type Fmt, contextAround, insertOutput, pdfLayer, removeMarkerFromDoc, reattachAtEnd, restoreOutput, scrollToOutput } from "./ops";
@@ -301,20 +301,20 @@ function render() {
   ws.dataset.mid = m.id; ws.dataset.tl = String(m.thread.length);
   const n = note(m.noteId);
   const linkCount = (m.links || []).length + (m.linkNoteId ? 1 : 0);
-  // the ink in the head's sign, and under the words, runs on from where it was before this draw
+  // the badge in the head pops when the status has just changed
   const level = inkState(m), levelWas = same ? ws.dataset.level || "" : "";
   ws.dataset.level = level;
   ws.dataset.type = m.type;
   ws.innerHTML = `
     <button class="wsgrab" id="mGrab" aria-label="Drag to move" title="Drag to move"><i></i></button>
     <div class="wshead">
-      <span class="eyebrow"><i class="wsseal big${levelWas && levelWas !== level ? " rose" : ""}" data-mastery="${m.mastery}" style="--was:${levelWas === "2" ? 100 : levelWas === "1" ? 46 : 0}">${sealSVG(m.type, level)}</i>${TYPE_INFO[m.type].label}</span>
+      <span class="eyebrow"><i class="wsseal big${levelWas && levelWas !== level ? " rose" : ""}" data-mastery="${m.mastery}">${sealSVG(m.type, level)}</i>${TYPE_INFO[m.type].label}</span>
       <button class="textlink" id="mCompare" title="Compare two markers side by side">Compare ⇄</button>
       <button class="mx" id="mClose" aria-label="Close marker">×</button>
     </div>
     <div class="wsanchor">
       ${m.detachedAt ? `<div class="detached" role="status"><b>Source removed.</b> The ${m.text ? "passage" : "point"} this marker sat on was deleted from the note. Everything in the marker is kept.<div class="wsrow"><button class="btn2" id="mReattach">Put back at the end of the note</button><button class="textlink danger" id="mForget">Delete marker</button></div></div>` : ""}
-      ${m.text ? `<blockquote>${m.pdf && m.pdf.rects.length === 1 && !m.pdf.rects[0][2] ? `<small class="readfrom">Read from the page</small>` : ""}<span class="wsmark${levelWas && levelWas !== level ? " rose" : ""}" style="${inkVars(m.type, level)};--was:${levelWas ? GOT[levelWas as InkState] * 100 : 0}%">${esc(m.text)}</span></blockquote>` : `<blockquote class="blank">${reading.has(m.id) ? `<span class="readingdots" role="status">Reading this part of the page…</span>` : m.pdf ? "No words right here, like a picture or diagram." : m.ink?.length ? "Your handwriting here." : isFree(m.id) ? "A free point on your page." : "A blank point in your note."}${reading.has(m.id) ? "" : " Write, draft or generate here."}</blockquote>`}
+      ${m.text ? `<blockquote>${m.pdf && m.pdf.rects.length === 1 && !m.pdf.rects[0][2] ? `<small class="readfrom">Read from the page</small>` : ""}<span class="wsmark" style="--tc:var(--t-${m.type})">${esc(m.text)}</span></blockquote>` : `<blockquote class="blank">${reading.has(m.id) ? `<span class="readingdots" role="status">Reading this part of the page…</span>` : m.pdf ? "No words right here, like a picture or diagram." : m.ink?.length ? "Your handwriting here." : isFree(m.id) ? "A free point on your page." : "A blank point in your note."}${reading.has(m.id) ? "" : " Write, draft or generate here."}</blockquote>`}
       <div class="wsmeta"><span>Anchored in ${esc(n?.title || "this note")}${n?.from && note(n.from.note) && !note(n.from.note)!.deleted ? `, a page from <button class="trail" data-trail="${n.from.marker}" data-note="${n.from.note}">${esc(note(n.from.note)!.title)}</button>` : ""}</span><span>${esc(courseName(n?.courseId))}</span><span>Placed ${agoLong(m.createdAt)}</span></div>
       ${m.closedAt ? `<div class="closedout" role="status"><i aria-hidden="true">✓</i><span><b>Closed out ${new Date(m.closedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}.</b> Out of recall and off your home page, kept in your learning map.</span><button class="btn2" id="mReopen">Reopen</button></div>` : ""}
       <div class="wschips">${mastOpen

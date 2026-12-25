@@ -191,7 +191,7 @@ const quizAsks = [];
     check(await p.evaluate(() => { const m = [...document.querySelectorAll("#editor mark")].find(x => /pasted/.test(x.textContent)); return !!m && !/url\(/.test(m.getAttribute("style") || "") && !m.dataset.color; }), "a pasted highlight with a colour LiveBoard doesn't use keeps the plain highlight, and nothing reaches the page's styles");
     await p.keyboard.press(process.platform === "darwin" ? "Meta+Z" : "Control+Z");
     const rail = await p.$$eval("#rail .rdot:not(.ghost)", es => es.flatMap(e => e.dataset.ids.split(" "))), pins = await p.$$eval("#editor .pin", es => es.map(e => e.dataset.pin));
-    check(rail.length >= 4 && [...rail].sort().join() === [...pins].sort().join(), `the margin's signs hold every marker once (${rail.length}/${pins.length})`);
+    check(rail.length >= 4 && [...rail].sort().join() === [...pins].sort().join(), `the margin's badges hold every marker once (${rail.length}/${pins.length})`);
     await p.screenshot({ path: `${OUT}/04-note.png`, fullPage: false });
 
     // persistence: reload and confirm content survived

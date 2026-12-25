@@ -75,9 +75,9 @@ const DIR = fs.mkdtempSync(path.join(os.tmpdir(), "lb-pdf-"));
   await p.waitForSelector(".mws");
   ok((await p.$$eval(".pdfpin", e => e.length)) === 1 && (await p.$$eval(".pdfhl", e => e.length)) >= 1, "placing it draws a highlight and a dot on the page");
   ok(await p.evaluate(() => {
-    const hl = [...document.querySelectorAll(".pdfhl")].at(-1).getBoundingClientRect(), sign = document.querySelector(".pdfpin").getBoundingClientRect(), turn = document.querySelector(".pdfturn").getBoundingClientRect();
-    return sign.top > hl.top + hl.height * .55 && sign.height <= hl.height * 1.1 && Math.abs(turn.left - hl.right) < 2 && Math.abs(turn.right - sign.left) < 2;
-  }), "its sign is no taller than the words, hangs below them, and is joined to their line");
+    const hl = [...document.querySelectorAll(".pdfhl")].at(-1).getBoundingClientRect(), badge = document.querySelector(".pdfpin").getBoundingClientRect();
+    return badge.height <= hl.height && badge.bottom < hl.top + hl.height * .2 && Math.abs((badge.left + badge.right) / 2 - hl.right) < 2;
+  }), "its badge is no taller than the words and stands on the corner of their highlight, clear of what comes next");
   let ms = await pdfMarkers();
   ok(ms.length === 1 && ms[0].pdf.page === 0 && /converges/.test(ms[0].text) && ms[0].pdf.rects.every(r => r.every(v => v >= 0 && v <= 1.01)), "the marker remembers its page, its words and where they are on the page");
   ok(await p.evaluate(() => /converges/.test(document.querySelector(".mws")?.textContent || "")), "it opens the usual marker card");
