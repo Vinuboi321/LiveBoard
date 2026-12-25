@@ -15,6 +15,7 @@ setProCheck(isPro); onPro(applyTheme); // seasonal themes are Pro: they switch o
 import { cardFor, destroyHome, diveInto, queueRecall, takeSwipe, installHomeListeners, renderHome, setFocusNote, homeAlive, inRecall } from "./home/home";
 import { destroyNote, flushNote, renderNote } from "./editor/noteView";
 import { fileToHtml } from "./importers";
+import { installDrop } from "./drop";
 import { classroomUrl, openSettings } from "./settings";
 import { openSearch } from "./search";
 import { course, ensureStarterCourse, liveCourses, liveNotes, markersOf, newNote, note, onChange, openStore, putFile, putMarker, putMeta, putNote, state, deleteNote } from "./store";
@@ -183,24 +184,33 @@ async function newBlank(courseId?: string) {
   openNote(n.id);
 }
 
-($("#fileIn") as HTMLInputElement).onchange = async e => {
-  const input = e.target as HTMLInputElement;
-  const f = input.files?.[0];
+($("#fileIn") as HTMLInputElement).onchange = e => {
+  const input = e.target as HTMLInputElement, files = [...(input.files || [])];
   input.value = "";
-  if (!f) return;
-  try {
-    const r = await fileToHtml(f);
-    if (!r) return;
-    await ensureStarterCourse();
-    // the PDF is saved on this device first, so a note never points at a file that isn't here
-    if (r.file) await putFile(r.file);
-    const n = await newNote(currentCourseId(), r.title, "lecture", r.html, r.pdf || null);
-    openNote(n.id);
-    toast(r.pdf ? "PDF imported as it is. Select words on a page to place a marker. The PDF stays on this device; your markers sync." : "Lecture imported. Select any text to place a marker.", 7000);
-  } catch (err) {
-    toast((err as Error).message || "Couldn't read that file.", 5000);
-  }
+  void importFiles(files);
 };
+/** Bring lecture files in as notes, whether picked or dropped, one at a time, and open the last one. */
+let importing = false;
+async function importFiles(files: File[]) {
+  if (!files.length) return;
+  if (importing) { toast("Still bringing in the last file. Try again in a moment."); return; }
+  importing = true;
+  let open: string | null = null, said = "";
+  try {
+    for (const f of files) {
+      try {
+        const r = await fileToHtml(f);
+        await ensureStarterCourse();
+        // the PDF is saved on this device first, so a note never points at a file that isn't here
+        if (r.file) await putFile(r.file);
+        open = (await newNote(currentCourseId(), r.title, "lecture", r.html, r.pdf || null)).id;
+        said = r.pdf ? "PDF imported as it is. Select words on a page to place a marker. The PDF stays on this device; your markers sync." : r.missing || "Lecture imported. Select any text to place a marker.";
+      } catch (err) { said = (err as Error).message || "Couldn't read that file."; }
+    }
+  } finally { importing = false; }
+  if (open) openNote(open);
+  toast(said, 8000);
+}
 
 /* Re-render the home screen when data changes underneath it (sync pulls, settings edits). */
 const refresh = debounce(() => { if (homeAlive() && !inRecall()) renderHome(stage(), homeHandlers(), true); }, 400);
@@ -319,6 +329,7 @@ async function boot() {
   ss.onclick = () => openSettings(undefined, refresh);
   ss.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSettings(undefined, refresh); } };
   $("#searchBtn")!.onclick = () => openSearch(openNote);
+  installDrop(files => void importFiles(files));
   // Review (header): exam cram, and the Pro screen (review games, lecture summaries) on the tab picked; ✦ Pro without Pro
   initReview({ openNote, refresh, startRecall: () => { const now = !location.hash; goHome(); setTimeout(() => dispatchEvent(new CustomEvent("lb-recall-now")), now ? 0 : 450); } });
   addEventListener("lb-open-pro", () => { void import("./pro/pro").then(m => m.openPro({ openNote, onClose: refresh })); }); // a locked seasonal theme
