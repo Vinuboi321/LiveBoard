@@ -3,7 +3,7 @@ import { leaderboard, currentUser } from "../sync";
 import type { Course, Marker, Note } from "../types";
 import { $, agoLong, DAY, dayKey, esc, H, oneMenu, reducedMotion, toast, wrapDeg } from "../util";
 import { canListen, hush, listen, MIC, say, type Listening } from "../voice";
-import { sealRow, setPendingOpen, TYPE_INFO } from "../editor/markerBox";
+import { setPendingOpen, TYPE_INFO } from "../editor/markerBox";
 import { inkState, inkVars, sealSVG } from "../editor/markerInk";
 import { aiHealth, askMarker } from "../ai";
 import { compareAnswer, fingerprint, forecast, gradeMarker, isDue, recallable, recallText, studiedOn, upcomingExams } from "../study";
@@ -532,7 +532,7 @@ function itemHTML(f: Item, i: number) {
     return `<div class="folder loose" data-f="${i}" style="--fc:var(${fc[0]});--i:${i};--lz:${(1.25 - (i % 3) * 0.2).toFixed(2)}">
       <button class="file solo" data-n="${n.id}" tabindex="-1" style="--c:${courseColor(n.courseId)};--k:0" aria-label="${esc(courseName(n.courseId) + ", " + n.title)}">
         <span class="fc"><span class="dot" style="background:${courseColor(n.courseId)}"></span>${esc(courseName(n.courseId))}</span>
-        <span class="ft">${esc(n.title)}</span>${sealRow(fingerprint(n.id, 6))}<span class="fm">${agoLong(n.openedAt)} · ${mc} marker${mc === 1 ? "" : "s"}</span>${hasDue(n.id) ? '<span class="md"></span>' : ""}</button></div>`;
+        <span class="ft">${esc(n.title)}</span>${fingerprint(n.id, 6)}<span class="fm">${agoLong(n.openedAt)} · ${mc} marker${mc === 1 ? "" : "s"}</span>${hasDue(n.id) ? '<span class="md"></span>' : ""}</button></div>`;
   }
   const show = f.ns.slice(0, MAXFILES), m = show.length;
   const big = f.ns.length > MAXFILES;
@@ -869,7 +869,7 @@ function updateInfo() {
     const ago = agoLong(n.openedAt), num = (ago.match(/^[\d.]+/) || [""])[0], lab = num ? ago.slice(num.length).trim() : "opened";
     setHc(courseColor(n.courseId), el);
     html = `<span class="pill" style="background:${courseColor(n.courseId)}" title="${esc(f.more ? "More recent" : f.label)}">${esc(courseName(n.courseId))}</span>
-      <div class="htitle">${esc(n.title)}</div>${sealRow(fingerprint(n.id, 12))}
+      <div class="htitle">${esc(n.title)}</div>${fingerprint(n.id, 12)}
       <div class="stats"><span class="stat"><b>${num || "Now"}</b>${esc(lab)}</span><span class="stat" title="${mastered} mastered"><b>${ms.length}</b>marker${ms.length === 1 ? "" : "s"}</span>${due ? `<span class="stat due"><b>${due}</b>to recall</span>` : ""}</div>
       <button class="openlink">Open note</button>`;
   } else if (f.add) {

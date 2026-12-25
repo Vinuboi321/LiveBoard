@@ -66,21 +66,12 @@
 
 .mapmark { position: absolute; display: block; border: 0; padding: 0; background: none; cursor: inherit; }
 .mapmark[data-state="settled"] { --tc: var(--c); }
-.mapmark, .mapseed {
-  --dye: color-mix(in oklab, var(--tc) 90%, var(--cobalt));
-  --rim: color-mix(in oklab, var(--dye) 62%, var(--ink));
-  --deep: color-mix(in oklab, var(--dye) 58%, var(--ink));
-}
-/* the page's own seal colours, a shade stronger: here they stand on hills and in front of a sun, not on a white sheet */
-@supports (color: light-dark(oklch(from red min(l, .5) c h), red)) {
-  .mapmark, .mapseed {
-    --rim: light-dark(oklch(from var(--dye) min(l, .48) c h), oklch(from var(--dye) max(l, .78) c h));
-    --deep: light-dark(oklch(from var(--dye) min(l, .48) c h), oklch(from var(--dye) max(l, .78) c h));
-  }
-}
+/* the same signs, bolder: here they stand on hills and in front of a sun and are read from further off, so the strokes are
+   heavier, the colour a shade stronger, and an edge of paper follows the line instead of a tile behind it */
+.mapmark, .mapseed { --dark-to: .48; --light-to: .8; --w: 3.2; --wi: 5.6; --wd: 5; --halo: color-mix(in oklab, var(--dye) 16%, var(--paper)); }
 .mapmark .wsseal { position: absolute; inset: calc((1 - var(--s, 1)) * 50%); width: auto; height: auto; transition: transform .16s; }
 .mapmark[data-closed] .wsseal { transform: scale(.86); }
-.mapmark[data-closed] .sl-out { stroke: color-mix(in oklab, var(--rim) 62%, var(--paper)); stroke-width: 1.7; }
+.mapmark[data-closed] { --w: 2.2; }
 .mapno { position: absolute; left: calc(100% + 2px); top: -2px; transform: translate(-50%, -50%); min-width: 20px; height: 20px; border-radius: 10px; background: var(--ink); color: var(--paper); font: 700 12px/20px var(--display); text-align: center; }
 [data-small] .mapnote:not(.on) .mapno, .mapmini .mapno { left: calc(100% + 7px); top: -4px; transform: translate(-50%, -50%) scale(.85); }
 
@@ -159,4 +150,4 @@
   .mapview[data-bar] .mapslot { height: 67px; } .mapslot > .mapbubble { padding: 3px 13px 5px; } .mapslot > .mapbubble b { font-size: var(--fs-control); line-height: 1.2; } .mapslot > .mapbubble small { font-size: var(--fs-print); line-height: 1.15; }
   .mapempty { justify-items: start; align-items: center; padding: 0 0 0 max(28px, env(safe-area-inset-left, 0px)); } .mapempty > div { max-width: 230px; } .mapempty .mapground { height: 100%; } .mapempty p { margin: 2px 0 8px; }
 }
-@media (forced-colors: active) { .mapmark { --rim: CanvasText; --deep: CanvasText; --dye: Highlight; --sealbg: Canvas; --sign: CanvasText; } .mapbubble, .mapno, .mapwords { border: 1px solid CanvasText; } }
+@media (forced-colors: active) { .mapbubble, .mapno, .mapwords { border: 1px solid CanvasText; } }

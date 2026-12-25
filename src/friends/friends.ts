@@ -7,6 +7,7 @@ import { $, agoLong, esc, keyScroll, toast } from "../util";
 import { myWeek, points, POINTS, weekStart, watchPages, type Tally } from "./progress";
 import { mates, practiceMates, PRACTICE_ME, type CrewInfo, type Link, type Mates } from "./mates";
 import { hasIcon, ic } from "../icons";
+import { sealSVG, TYPE_NAME } from "../editor/markerInk";
 import { seenFor } from "../notices";
 import { hillsideSVG, stemSVG } from "../gardenArt";
 import { qrSvg } from "./qr";
@@ -339,8 +340,7 @@ function mapBody(r: Row, m: Classmate | null) {
   if (!got.length) return `<p class="frnone">${esc(r.name)} hasn't placed any markers ${m.kind === "crew" ? "" : `in ${esc(m.className)} `}yet.</p>`;
   return `${got.length >= 2 ? `<div class="sky frsky" id="frSky"></div>` : ""}${recentList(got.slice(0, 4).map(x => ({ text: x.text, title: x.noteTitle, at: x.at, type: x.type })))}`;
 }
-const TYPE_ICON: Record<string, string> = { note: "pencil", question: "question", explain: "bulb", math: "sum", visual: "image", link: "link", reminder: "clock" };
-const recentList = (xs: { text: string; title: string; at: number; type: string }[]) => `<ol class="frprecent">${xs.map(x => `<li><i aria-hidden="true">${ic(TYPE_ICON[x.type] || "pin")}</i><span><b>${esc(x.text ? (x.text.length > 110 ? x.text.slice(0, 109) + "…" : x.text) : "A blank point")}</b><small>${esc(x.title || "Untitled")} · ${agoLong(x.at)}</small></span></li>`).join("")}</ol>`;
+const recentList = (xs: { text: string; title: string; at: number; type: string }[]) => `<ol class="frprecent">${xs.map(x => `<li><i aria-hidden="true" style="--tc:var(--t-${x.type in TYPE_NAME ? x.type : "note"})">${sealSVG(x.type as Parameters<typeof sealSVG>[0])}</i><span><b>${esc(x.text ? (x.text.length > 110 ? x.text.slice(0, 109) + "…" : x.text) : "A blank point")}</b><small>${esc(x.title || "Untitled")} · ${agoLong(x.at)}</small></span></li>`).join("")}</ol>`;
 function shareBox() {
   if (src.practice) return `<section class="frpsec frshare"><h4>Share your map</h4><p class="frnone">Sign in to let your crew and classmates see your latest markers. It's off until you turn it on.</p></section>`;
   if (!shares) { if (!sharesBusy) { sharesBusy = true; void src.sharing().then(x => { shares = x; }, () => { shares = []; }).finally(() => { sharesBusy = false; if (open && view?.kind === "profile") keepScroll(render); }); } return ""; }

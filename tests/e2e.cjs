@@ -190,8 +190,8 @@ const quizAsks = [];
     await p.waitForTimeout(150);
     check(await p.evaluate(() => { const m = [...document.querySelectorAll("#editor mark")].find(x => /pasted/.test(x.textContent)); return !!m && !/url\(/.test(m.getAttribute("style") || "") && !m.dataset.color; }), "a pasted highlight with a colour LiveBoard doesn't use keeps the plain highlight, and nothing reaches the page's styles");
     await p.keyboard.press(process.platform === "darwin" ? "Meta+Z" : "Control+Z");
-    const rail = (await p.$$(".rdot")).length, pins = (await p.$$("#editor .pin")).length;
-    check(rail === pins && rail >= 4, `margin rail has a dot per marker (${rail}/${pins})`);
+    const rail = await p.$$eval("#rail .rdot:not(.ghost)", es => es.flatMap(e => e.dataset.ids.split(" "))), pins = await p.$$eval("#editor .pin", es => es.map(e => e.dataset.pin));
+    check(rail.length >= 4 && [...rail].sort().join() === [...pins].sort().join(), `the margin's signs hold every marker once (${rail.length}/${pins.length})`);
     await p.screenshot({ path: `${OUT}/04-note.png`, fullPage: false });
 
     // persistence: reload and confirm content survived
@@ -383,7 +383,7 @@ const quizAsks = [];
     await p.click("#info .openlink");
     await p.waitForSelector("#editor .pin");
     await p.waitForTimeout(700);
-    check((await p.$$("#pfp .fp i")).length === 1 && (await p.getAttribute("#pfp .fp i", "data-mastery")) === "0", "the note shows its memory fingerprint");
+    check((await p.$$("#rail .rdot:not(.ghost)")).length === 1 && (await p.getAttribute("#rail .rdot:not(.ghost)", "data-mastery")) === "0" && /1 marker · 0 mastered/.test(await p.textContent("#mcount")), "the note shows how its markers stand, in the margin and under the title");
     await p.click("#moreBtn"); await p.click("#testStart");
     await p.waitForTimeout(450); // the cover fades in
     check(await p.evaluate(() => getComputedStyle(document.querySelector("#editor .mk")).color === "rgba(0, 0, 0, 0)" && !document.querySelector("#editor .ProseMirror").isContentEditable), "Test me covers marked text and locks the note");
@@ -391,7 +391,7 @@ const quizAsks = [];
     await p.waitForSelector(".testpill");
     await p.click(".testpill .yes");
     await p.waitForTimeout(400);
-    check((await p.getAttribute("#pfp .fp i", "data-mastery")) === "1" && /1 of 1/.test(await p.textContent("#testBtn")), "revealing and answering Knew it raises the marker's mastery");
+    check((await p.getAttribute("#rail .rdot:not(.ghost)", "data-mastery")) === "1" && /1 of 1/.test(await p.textContent("#testBtn")), "revealing and answering Knew it raises the marker's mastery");
     await p.click("#testBtn");
     check(await p.evaluate(() => document.querySelector("#editor .ProseMirror").isContentEditable && !document.querySelector(".paper.testing")), "leaving Test me unlocks the note");
 
@@ -399,6 +399,7 @@ const quizAsks = [];
     await p.waitForFunction(() => !!document.activeElement?.closest("#editor")); // the editor takes focus on the next frame
     await p.keyboard.type("Osmosis is defined as the movement of water across a membrane toward the side with more solute.");
     await p.waitForSelector(".rdot.ghost", { timeout: 5000 });
+    check(await p.$eval(".rdot.ghost", e => { const c = getComputedStyle(e); return c.borderTopStyle === "dashed" && parseFloat(c.borderTopWidth) >= 1.5; }), "a suggestion can be seen in the margin as a dashed dot");
     const pinsBefore = (await p.$$("#editor .pin")).length;
     await p.click(".rdot.ghost");
     await p.waitForSelector(".mws");

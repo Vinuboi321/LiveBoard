@@ -35,7 +35,7 @@ LiveBoard installs as an app on iPad, iPhone, Windows and Mac from the browser, 
 
 **Suggested markers.** Dashed dots in a note's margin point at sentences that look worth marking: definitions, formulas, rules and causes. They're found on the device with pattern matching, nothing is sent anywhere, and nothing is marked until you tap one. **Hide** turns them off for that note.
 
-**The garden.** Under the dial, a small garden shows the notes to look at next and the latest ones: each note is a plant, each marker a seal on it, each course a hill. Tap it to open the learning map.
+**The garden.** Under the dial, a small garden shows the notes to look at next and the latest ones: each note is a plant, each marker a sign on it, each course a hill. Tap it to open the learning map.
 
 **Markers (the one tool).**
 
@@ -62,7 +62,7 @@ Shortcut chips adapt to what you marked. Math gets "Show the steps," a definitio
 
 **Free markers.** Drop a marker anywhere on a page (+ Marker, double-click a margin, or press and hold) and drag it around. Linked markers are joined by a faint thread behind the text.
 
-Markers are color-coded by type: writing, question, explanation, math, visual, link and reminder. Their dot fills in as you go from **Unsure** to **Getting it** to **Mastered**. A rail in the page margin shows every marker on the page. The **Format bar** (Marker's menu, or a marker's Format tool) is laid out laid out like Google Docs (`src/editor/formatBar.ts`): undo and redo, a text style menu (Normal text, Heading 1–3), bold, italic, underline, strikethrough and inline code, a highlighter in four colours, bulleted, numbered and check lists with indent, quote, code block, divider, picture, and clear formatting. Every tool shows its name and shortcut on hover, or for a moment after a tap on a touch screen. Highlight colours are limited to LiveBoard's own, so a pasted or synced note can't put other styles into the page.
+Markers are color-coded by type: writing, question, explanation, math, visual, link and reminder. The line under the words runs on into the type's own sign, and fills with ink as you go from **Unsure** to **Getting it** to **Mastered**. The page margin has one sign for each line with markers on it, and how many there are. The **Format bar** (Marker's menu, or a marker's Format tool) is laid out laid out like Google Docs (`src/editor/formatBar.ts`): undo and redo, a text style menu (Normal text, Heading 1–3), bold, italic, underline, strikethrough and inline code, a highlighter in four colours, bulleted, numbered and check lists with indent, quote, code block, divider, picture, and clear formatting. Every tool shows its name and shortcut on hover, or for a moment after a tap on a touch screen. Highlight colours are limited to LiveBoard's own, so a pasted or synced note can't put other styles into the page.
 
 **Import:** PDF, .txt and .md.
 

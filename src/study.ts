@@ -1,6 +1,7 @@
 import { course, liveCourses, liveMarkers, note, putMarker, putMeta, state, tallyDay } from "./store";
 import { logRecall } from "./sync";
 import type { Marker } from "./types";
+import { inkState, sealSVG } from "./editor/markerInk";
 import { DAY, dayKey, esc } from "./util";
 
 /* What LiveBoard knows about how well you know things. Shared by the dial (recall, fingerprints, exam readiness)
@@ -32,13 +33,13 @@ export function recallText(m: Marker) {
   return { q, a };
 }
 
-/* ---------- a note's memory fingerprint: one dot per marker, filled by how well you know it ---------- */
+/* ---------- a note's memory fingerprint: each marker's sign, inked as far as you know it ---------- */
 export function fingerprint(noteId: string, max = 12) {
   const ms = liveMarkers().filter(m => m.noteId === noteId && !m.detachedAt).sort((a, b) => a.createdAt - b.createdAt);
   if (!ms.length) return "";
   const shown = ms.slice(0, max);
   const known = ms.filter(m => m.mastery === 2).length;
-  return `<span class="fp" role="img" aria-label="${ms.length} marker${ms.length === 1 ? "" : "s"}, ${known} mastered">${shown.map(m => `<i data-type="${m.type}" data-mastery="${m.mastery}"${isDue(m) && recallable(m) ? ' class="due"' : ""}></i>`).join("")}${ms.length > max ? `<em>+${ms.length - max}</em>` : ""}</span>`;
+  return `<span class="fp" role="img" aria-label="${ms.length} marker${ms.length === 1 ? "" : "s"}, ${known} mastered">${shown.map(m => `<i class="homeseal" data-type="${m.type}" data-mastery="${m.mastery}">${sealSVG(m.type, inkState(m))}</i>`).join("")}${ms.length > max ? `<em>+${ms.length - max}</em>` : ""}</span>`;
 }
 
 /* ---------- exam readiness ---------- */
