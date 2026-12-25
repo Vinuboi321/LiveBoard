@@ -10,6 +10,7 @@ import { repaintAll, setOpenMarker } from "./extensions";
 import { inkState, sealSVG, TYPE_NAME, type InkState } from "./markerInk";
 import { getRole } from "../role";
 import type { Job } from "../afterSignIn";
+import { onAway } from "./palm";
 import { bindSignIn, signInHTML } from "../signInForm";
 import { signedOut } from "../sync";
 import { ownQuestion, recallable, recallText } from "../study";
@@ -1117,11 +1118,13 @@ async function run(said: string) {
   if (current && current.id === id) { current = saved; render(); const th = ws?.querySelector(".wsthread"); if (th) th.scrollTop = th.scrollHeight; }
 }
 
-document.addEventListener("pointerdown", e => {
-  if (!ws || moved) return; // a card the student has dragged into place stays until closed
-  const t = e.target as Element;
-  if (ws.contains(t) || t.closest(".pin, .mk, .rail, .mout, .floatbtn, #tour")) return; // the tour's card talks about the marker; tapping it isn't leaving
-  closeBox();
+/* A click outside closes the card; so does a clean tap by a finger or the pencil. A resting hand, a scroll and writing
+   beside the card don't (src/editor/palm.ts). */
+onAway(t => {
+  if (!ws || moved) return null; // a card the student has dragged into place stays until closed
+  if (ws.contains(t) || t.closest(".pin, .mk, .rail, .mout, .floatbtn, .penbar, .notetools, .pencillog, #tour")) return null; // the tour's card talks about the marker; tapping it isn't leaving
+  const card = ws;
+  return () => { if (ws !== card || moved) return false; closeBox(); return true; };
 });
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || !ws || document.querySelector(".compareveil")) return;
