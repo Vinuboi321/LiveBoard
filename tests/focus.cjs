@@ -1,7 +1,7 @@
 /* Focus in a real browser, with a fake clock so hours pass in a moment: setting any length on the dial or by typing,
    one block and cycles with breaks, pausing, +5, skipping a break, the quiet screen and held alerts, a goal that opens a
    note, surviving a reload, and the summary with minutes logged for the week. Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const lineTop = require("./helpers/top.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];

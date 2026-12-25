@@ -5,7 +5,7 @@
      the student leaves and the teacher loses sight of their work.
    Live lessons and teacher classes are tucked away as shipped (src/teaching.ts), so this turns them on; no-teacher.cjs
    checks what everyone sees with them off. Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const lineTop = require("./helpers/top.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const { FakeRooms } = require("./fake-rooms.cjs");

@@ -4,7 +4,7 @@
    or parents, and pasted exams saved to the calendar and crammed for. */
 const Module = require("node:module");
 const { buildSync } = require("esbuild");
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const lineTop = require("./helpers/top.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const AXE = require("fs").readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");

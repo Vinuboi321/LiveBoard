@@ -2,7 +2,7 @@
    dark, a live class with a student on LiveBoard's own server, the student-marker switch, ending a class, and a
    student's questions arriving in their notes. Runs against the sync-test build (Supabase at http://sb.test) with the
    live-class functions faked in tests/fake-rooms.cjs; tests/sql/check.sql checks the real ones. Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const lineTop = require("./helpers/top.cjs");
 const fs = require("node:fs");
 const { FakeRooms } = require("./fake-rooms.cjs");
