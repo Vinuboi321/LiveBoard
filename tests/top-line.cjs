@@ -106,10 +106,10 @@ async function menus(b, width, height, note) {
     await p.evaluate(() => document.querySelector(".hbtn[data-act='blank']").click());
     await p.waitForSelector("#editor .ProseMirror"); await p.waitForTimeout(500);
     if (!(await p.isVisible("#fbHlMore"))) { await p.evaluate(() => document.querySelector("#toolsBtn").click()); await p.waitForTimeout(200); await p.evaluate(() => { const m = document.querySelector("#markMenu"); if (!m.hidden) document.querySelector("#markTools").click(); }); }
-    await p.evaluate(() => { document.querySelector(".inkbar").hidden = false; }); // the pen's bar, as writing brings it up
+    await p.evaluate(() => { document.querySelector(".penbar").hidden = false; }); // the pen's bar, as writing brings it up
   } else await p.waitForSelector("#dial");
   const btns = await p.evaluate(sel => { const out = []; document.querySelectorAll(sel).forEach((e, i) => { if (e.offsetWidth) { e.dataset.probe = e.id || e.dataset.a || `strip${i}`; out.push(e.dataset.probe); } }); return out; },
-    note ? "#paletteBtn, #rvBtn, #moreBtn, #courseBtn, #markTools, #fbHlMore, .inkbar [data-a='tools'], .inkbar [data-a='opts']" : "#paletteBtn, #rvBtn, #morning [data-popbtn]");
+    note ? "#paletteBtn, #rvBtn, #moreBtn, #courseBtn, #markTools, #fbHlMore, .penbar [data-a='opts']" : "#paletteBtn, #rvBtn, #morning [data-popbtn]");
   ok(btns.length >= (note ? 7 : 3), `there are menus to open ${where} (${btns.join(", ")})`);
   const shown = () => p.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => e.offsetHeight && getComputedStyle(e).visibility === "visible").map(e => e.id || e.dataset.pop || e.dataset.for || e.className), POPS);
   const press = (t, tap) => tap ? p.tap(`[data-probe="${t}"]`, { timeout: 1500 }) : p.evaluate(t => document.querySelector(`[data-probe="${t}"]`).click(), t);
@@ -126,7 +126,7 @@ async function menus(b, width, height, note) {
     await clear();
     const over = await p.evaluate(async () => { // the drift chip, with the pen's bar up: over it, not on it
       const c = document.createElement("div"); c.className = "driftchip"; c.style.animation = "none"; c.innerHTML = '<span>Marked where you drifted</span><button class="driftundo">Undo</button>'; document.body.append(c);
-      await new Promise(r => setTimeout(r, 100)); const gap = document.querySelector(".inkbar").getBoundingClientRect().top - c.getBoundingClientRect().bottom; c.remove(); return Math.round(gap);
+      await new Promise(r => setTimeout(r, 100)); const gap = document.querySelector(".penbar").getBoundingClientRect().top - c.getBoundingClientRect().bottom; c.remove(); return Math.round(gap);
     });
     ok(over >= 4, `the drift chip sits above the pen's bar ${where} (${over}px)`);
   }

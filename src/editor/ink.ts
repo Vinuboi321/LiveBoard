@@ -3,6 +3,8 @@ import type { Stroke } from "../types";
 import { esc, oneMenu, toast, uid } from "../util";
 import { isDark, onTheme } from "../theme";
 import { isDarkSheet } from "../sheets";
+import { dropClick, guard, inkAt, onTap, pencilNear, pencilWas, press, tookPen } from "./palm";
+import "./pencil.css";
 
 /*
   Handwriting. The Apple Pencil always writes ink on an open note: on the written part and on PDF pages. Its touches
@@ -11,6 +13,10 @@ import { isDarkSheet } from "../sheets";
   Strokes are points, not pictures, so they stay sharp at any size and sync with the note. On the written part, points
   are fractions of the writing area's width; on a PDF page, fractions of the page, so ink stays on the words it was
   written over.
+
+  A resting hand is told from a finger in palm.ts, before anything here hears about a touch. The stroke being written is
+  drawn on its own two canvases over the page (only its newest piece each time), joins the page's canvas when the pencil
+  lifts, and is saved a moment later, between strokes.
 */
 
 /* Notebook tools, after the ones in Goodnotes and other notes apps (Notability, Apple Notes, OneNote):
@@ -27,7 +33,9 @@ import { isDarkSheet } from "../sheets";
    Every tool is in the Marker menu of a note (or above the Format bar where there's no Marker control), and on the pen
    bar at the bottom when writing with a pencil. */
 type Tool = "pen" | "hl" | "erase" | "lasso" | "select" | "shape" | "text" | "tape";
-interface Surface { el: HTMLElement; canvas: HTMLCanvasElement; page?: number }
+/** `has` is the part of it that's drawn on its canvas now: from `y0`, `h` tall, at `dpr`. */
+interface Surface { el: HTMLElement; canvas?: HTMLCanvasElement; page?: number; has?: { W: number; y0: number; h: number; dpr: number } }
+const NONE: Stroke[] = [];
 interface Opts {
   /** A lasso drawn around handwriting: place a marker there (screen box of the strokes it caught). */
   onLasso: (box: DOMRect, page: number | undefined, strokes: string[]) => void;
@@ -48,6 +56,10 @@ interface Opts {
   page?: { label: () => string; html: () => string; act: (b: HTMLElement) => boolean };
   /** Read only: the text can't be edited either. */
   setReadOnly?: (on: boolean) => void;
+  /** Undo in the typed text (the pen bar's undo, while the pencil's writing turns into typing). */
+  undoText?: () => void;
+  /** Leave an empty line at the end of the text to write on. */
+  spareLine?: () => void;
 }
 const PENCIL = "lb-pencil"; // this device has an Apple Pencil (it's been used here once)
 export const pencilSeen = () => { try { return localStorage.getItem(PENCIL) === "1"; } catch { return false; } };
@@ -76,8 +88,6 @@ export const PEN_WIDTHS = [1.4, 2.4, 4.4];
 export const HL_WIDTHS = [10, 16, 24];
 export const TEXT_SIZES = [15, 19, 28];
 const TAPE_W = 26;
-/** The pen bar's quick colors (the full palette is under ⋯ and on the top toolbar). */
-const QUICK_COLORS = ["#1f2430", "#2f6bff", "#e5484d", "#10a37f", "#8338ec", "#ff7a1a"];
 export const STICKY_COLORS = ["#ffe08a", "#ffc2d4", "#b8e1ff", "#c7f2d6"];
 const MAX_IMAGES = 12;
 /** Writing stays this far (px) inside the sheet's edges, on both sides. */
@@ -91,8 +101,11 @@ const ERASER = "lb-eraser";
 const eraserSaved = () => { try { const v = +(localStorage.getItem(ERASER) || 0); return ERASER_SIZES.includes(v) ? v : ERASER_SIZES[1]; } catch { return ERASER_SIZES[1]; } };
 /** The rest of the tool settings, remembered on this device. */
 const PREFS = "lb-ink-prefs";
-interface Prefs { color: string; width: number; penStyle: "fountain" | "ball"; hlColor: string; hlGrad: string | null; hlW: number; textSize: number; eraseWhole: boolean; eraseOnly: string[]; autoDeselect: boolean; tapeColor: string; shapeFill: boolean; customs: string[]; transcribe: boolean; fingerInk: boolean }
-const DEFAULTS: Prefs = { color: INK_COLORS[0], width: 2.4, penStyle: "fountain", hlColor: HL_COLOR, hlGrad: null, hlW: 16, textSize: TEXT_SIZES[1], eraseWhole: false, eraseOnly: ["pen", "hl", "tape", "text"], autoDeselect: false, tapeColor: TAPE_COLORS[0], shapeFill: false, customs: [], transcribe: false, fingerInk: false };
+interface Prefs { color: string; width: number; penStyle: "fountain" | "ball"; hlColor: string; hlGrad: string | null; hlW: number; textSize: number; eraseWhole: boolean; eraseOnly: string[]; autoDeselect: boolean; tapeColor: string; shapeFill: boolean; customs: string[]; transcribe: boolean; fingerInk: boolean; dock: Dock; small: boolean }
+/** The side of the screen the pen bar sits on: wherever it was last dragged to. */
+type Dock = "bottom" | "left" | "top" | "right";
+const DOCKS: Dock[] = ["bottom", "left", "top", "right"];
+const DEFAULTS: Prefs = { color: INK_COLORS[0], width: 2.4, penStyle: "fountain", hlColor: HL_COLOR, hlGrad: null, hlW: 16, textSize: TEXT_SIZES[1], eraseWhole: false, eraseOnly: ["pen", "hl", "tape", "text"], autoDeselect: false, tapeColor: TAPE_COLORS[0], shapeFill: false, customs: [], transcribe: false, fingerInk: false, dock: "bottom", small: false };
 const HEX = /^#[0-9a-f]{6}$/i;
 function loadPrefs(): Prefs {
   try {
@@ -108,6 +121,8 @@ function loadPrefs(): Prefs {
     if (!Array.isArray(p.eraseOnly)) p.eraseOnly = DEFAULTS.eraseOnly;
     p.transcribe = p.transcribe === true;
     p.fingerInk = p.fingerInk === true;
+    p.small = p.small === true;
+    if (!DOCKS.includes(p.dock)) p.dock = DEFAULTS.dock;
     return p;
   } catch { return { ...DEFAULTS }; }
 }
@@ -125,11 +140,11 @@ const ICONS: Record<string, string> = {
 };
 const svg = (d: string) => `<svg viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
 const ln = (d: string) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
-const CHEV_UP = `<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const CHEV_DOWN = `<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const DOTS = svg(`<circle cx="5" cy="10" r="1.6" fill="currentColor"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/><circle cx="15" cy="10" r="1.6" fill="currentColor"/>`);
 const ICON_PLUS = svg(ln("M10 4v12M4 10h12"));
-const ICON_TRANSCRIBE = svg(ln("M3 13c1.5-3 2.5-3 3 0s1.5 3 3 0") + ln("M12 6h5M14.5 6v9"));
+const ICON_UNDO = svg(ln("M8 5L4 9l4 4M4.5 9H12a4 4 0 010 8h-2")), ICON_REDO = svg(ln("M12 5l4 4-4 4M15.5 9H8a4 4 0 000 8h2"));
+const ICON_GRIP = `<svg viewBox="0 0 20 20" aria-hidden="true">${[7, 13].map(x => [5, 10, 15].map(y => `<circle cx="${x}" cy="${y}" r="1.35" fill="currentColor"/>`).join("")).join("")}</svg>`;
 const ICON_PAGE = svg(`<path d="M5 2.5h7l3 3v12H5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>` + ln("M7.5 9h5M7.5 12h5M7.5 15h3"));
 /** Keyboard shortcuts for the tools (when you aren't typing). */
 const KEYS: Record<string, string> = { p: "pen", h: "hl", e: "erase", s: "shape", t: "text", l: "select", m: "lasso", k: "tape" };
@@ -150,9 +165,9 @@ const INSERT_ICONS: Record<string, string> = {
   marker: svg(`<circle cx="10" cy="8.5" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 13v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`),
   page: svg(`<path d="M5 2.5h7l3 3v12H5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>` + ln("M10 8.5v6M7 11.5h6"))
 };
-/** The tools on the top toolbar, and the ones the pen bar's tool button lists. */
+/** The tools in the Marker menu, the three on the pen bar, and the rest, behind the bar's ⋯. */
 const TOP_TOOLS = ["typing", "pen", "hl", "erase", "shape", "text", "select", "lasso", "tape"];
-const BAR_TOOLS = TOP_TOOLS.slice(1);
+const BAR_TOOLS = ["pen", "hl", "erase"], MORE_TOOLS = TOP_TOOLS.slice(1).filter(k => !BAR_TOOLS.includes(k));
 const TOOL_NAMES: Record<string, [string, string]> = {
   typing: ["Type", "Type: the mouse and trackpad select and type (an Apple Pencil still writes)"],
   pen: ["Pen", "Pen: tap again for its colors and thickness"],
@@ -167,7 +182,7 @@ const TOOL_NAMES: Record<string, [string, string]> = {
 /** Tools with options in a pop-up. */
 const HAS_OPTIONS = new Set(["pen", "hl", "erase", "shape", "text", "tape"]);
 
-let current: { destroy: () => void; setMouseInk: (on: boolean) => void; mouseInk: () => boolean; unlock: () => void; refresh: () => void; repaint: () => void } | null = null;
+let current: { destroy: () => void; setMouseInk: (on: boolean) => void; mouseInk: () => boolean; unlock: () => void; refresh: () => void; repaint: () => void; flush: () => void } | null = null;
 export const destroyInk = () => { current?.destroy(); current = null; };
 export const inkControls = () => current;
 
@@ -175,16 +190,17 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   /** Black ink shows light on a dark page: the app in dark mode, or a dark sheet (Blueprint, Chalkboard, Night). A light sheet keeps it black even in dark mode. */
   const darkPage = () => (paper.dataset.sheet ? isDarkSheet(paper.dataset.sheet) : isDark());
   destroyInk();
+  const unguard = guard(); // before anything else on the page listens
   const pr0 = loadPrefs();
   let tool: Tool = "pen", prevTool: Tool = "pen", mouseInk = false, dead = false, locked = false;
   let color = pr0.color, width = pr0.width, penStyle = pr0.penStyle, hlColor = pr0.hlColor, hlGrad = pr0.hlGrad, hlW = pr0.hlW, textSize = pr0.textSize;
-  let eraseWhole = pr0.eraseWhole, autoDeselect = pr0.autoDeselect, tapeColor = pr0.tapeColor, shapeFill = pr0.shapeFill, transcribe = pr0.transcribe, fingerInk = pr0.fingerInk;
+  let eraseWhole = pr0.eraseWhole, autoDeselect = pr0.autoDeselect, tapeColor = pr0.tapeColor, shapeFill = pr0.shapeFill, transcribe = pr0.transcribe, fingerInk = pr0.fingerInk, dock = pr0.dock, small = pr0.small;
   /** Read only (Goodnotes' read-only mode): scroll and read without marking the page. Tap a tool to write again. */
   let readOnly = false;
-  /** On an iPad, Transcribe leaves the text open to the Pencil so Scribble types what it writes. */
+  /** The pen bar's Text side on an iPad: the text stays open to the Pencil, so Scribble types what it writes. */
   const scribble = () => transcribe && isIPad();
   const eraseOnly = new Set(pr0.eraseOnly), customs = pr0.customs.slice();
-  const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify({ color, width, penStyle, hlColor, hlGrad, hlW, textSize, eraseWhole, eraseOnly: [...eraseOnly], autoDeselect, tapeColor, shapeFill, customs, transcribe, fingerInk } satisfies Prefs)); } catch { /* fine */ } };
+  const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify({ color, width, penStyle, hlColor, hlGrad, hlW, textSize, eraseWhole, eraseOnly: [...eraseOnly], autoDeselect, tapeColor, shapeFill, customs, transcribe, fingerInk, dock, small } satisfies Prefs)); } catch { /* fine */ } };
   /** The text box being typed in (its stroke isn't painted while the box is over it). */
   let editingText: string | null = null;
   /** Tapes uncovered right now (on this screen only: a tape is covered again when the note is opened). */
@@ -198,32 +214,76 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     if (on && document.activeElement instanceof HTMLElement && wrap.contains(document.activeElement)) document.activeElement.blur();
     opts.lockText(on);
     paper.classList.toggle("penmode", on);
+    lockFields();
     syncBar();
   };
+  /* Scribble also reaches for the title and the cards on PDF pages when a stroke starts near them, so on an iPad they're
+     locked with the text. A finger's tap (or the keyboard) opens them. */
+  const titleEl = paper.querySelector<HTMLInputElement>("#ptitle");
+  function lockFields() {
+    if (!isIPad()) return;
+    if (titleEl) titleEl.readOnly = locked && document.activeElement !== titleEl;
+    paper.querySelectorAll<HTMLElement>(".pdfcard .pcbody").forEach(b => { if (b !== document.activeElement) b.contentEditable = String(!locked); });
+  }
+  const onField = (e: FocusEvent) => { if (e.target === titleEl && titleEl) titleEl.readOnly = false; };
+  const offField = (e: FocusEvent) => { if (e.target === titleEl) setTimeout(() => { if (!dead) lockFields(); }, 0); };
+  titleEl?.addEventListener("focus", onField); titleEl?.addEventListener("blur", offField);
   const undo: Stroke[][] = [], redo: Stroke[][] = [];
   /* While an eraser sweep (or a move) is under way, the ink being changed lives here; it's saved once, as one undo
      step, when it ends. */
   let sweeping: Stroke[] | null = null, last: [number, number] | null = null, eraseR = eraserSaved();
-  const strokes = () => sweeping || (note(noteId)?.ink || []) as Stroke[];
+  const stored = () => (note(noteId)?.ink || NONE) as Stroke[];
+  /* New ink is kept here and saved a moment after the pencil lifts, so saving never holds up the next stroke. */
+  let mem: Stroke[] | null = null, memFrom: Stroke[] = NONE, memAt = 0, saveTimer = 0;
+  const kept = () => mem || stored(), strokes = () => sweeping || kept();
+  function keep(next: Stroke[]) {
+    if (!mem) { memFrom = stored(); memAt = performance.now(); }
+    mem = next;
+    clearTimeout(saveTimer);
+    if (performance.now() - memAt > 2500) void flush(); else saveTimer = window.setTimeout(later, 120);
+  }
+  function later() { if (live && performance.now() - memAt < 8000) saveTimer = window.setTimeout(later, 120); else void flush(); }
+  function flush(): Promise<void> {
+    clearTimeout(saveTimer);
+    if (!mem) return Promise.resolve();
+    const mine = mem, cur = stored();
+    mem = null;
+    // another device's ink arrived in between: keep it, and make the same changes to it
+    const next = cur === memFrom ? mine : (() => {
+      const had = new Map(memFrom.map(s => [s.id, s])), have = new Map(mine.map(s => [s.id, s]));
+      const out = cur.filter(s => have.has(s.id) || !had.has(s.id)).map(s => { const m = have.get(s.id); return m && m !== had.get(s.id) ? m : s; });
+      const ids = new Set(out.map(s => s.id));
+      return [...out, ...mine.filter(s => !ids.has(s.id) && had.get(s.id) !== s)];
+    })();
+    const done = patchNote(noteId, { ink: next });
+    if (!dead) { grow(); syncBar(); }
+    return done;
+  }
 
-  /* ----- surfaces: the written part, and each PDF page once it's on screen ----- */
-  const writeCanvas = document.createElement("canvas");
-  writeCanvas.className = "inkcanvas";
-  writeCanvas.setAttribute("aria-hidden", "true");
-  wrap.appendChild(writeCanvas);
-  const surfaces = (): Surface[] => [
-    { el: wrap, canvas: writeCanvas },
-    ...[...paper.querySelectorAll<HTMLElement>(".pdfpage")].map(pg => {
-      let c = pg.querySelector<HTMLCanvasElement>("canvas.pdfink");
-      if (!c) { c = document.createElement("canvas"); c.className = "pdfink"; c.setAttribute("aria-hidden", "true"); pg.querySelector(".pdfmarks")?.before(c) ?? pg.appendChild(c); }
-      return { el: pg, canvas: c, page: +pg.dataset.page! };
-    })
-  ];
-  const surfaceAt = (t: Element | null): Surface | null => {
-    const pg = t?.closest<HTMLElement>(".pdfpage");
-    if (pg && paper.contains(pg)) return surfaces().find(s => s.el === pg) || null;
-    if (t && wrap.contains(t) && !t.closest(".pdfdoc")) return surfaces()[0];
-    return null;
+  /* ----- surfaces: the written part, and each PDF page. A canvas covers what's on screen and a stretch either side, not
+     the whole of a long note: an iPad silently draws nothing on a canvas that's too big. ----- */
+  const canvasFor = (cls: string) => { const c = document.createElement("canvas"); c.className = cls; c.setAttribute("aria-hidden", "true"); return c; };
+  const writeS: Surface = { el: wrap, canvas: wrap.appendChild(canvasFor("inkcanvas")) };
+  const pageS = new WeakMap<HTMLElement, Surface>();
+  const surfaces = (): Surface[] => [writeS, ...[...paper.querySelectorAll<HTMLElement>(".pdfpage")].map(pg => {
+    let s = pageS.get(pg);
+    if (!s) { s = { el: pg, page: +pg.dataset.page! }; pageS.set(pg, s); }
+    return s;
+  })];
+  /** Where ink that starts at (x, y) goes. The pencil also writes just past the sheet's sides, between PDF pages and in
+      the empty space under the last line. */
+  const surfaceAt = (t: Element | null, pen = false, x = 0, y = 0): Surface | null => {
+    if (!t || !paper.contains(t)) return null;
+    const pg = t.closest<HTMLElement>(".pdfpage"), all = surfaces();
+    if (pg) return all.find(s => s.el === pg) || null;
+    if (wrap.contains(t) && !t.closest(".pdfdoc")) return writeS;
+    if (!pen) return null;
+    if (t.closest(".pdfdoc")) {
+      const far = (s: Surface) => { const r = s.el.getBoundingClientRect(); return Math.max(r.top - y, y - r.bottom, 0) + Math.max(r.left - x, x - r.right, 0); };
+      return all.slice(1).sort((a, b) => far(a) - far(b))[0] || null;
+    }
+    const r = wrap.getBoundingClientRect();
+    return y > r.top && y < r.bottom + innerHeight ? writeS : null;
   };
   // points on a surface <-> pixels inside it
   const unit = (s: Surface) => { const r = s.el.getBoundingClientRect(); return { r, sx: r.width, sy: s.page === undefined ? r.width : r.height }; };
@@ -248,23 +308,50 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   };
 
   /* ----- drawing ----- */
-  function fit(s: Surface) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    const w = s.el.clientWidth, h = s.page === undefined ? Math.max(s.el.scrollHeight, s.el.clientHeight) : s.el.clientHeight;
-    if (s.canvas.width !== Math.round(w * dpr) || s.canvas.height !== Math.round(h * dpr)) {
-      s.canvas.width = Math.round(w * dpr); s.canvas.height = Math.round(h * dpr);
-      s.canvas.style.width = w + "px"; s.canvas.style.height = h + "px";
-    }
-    const ctx = s.canvas.getContext("2d")!;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return { ctx, w, h };
+  /** The part of a surface its canvas should cover, in its own pixels; null when it's far off screen. */
+  function reach(s: Surface) {
+    const r = s.el.getBoundingClientRect(), W = s.el.clientWidth, H = s.el.clientHeight, vh = innerHeight;
+    if (s.page !== undefined) return r.bottom < -vh || r.top > 2 * vh || !W ? null : { W, y0: 0, h: H };
+    if (W * H < 3_000_000) return { W, y0: 0, h: H }; // short enough to draw whole
+    const from = Math.max(0, Math.min(H - 1, -r.top - vh)), to = Math.min(H, -r.top + 2 * vh);
+    return { W, y0: Math.floor(from), h: Math.max(1, Math.ceil(to - from)) };
   }
+  /** Sizes a surface's canvas and gets it ready to draw on. Setting its size also clears it. */
+  function fit(s: Surface, at: { W: number; y0: number; h: number }) {
+    if (!s.canvas) { s.canvas = canvasFor("pdfink"); s.el.querySelector(".pdfmarks")?.before(s.canvas) ?? s.el.appendChild(s.canvas); }
+    const c = s.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2.5, Math.sqrt(16_000_000 / Math.max(1, at.W * at.h)));
+    const w = Math.round(at.W * dpr), h = Math.round(at.h * dpr);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; c.style.width = at.W + "px"; c.style.height = at.h + "px"; }
+    c.style.top = at.y0 + "px";
+    s.has = { ...at, dpr };
+    return brush(s);
+  }
+  function brush(s: Surface) {
+    const ctx = s.canvas!.getContext("2d")!, { dpr, y0 } = s.has!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, -y0 * dpr);
+    return ctx;
+  }
+  /** A stroke's box in surface units, worked out once (strokes are replaced, never changed; text depends on the font). */
+  const boxes = new WeakMap<Stroke, [number, number, number, number]>();
+  function boxOf(st: Stroke, sx: number, sy: number) {
+    if (st.tool === "text" || st.tool === "img" || st.tool === "tape") return box(st, sx, sy);
+    let b = boxes.get(st);
+    if (!b) boxes.set(st, b = box(st, sx, sy));
+    return b;
+  }
+  /** Black ink reads as light ink on a dark page (PDF pages stay white, so they keep it black). */
+  const shade = (st: Stroke) => (st.color === INK_COLORS[0] && st.page === undefined && darkPage() ? "#e9e9f2" : st.color);
+  /** One piece of a pen line, up to point `i`: as thick as the pressure there, joined through midpoints so it's smooth. */
+  function piece(ctx: CanvasRenderingContext2D, p: number[], i: number, sx: number, sy: number) {
+    const x0 = p[i - 3] * sx, y0 = p[i - 2] * sy, x1 = p[i] * sx, y1 = p[i + 1] * sy;
+    if (i >= 6) { ctx.moveTo((p[i - 6] * sx + x0) / 2, (p[i - 5] * sy + y0) / 2); ctx.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2); }
+    else { ctx.moveTo(x0, y0); ctx.lineTo((x0 + x1) / 2, (y0 + y1) / 2); }
+  }
+  const thick = (p: number[], i: number, w: number) => Math.round(Math.max(0.6, w * (0.35 + 0.95 * (p[i - 1] + p[i + 2]) / 2)) * 16) / 16;
   function paintStroke(ctx: CanvasRenderingContext2D, st: Stroke, sx: number, sy: number) {
     const p = st.pts, scale = sx / REF;
     if (p.length < 3) return;
-    // black ink reads as light ink on a dark page (PDF pages stay white, so they keep it black)
-    const dark = darkPage() && st.page === undefined;
-    st = dark && st.color === INK_COLORS[0] ? { ...st, color: "#e9e9f2" } : st;
+    const dark = darkPage() && st.page === undefined, col = shade(st);
     if (st.tool === "text") { if (st.id !== editingText) paintText(ctx, st, sx, sy); return; }
     if (st.tool === "img") { paintImg(ctx, st, sx, sy); return; }
     if (st.tool === "tape") { paintTape(ctx, st, sx, sy); return; }
@@ -274,38 +361,35 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       ctx.globalAlpha = dark ? 0.3 : 0.38; ctx.globalCompositeOperation = dark ? "source-over" : "multiply";
       const g = st.grad && GRADS[st.grad];
       if (g) {
-        const [x1, , x2] = box(st, sx, sy);
+        const [x1, , x2] = boxOf(st, sx, sy);
         const lg = ctx.createLinearGradient(x1 * sx, 0, Math.max(x2 * sx, x1 * sx + 1), 0);
         g.forEach((c, i) => lg.addColorStop(i / (g.length - 1), c));
         ctx.strokeStyle = lg;
         if (dark) ctx.globalAlpha = 0.42;
-      } else ctx.strokeStyle = st.color;
+      } else ctx.strokeStyle = col;
       ctx.lineWidth = st.w * scale;
       ctx.beginPath(); ctx.moveTo(p[0] * sx, p[1] * sy);
       for (let i = 3; i < p.length; i += 3) ctx.lineTo(p[i] * sx, p[i + 1] * sy);
       ctx.stroke();
     } else {
-      ctx.strokeStyle = st.color; ctx.fillStyle = st.color;
+      ctx.strokeStyle = col; ctx.fillStyle = col;
       if (st.fill && p.length >= 9) { // a filled shape: a light wash of its color inside the outline
         ctx.save(); ctx.globalAlpha = 0.18; ctx.beginPath(); ctx.moveTo(p[0] * sx, p[1] * sy);
         for (let i = 3; i < p.length; i += 3) ctx.lineTo(p[i] * sx, p[i + 1] * sy);
         ctx.closePath(); ctx.fill(); ctx.restore();
       }
-      if (p.length === 3) { ctx.beginPath(); ctx.arc(p[0] * sx, p[1] * sy, st.w * scale * 0.6, 0, 7); ctx.fill(); }
-      // each piece is as thick as the pressure there, joined through midpoints so the line stays smooth
+      if (p.length === 3) dot(ctx, st, sx, sy);
+      let w = 0;
       for (let i = 3; i < p.length; i += 3) {
-        const x0 = p[i - 3] * sx, y0 = p[i - 2] * sy, x1 = p[i] * sx, y1 = p[i + 1] * sy;
-        const pr = (p[i - 1] + p[i + 2]) / 2;
-        ctx.lineWidth = Math.max(0.6, st.w * scale * (0.35 + 0.95 * pr));
-        ctx.beginPath();
-        if (i >= 6) { const xm = (p[i - 6] * sx + x0) / 2, ym = (p[i - 5] * sy + y0) / 2; ctx.moveTo(xm, ym); ctx.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2); }
-        else { ctx.moveTo(x0, y0); ctx.lineTo((x0 + x1) / 2, (y0 + y1) / 2); }
-        ctx.stroke();
-        if (i + 3 >= p.length) { ctx.beginPath(); ctx.moveTo((x0 + x1) / 2, (y0 + y1) / 2); ctx.lineTo(x1, y1); ctx.stroke(); }
+        const t = thick(p, i, st.w * scale);
+        if (t !== w) { if (w) ctx.stroke(); ctx.lineWidth = w = t; ctx.beginPath(); }
+        piece(ctx, p, i, sx, sy);
       }
+      if (w) { const n = p.length; ctx.moveTo((p[n - 6] + p[n - 3]) / 2 * sx, (p[n - 5] + p[n - 2]) / 2 * sy); ctx.lineTo(p[n - 3] * sx, p[n - 2] * sy); ctx.stroke(); }
     }
     ctx.restore();
   }
+  function dot(ctx: CanvasRenderingContext2D, st: Stroke, sx: number, sy: number) { ctx.beginPath(); ctx.arc(st.pts[0] * sx, st.pts[1] * sy, st.w * sx / REF * 0.6, 0, 7); ctx.fill(); }
   function paintText(ctx: CanvasRenderingContext2D, st: Stroke, sx: number, sy: number) {
     const dark = darkPage() && st.page === undefined && !st.bg, fs = st.w * sx / REF, pad = st.bg ? fs * STICKY_PAD : 0;
     ctx.save();
@@ -352,26 +436,51 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     }
     ctx.restore();
   }
-  function redraw(only?: Surface) {
+  /** Draws a surface's ink again: all of it that its canvas covers, or just inside `part` (its own pixels). */
+  function redraw(only?: Surface, part?: [number, number, number, number]) {
     const all = strokes();
-    growWrap(all);
+    if (!only) grow();
     for (const s of only ? [only] : surfaces()) {
-      const { ctx, w, h } = fit(s);
-      ctx.clearRect(0, 0, w, h);
+      const mine = all.filter(st => st.page === s.page), at = mine.length ? reach(s) : null;
+      if (!at) { if (s.has && s.canvas) { s.canvas.width = s.canvas.height = 0; s.canvas.style.width = s.canvas.style.height = "0px"; } s.has = undefined; continue; }
       const { sx, sy } = unit(s);
-      ctx.save(); clipTo(ctx, s, sx, h);
-      for (const st of all) if (st.page === s.page) paintStroke(ctx, st, sx, sy);
+      if (part && s.has && s.has.W === at.W && s.has.dpr) {
+        const [x1, y1, x2, y2] = part, ctx = brush(s);
+        ctx.save(); ctx.beginPath(); ctx.rect(x1, y1, x2 - x1, y2 - y1); ctx.clip(); ctx.clearRect(x1, y1, x2 - x1, y2 - y1);
+        clipTo(ctx, s, sx, s.el.clientHeight);
+        for (const st of mine) if (touches2(st, sx, sy, x1, y1, x2, y2)) paintStroke(ctx, st, sx, sy);
+        ctx.restore();
+        continue;
+      }
+      const ctx = fit(s, at);
+      ctx.clearRect(0, at.y0, at.W, at.h);
+      ctx.save(); clipTo(ctx, s, sx, at.y0 + at.h);
+      for (const st of mine) if (touches2(st, sx, sy, 0, at.y0, at.W, at.y0 + at.h)) paintStroke(ctx, st, sx, sy);
       ctx.restore();
     }
   }
-  /** Writing below the end of the text: the writing area grows to hold the ink. */
-  function growWrap(all: Stroke[]) {
+  const touches2 = (st: Stroke, sx: number, sy: number, x1: number, y1: number, x2: number, y2: number) => {
+    const b = boxOf(st, sx, sy), m = st.tool === "pen" || st.tool === "hl" ? st.w * sx / REF + 2 : 14;
+    return b[0] * sx - m < x2 && b[2] * sx + m > x1 && b[1] * sy - m < y2 && b[3] * sy + m > y1;
+  };
+  /** Adds one finished stroke to what's already drawn; false when the canvas doesn't reach it. */
+  function stamp(st: Stroke, s: Surface) {
+    const { sx, sy } = unit(s), b = boxOf(st, sx, sy);
+    if (!s.has || !s.canvas || s.has.W !== s.el.clientWidth || b[1] * sy < s.has.y0 || b[3] * sy > s.has.y0 + s.has.h) return false;
+    const ctx = brush(s);
+    ctx.save(); clipTo(ctx, s, sx, s.has.y0 + s.has.h); paintStroke(ctx, st, sx, sy); ctx.restore();
+    return true;
+  }
+  /** Writing below the end of the text: the writing area grows to hold the ink. After the pencil has written here there's
+      always most of a screen of empty page left under it. */
+  let wroteHere = false;
+  function grow() {
     let maxY = 0;
-    const w = wrap.clientWidth || REF;
-    for (const st of all) if (st.page === undefined) maxY = Math.max(maxY, box(st, w, w)[3]);
+    const w = wrap.clientWidth || REF, bw = wrap.getBoundingClientRect().width || w;
+    for (const st of strokes()) if (st.page === undefined) maxY = Math.max(maxY, boxOf(st, bw, bw)[3]);
     const cap = +(wrap.dataset.pagesh || 0); // pages added by hand: the writing ends at the last page
-    const px = maxY ? Math.ceil(maxY * wrap.clientWidth + 160) : 0;
-    wrap.style.minHeight = px ? `${cap ? Math.min(cap, px) : px}px` : "";
+    const px = maxY ? Math.ceil(maxY * w + (wroteHere ? Math.max(160, innerHeight * 0.6) : 160)) : 0, want = px ? `${cap ? Math.min(cap, px) : px}px` : "";
+    if (wrap.style.minHeight !== want) wrap.style.minHeight = want;
   }
   /** The tape under a point (in surface units), topmost first. */
   function tapeAt(s: Surface, x: number, y: number) {
@@ -382,9 +491,12 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   const tapes = () => strokes().filter(st => st.tool === "tape");
 
   /* ----- pen input ----- */
-  let live: { s: Surface; st: Stroke; pid: number; lasso?: number[]; snapped?: boolean; tape?: string; x0?: number; y0?: number } | null = null;
+  let live: { s: Surface; st: Stroke; pid: number; at: number; far: number; x0: number; y0: number; lasso?: number[]; snapped?: boolean; tape?: string; hit?: HTMLElement; soft?: boolean } | null = null;
   let holdTimer = 0, holdAt: [number, number] = [0, 0];
   const interactive = (t: Element | null) => !!t?.closest("button, a, input, textarea, select, label, .pin, .pdfcard, .mws, .floatbtn, .inkbar, .pagehints, .pdfmissing, .ptop, .originbar, .toolbar, .toolstack, .mout, .inksel, .inktext");
+  /* What the pencil can write over: a stroke that starts on one of these is ink, and only a tap presses it. */
+  const pressable = (t: Element | null) => (t && !t.closest(".pin.free") ? t.closest<HTMLElement>("#editor .pin, .pdfpin, .rail .rdot, .mout button, #editor a") : null);
+  const blocked = (e: PointerEvent) => { const t = e.target as Element | null; return e.pointerType === "pen" && t && paper.contains(t) && (pressable(t) || t.closest(".mout, .tapzone") && !t.closest("input, textarea, select")) ? false : interactive(t); };
   /* After + Marker, the next tap on the page drops the marker there, pencil or not: it isn't ink */
   const dropping = () => paper.classList.contains("dropping");
   const wantsInk = (e: PointerEvent) => !dropping() && !readOnly && (e.pointerType === "pen" || (mouseInk && e.pointerType === "mouse" && e.button === 0) || (fingerInk && e.pointerType === "touch"));
@@ -395,49 +507,127 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     for (let el = wrap.parentElement; el; el = el.parentElement) { const o = getComputedStyle(el).overflowY; if ((o === "auto" || o === "scroll") && el.scrollHeight > el.clientHeight) return el; }
     return document.scrollingElement || document.documentElement;
   }
+  /* While a stroke is being written its surface is measured once, and again only if the page moves under it. */
+  let seen: { s: Surface; left: number; top: number; sx: number; sy: number; lo: number; hi: number; ymax: number } | null = null;
+  function measure(s: Surface) {
+    if (seen?.s === s) return seen;
+    const { r, sx, sy } = unit(s), [lo, hi] = xb(s);
+    return (seen = { s, left: r.left + s.el.clientLeft, top: r.top + s.el.clientTop, sx, sy, lo, hi, ymax: yMax(s) });
+  }
   const point = (s: Surface, e: PointerEvent): [number, number, number] => {
-    const { r, sx, sy } = unit(s);
+    const { left, top, sx, sy, lo, hi, ymax } = measure(s);
     // a ball pen draws an even line; the fountain pen follows the pencil's pressure
     const pr = e.pointerType === "pen" && e.pressure > 0 && !(tool === "pen" && penStyle === "ball") ? e.pressure : 0.5;
-    const [lo, hi] = xb(s), ymax = yMax(s); // nothing goes past the page's edges
-    return [round(Math.max(lo, Math.min(hi, (e.clientX - r.left) / sx))), round(Math.max(0, Math.min(ymax, (e.clientY - r.top) / sy))), Math.round(pr * 100) / 100];
+    return [round(Math.max(lo, Math.min(hi, (e.clientX - left) / sx))), round(Math.max(0, Math.min(ymax, (e.clientY - top) / sy))), Math.round(pr * 100) / 100]; // nothing goes past the page's edges
   };
+
+  /* The stroke being written, over the page: `wet` holds what's been written so far and only ever gets the newest piece;
+     `tip` is wiped each time and holds the last bit up to the pencil, and where the browser expects it to go next. */
+  const wet = canvasFor("inkwet"), tip = canvasFor("inkwet");
+  document.body.append(wet, tip);
+  let drawn = 0, wetBox: number[] | null = null, tipBox: number[] | null = null, wetDpr = 1;
+  function brushes(st: Stroke) {
+    const m = seen!, out = [wet, tip].map(c => { const x = c.getContext("2d")!; x.setTransform(wetDpr, 0, 0, wetDpr, m.left * wetDpr, m.top * wetDpr); x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = x.fillStyle = shade(st); return x; });
+    return out as [CanvasRenderingContext2D, CanvasRenderingContext2D];
+  }
+  function startWet(st: Stroke) {
+    wetDpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const w = Math.round(innerWidth * wetDpr), h = Math.round(innerHeight * wetDpr);
+    for (const c of [wet, tip]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; c.style.width = innerWidth + "px"; c.style.height = innerHeight + "px"; }
+    // the page scrolls under the header, so the line being written stops there too
+    const v = scroller().getBoundingClientRect(), clip = `inset(${Math.max(0, v.top)}px 0 ${Math.max(0, innerHeight - v.bottom)}px 0)`;
+    wet.style.clipPath = tip.style.clipPath = clip;
+    const hl = st.tool === "hl", dark = darkPage() && st.page === undefined;
+    wet.style.opacity = hl && !st.grad ? (dark ? "0.3" : "0.38") : ""; wet.style.mixBlendMode = hl && !dark ? "multiply" : "";
+    drawn = 0; wetBox = tipBox = null;
+  }
+  const wipe = (c: HTMLCanvasElement, b: number[] | null) => { if (!b) return; const x = c.getContext("2d")!; x.setTransform(wetDpr, 0, 0, wetDpr, 0, 0); x.clearRect(b[0], b[1], b[2] - b[0], b[3] - b[1]); };
+  /** Grows a box (in the window's pixels) to hold the points from `i` on, with room for the line's thickness. */
+  function around(b: number[] | null, p: number[], i: number, w: number) {
+    const m = seen!, pad = w * 1.4 + 3;
+    b = b || [Infinity, Infinity, -Infinity, -Infinity];
+    for (; i < p.length; i += 3) { const x = m.left + p[i] * m.sx, y = m.top + p[i + 1] * m.sy; b[0] = Math.min(b[0], x - pad); b[1] = Math.min(b[1], y - pad); b[2] = Math.max(b[2], x + pad); b[3] = Math.max(b[3], y + pad); }
+    return b;
+  }
+  function endWet() { wipe(wet, wetBox); wipe(tip, tipBox); wetBox = tipBox = null; drawn = 0; }
+  /** Draws what's new in the live stroke; `ahead` are the points the browser predicts. */
+  function drawWet(ahead: number[] = []) {
+    if (!live) return;
+    const st = live.st, p = st.pts, { sx, sy } = measure(live.s), w = st.w * sx / REF, [a, b] = brushes(st);
+    if (live.lasso || st.grad || st.tool === "tape" || live.snapped) { // these change as a whole: draw the one stroke again
+      wipe(wet, wetBox); wetBox = around(null, p, 0, st.tool === "tape" ? w : Math.max(w, 4));
+      brushes(st);
+      if (live.lasso) { a.save(); a.setLineDash([5, 5]); a.strokeStyle = "#6c5ce7"; a.lineWidth = 1.5; a.beginPath(); a.moveTo(p[0] * sx, p[1] * sy); for (let i = 3; i < p.length; i += 3) a.lineTo(p[i] * sx, p[i + 1] * sy); a.stroke(); a.restore(); }
+      else paintStroke(a, st, sx, sy);
+      return;
+    }
+    const n = p.length;
+    if (!drawn) { wetBox = around(wetBox, p, 0, w); if (st.tool === "hl") { a.beginPath(); a.arc(p[0] * sx, p[1] * sy, w / 2, 0, 7); a.fill(); } else dot(b, st, sx, sy), tipBox = around(tipBox, p, 0, w); drawn = 3; }
+    if (n > drawn) {
+      wetBox = around(wetBox, p, drawn - 3, w);
+      if (st.tool === "hl") { a.lineWidth = w; a.beginPath(); a.moveTo(p[drawn - 3] * sx, p[drawn - 2] * sy); for (let i = drawn; i < n; i += 3) a.lineTo(p[i] * sx, p[i + 1] * sy); a.stroke(); }
+      else for (let i = drawn; i < n; i += 3) { a.lineWidth = thick(p, i, w); a.beginPath(); piece(a, p, i, sx, sy); a.stroke(); }
+      drawn = n;
+    }
+    if (st.tool === "hl" || n < 6) return;
+    wipe(tip, tipBox); brushes(st);
+    const q = [...p.slice(n - 6), ...ahead];
+    tipBox = around(null, q, 0, w);
+    b.lineWidth = thick(p, n - 3, w); b.beginPath(); b.moveTo((q[0] + q[3]) / 2 * sx, (q[1] + q[4]) / 2 * sy); b.lineTo(q[3] * sx, q[4] * sy);
+    for (let i = 6; i < q.length; i += 3) b.lineTo(q[i] * sx, q[i + 1] * sy);
+    b.stroke();
+  }
+
   const onDown = (e: PointerEvent) => {
-    if (fingerInk && !readOnly && e.pointerType === "touch" && !interactive(e.target as Element) && surfaceAt(e.target as Element)) {
+    const target = e.target as Element;
+    if (live && e.pointerType === "pen") finish(live, null); // its up never came: keep what it wrote
+    if (fingerInk && !readOnly && e.pointerType === "touch" && !interactive(target) && surfaceAt(target)) {
       touches.set(e.pointerId, e.clientY);
-      if (touches.size >= 2) { e.preventDefault(); if (live) { live = null; sweeping = null; redraw(); } panning = true; return; } // a second finger: scroll, don't write
+      if (touches.size >= 2) { // a second finger: scroll, don't write. A line already under way stays; the start of a pinch doesn't
+        e.preventDefault();
+        if (live) { if (live.st.pts.length > 18 || performance.now() - live.at > 250) finish(live, null); else { live = null; sweeping = null; endWet(); redraw(); } }
+        panning = true; return;
+      }
     }
     if (readOnly && e.pointerType === "pen") return; // read only: the pencil scrolls and reads
-    // Transcribe on an iPad: a Pencil on the text is Scribble's (iPad types what it writes), not ink
-    if (e.pointerType === "pen" && scribble() && (e.target as Element).closest?.(".ProseMirror")) { lock(false); return; }
-    if (e.pointerType === "pen") { try { localStorage.setItem(PENCIL, "1"); } catch { /* fine */ } if (!interactive(e.target as Element) && !scribble()) lock(true); }
-    const s0 = !interactive(e.target as Element) && !dropping() ? surfaceAt(e.target as Element) : null;
-    // a finger (or a mouse that isn't writing) on a tape uncovers it, or covers it again
+    if (e.pointerType === "pen") {
+      if (!pencilSeen()) { try { localStorage.setItem(PENCIL, "1"); } catch { /* fine */ } }
+      if (scribble()) { typeDown(e); return; }
+      if (!blocked(e)) lock(true);
+    }
+    // a mouse that isn't writing on a tape uncovers it, or covers it again (a finger: onTap)
+    const s0 = e.pointerType === "touch" || interactive(target) || dropping() ? null : surfaceAt(target);
     if (s0 && !wantsInk(e) && !document.querySelector(".paper.testing")) {
+      seen = null;
       const [x, y] = point(s0, e), t = tapeAt(s0, x, y);
       if (t) { e.preventDefault(); e.stopPropagation(); toggleTape(t.id); return; }
     }
-    if (e.pointerType !== "pen" && locked && !(fingerInk && e.pointerType === "touch") && (e.target as Element).closest?.(".ProseMirror")) lock(false); // a finger (or trackpad) on the text: type
-    if (!wantsInk(e) || interactive(e.target as Element) || document.querySelector(".paper.testing")) return;
-    const s = surfaceAt(e.target as Element);
+    if (e.pointerType !== "pen" && e.pointerType !== "touch" && locked && target.closest?.(".ProseMirror")) lock(false); // a trackpad on the text: type
+    if (!wantsInk(e) || blocked(e) || document.querySelector(".paper.testing")) return;
+    const s = surfaceAt(target, e.pointerType === "pen", e.clientX, e.clientY);
     if (!s) return;
     e.preventDefault(); e.stopPropagation();
     (document.activeElement as HTMLElement | null)?.blur?.(); // no keyboard popping up under the pencil
-    try { (e.target as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic or already released */ }
-    if (e.pointerType === "pen") showBar();
+    const sl = getSelection(); if (sl && !sl.isCollapsed) sl.removeAllRanges(); // a word the hand picked up while it rested
+    try { paper.setPointerCapture(e.pointerId); } catch { /* synthetic or already released */ }
     clearSelection();
-    if (tool === "text") { const [x, y] = point(s, e); startText(s, x, y); return; }
-    if (tool === "erase") { sweeping = strokes().slice(); last = null; live = { s, st: { id: "", tool: "pen", color, w: 0, pts: [] }, pid: e.pointerId }; erase(s, e); return; } // one sweep, one undo
+    seen = null;
+    const base = { s, pid: e.pointerId, at: performance.now(), far: 0, x0: e.clientX, y0: e.clientY };
+    if (tool === "text") { const [x, y] = point(s, e); startText(s, x, y); if (e.pointerType === "pen") showBar(); return; }
+    aside(e);
+    if (tool === "erase") { sweeping = strokes().slice(); last = null; live = { ...base, st: { id: "", tool: "pen", color, w: 0, pts: [] } }; erase(s, e); return; } // one sweep, one undo
     const first = point(s, e), pg = s.page !== undefined ? { page: s.page } : {};
-    if (tool === "tape") { live = { s, pid: e.pointerId, st: { id: uid(), tool: "tape", color: tapeColor, w: TAPE_W, ...pg, pts: first } }; return; }
+    if (tool === "tape") { live = { ...base, st: { id: uid(), tool: "tape", color: tapeColor, w: TAPE_W, ...pg, pts: first } }; startWet(live.st); return; }
     const loop = tool === "lasso" || tool === "select";
     const hl = tool === "hl";
     const onTapeNow = !loop ? tapeAt(s, first[0], first[1]) : undefined; // a tap with the pen on a tape opens it too
-    live = { s, pid: e.pointerId, tape: onTapeNow?.id, x0: e.clientX, y0: e.clientY, st: { id: uid(), tool: hl ? "hl" : "pen", color: hl ? hlColor : color, w: hl ? hlW : width, ...(hl && hlGrad ? { grad: hlGrad } : {}), ...pg, pts: first }, lasso: loop ? [e.clientX, e.clientY] : undefined };
+    live = { ...base, tape: onTapeNow?.id, hit: e.pointerType === "pen" ? pressable(target) || undefined : undefined, soft: e.pointerType === "pen" && !(e.pressure > 0), st: { id: uid(), tool: hl ? "hl" : "pen", color: hl ? hlColor : color, w: hl ? hlW : width, ...(hl && hlGrad ? { grad: hlGrad } : {}), ...pg, pts: first }, lasso: loop ? [e.clientX, e.clientY] : undefined };
     holdAt = [e.clientX, e.clientY];
+    startWet(live.st);
+    if (!loop) drawWet();
   };
   const onHover = (e: PointerEvent) => {
-    if (e.pointerType === "pen" && !live && !locked && pencilDevice() && !scribble()) lock(true); // a hovering pencil (newer iPads) locks before it touches
+    if (e.pointerType === "pen" && !live && !locked && !readOnly && pencilDevice() && !scribble()) lock(true); // a hovering pencil (newer iPads) locks before it touches
     bubbleAt(e);
   };
   /* the eraser's bubble follows the pencil or mouse, so you can see exactly what it will take */
@@ -445,96 +635,133 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   bubble.className = "erasebubble"; bubble.hidden = true; bubble.setAttribute("aria-hidden", "true");
   document.body.appendChild(bubble);
   function bubbleAt(e: PointerEvent) {
-    const on = tool === "erase" && (e.pointerType === "pen" ? !bar.hidden || mouseInk : mouseInk) && !interactive(e.target as Element) && !!surfaceAt(e.target as Element);
+    const on = tool === "erase" && !scribble() && (e.pointerType === "pen" ? !bar.hidden || mouseInk : mouseInk) && !interactive(e.target as Element) && !!surfaceAt(e.target as Element);
     bubble.hidden = !on;
     if (on) { bubble.style.width = bubble.style.height = eraseR * 2 + "px"; bubble.style.transform = `translate(${e.clientX - eraseR}px,${e.clientY - eraseR}px)`; }
   }
   /** Draw and hold still: the stroke snaps to the shape it's closest to (a highlighter only snaps straight). */
   function holdSnap() {
     if (!live || live.lasso || live.snapped || (tool !== "pen" && tool !== "hl") || live.st.pts.length < 18) return;
-    const { sx, sy } = unit(live.s), sn = toShape(live.st.pts, sx, sy);
+    const { sx, sy } = measure(live.s), bx = box(live.st, sx, sy);
+    if (Math.hypot((bx[2] - bx[0]) * sx, (bx[3] - bx[1]) * sy) < 48) return; // a pause in the middle of a letter isn't a shape
+    const sn = toShape(live.st.pts, sx, sy);
     if (!sn || (tool === "hl" && sn.length / 3 !== 17)) return; // 17 points: the line toShape draws
     live.st.pts = sn; live.snapped = true;
     if (tool === "pen" && shapeFill && closed(sn)) live.st.fill = true;
-    redraw(live.s);
-    const { ctx } = fit(live.s); paintStroke(ctx, live.st, sx, sy);
+    wipe(tip, tipBox); tipBox = null;
+    drawWet();
     try { navigator.vibrate?.(8); } catch { /* fine */ }
   }
   const onMove = (e: PointerEvent) => {
     if (panning && touches.has(e.pointerId)) { const y0 = touches.get(e.pointerId)!; touches.set(e.pointerId, e.clientY); scroller().scrollBy(0, (y0 - e.clientY) / Math.max(1, touches.size - 1)); e.preventDefault(); return; }
+    if (typing && e.pointerId === typing.pid) typing.far = Math.max(typing.far, Math.hypot(e.clientX - typing.x, e.clientY - typing.y));
     if (!live || e.pointerId !== live.pid) return;
+    if (e.pointerType === "pen" && e.buttons === 0 && e.pressure === 0) { finish(live, null); return; } // hovering: it was lifted and the up was lost
     e.preventDefault();
     if (tool === "erase") { bubbleAt(e); erase(live.s, e); return; }
     if (live.snapped) return; // a snapped shape stays as it is until the pencil lifts
-    const evs = (e as PointerEvent & { getCoalescedEvents?: () => PointerEvent[] }).getCoalescedEvents?.() || [e];
-    for (const ce of evs.length ? evs : [e]) {
-      if (live.lasso) { live.lasso.push(ce.clientX, ce.clientY); live.st.pts.push(...point(live.s, ce)); continue; }
-      const [x, y, pr] = point(live.s, ce), p = live.st.pts;
-      if (live.st.tool === "tape") { live.st.pts = [p[0], p[1], p[2], x, y, 0.5]; continue; } // tape runs straight from where it started
-      if (Math.abs(p[p.length - 3] - x) + Math.abs(p[p.length - 2] - y) < 0.0012) continue; // skip jitter
-      p.push(x, y, pr);
-    }
+    live.far = Math.max(live.far, Math.hypot(e.clientX - live.x0, e.clientY - live.y0));
+    const more = (k: "getCoalescedEvents" | "getPredictedEvents") => { const f = (e as unknown as Record<string, (() => PointerEvent[]) | undefined>)[k]; return typeof f === "function" ? f.call(e) : []; };
+    const evs = more("getCoalescedEvents"), near = 1.1 / measure(live.s).sx;
+    for (const ce of evs.length ? evs : [e]) add(ce, near);
     if (Math.hypot(e.clientX - holdAt[0], e.clientY - holdAt[1]) > 5) { holdAt = [e.clientX, e.clientY]; clearTimeout(holdTimer); holdTimer = window.setTimeout(holdSnap, 600); }
-    // draw just this stroke over what's there (a full redraw happens when it ends)
-    redraw(live.s);
-    const { ctx, h: ch } = fit(live.s), { sx, sy } = unit(live.s);
-    ctx.save(); clipTo(ctx, live.s, sx, ch);
-    if (live.lasso) { ctx.save(); ctx.setLineDash([5, 5]); ctx.strokeStyle = "#6c5ce7"; ctx.lineWidth = 1.5; ctx.beginPath(); const p = live.st.pts; ctx.moveTo(p[0] * sx, p[1] * sy); for (let i = 3; i < p.length; i += 3) ctx.lineTo(p[i] * sx, p[i + 1] * sy); ctx.stroke(); ctx.restore(); }
-    else paintStroke(ctx, live.st, sx, sy);
-    ctx.restore();
+    const s = live.s, ahead = live.st.tool === "pen" && !live.lasso ? more("getPredictedEvents").slice(0, 3).flatMap(q => point(s, q)) : [];
+    drawWet(ahead);
   };
+  /** One more point for the live stroke; `near` is how close (in widths) counts as not having moved. */
+  function add(ce: PointerEvent, near: number) {
+    if (!live) return;
+    const q = point(live.s, ce), p = live.st.pts, n = p.length;
+    if (live.lasso) { live.lasso.push(ce.clientX, ce.clientY); p.push(...q); return; }
+    if (live.st.tool === "tape") { live.st.pts = [p[0], p[1], p[2], q[0], q[1], 0.5]; return; } // tape runs straight from where it started
+    if (live.soft && ce.pressure > 0) { live.soft = false; p[2] = q[2]; } // the pencil's first touch can come without its pressure
+    if (Math.abs(p[n - 3] - q[0]) + Math.abs(p[n - 2] - q[1]) < near) return; // skip jitter
+    p.push(...q);
+  }
   const onUp = (e: PointerEvent) => {
     if (touches.delete(e.pointerId) && !touches.size) panning = false;
+    if (typing && e.pointerId === typing.pid) typeUp(e);
     if (!live || e.pointerId !== live.pid) return;
+    // a finger's line that turned out to be the hand holding the pencil
+    if (e.pointerType === "touch" && e.type === "pointercancel" && pencilNear()) { live = null; sweeping = null; clearTimeout(holdTimer); endWet(); redraw(); return; }
+    finish(live, e);
+  };
+  /** The pencil lifted, or the system took it away: either way, what was written stays. */
+  function finish(done: NonNullable<typeof live>, e: PointerEvent | null) {
     clearTimeout(holdTimer);
-    const done = live; live = null;
+    const up = e?.type === "pointerup" ? e : null, quick = performance.now() - done.at < 350;
+    // a quick dash can lift before the browser says it moved
+    if (up && !done.snapped && tool !== "erase") { done.far = Math.max(done.far, Math.hypot(up.clientX - done.x0, up.clientY - done.y0)); if (done.far >= 1.5) add(up, 0.6 / measure(done.s).sx); }
+    live = null;
+    unaside();
+    const pen = !e || e.pointerType === "pen", tap = !!up && done.far < 6, told = (what: string) => dispatchEvent(new CustomEvent("lb-ink", { detail: what }));
+    if (tookPen(done.pid)) { sweeping = null; endWet(); redraw(done.s); told("closed something"); return; } // the tap closed a card
+    if (pen && bar.hidden) showBar();
     if (tool === "erase") {
-      const before = note(noteId)?.ink || [], after = sweeping!; sweeping = null; last = null;
-      if (changed(before, after)) void save(after); else redraw();
+      const before = kept(), after = sweeping || before; sweeping = null; last = null;
+      if (changed(before, after)) commit(after); else redraw(done.s);
       if (autoDeselect && prevTool !== "erase") { tool = prevTool; syncBar(); } // back to the tool before the eraser
       return;
     }
-    if (done.lasso) { if (tool === "select") finishSelect(done); else finishLasso(done); return; }
+    if (done.hit && tap && quick) { endWet(); dropClick(up!.clientX, up!.clientY); told("pressed a marker"); if (done.hit.isConnected) press(done.hit); return; }
+    if (done.lasso) { endWet(); if (!up) return; if (tool === "select") finishSelect(done); else finishLasso(done); return; }
     // a tap (not a stroke) on a tape opens or closes it
-    if (done.tape && Math.hypot(e.clientX - (done.x0 ?? e.clientX), e.clientY - (done.y0 ?? e.clientY)) < 6) { toggleTape(done.tape); return; }
-    if (done.st.tool === "tape") {
-      const { sx, sy } = unit(done.s), p = done.st.pts;
-      if (p.length < 6 || Math.hypot((p[3] - p[0]) * sx, (p[4] - p[1]) * sy) < 12) { redraw(); return; }
-    }
-    if (tool === "shape" && !done.snapped) { const { sx, sy } = unit(done.s); const sn = toShape(done.st.pts, sx, sy); if (sn) { done.st.pts = sn; if (shapeFill && closed(sn)) done.st.fill = true; } }
+    if (done.tape && tap) { endWet(); toggleTape(done.tape); return; }
+    const { sx, sy } = measure(done.s), p = done.st.pts;
+    if (done.st.tool === "tape" && (p.length < 6 || Math.hypot((p[3] - p[0]) * sx, (p[4] - p[1]) * sy) < 12)) { endWet(); return; }
+    if (tool === "shape" && !done.snapped) { const sn = toShape(p, sx, sy); if (sn) { done.st.pts = sn; done.snapped = true; if (shapeFill && closed(sn)) done.st.fill = true; } }
+    else if (!done.snapped && done.st.tool !== "tape") done.st.pts = slim(p, sx, sy);
     const all = strokes(), count = all.reduce((t, s) => t + s.pts.length / 3, 0);
-    if (count + done.st.pts.length / 3 > MAX_POINTS) { toast("This note is full of handwriting. Start a new page for more."); redraw(); return; }
-    void save([...all, done.st]);
+    if (count + done.st.pts.length / 3 > MAX_POINTS) { endWet(); toast("This note is full of handwriting. Start a new page for more."); return; }
+    if (e) inkAt(e.type === "pointercancel" ? done.x0 : e.clientX, e.type === "pointercancel" ? done.y0 : e.clientY); else inkAt(done.x0, done.y0);
+    if (done.s === writeS) wroteHere = true;
+    commit([...all, done.st], done.s, done.st);
+    endWet();
+    told(`ink kept (${e ? e.type.replace("pointer", "") : "no up"})`);
     if (transcribe && !isIPad() && tool === "pen" && done.st.tool === "pen" && !done.snapped && canRead()) queueTranscribe(done.s, done.st.id);
-  };
+  }
+  /** Ink changed by hand: one undo step, on the page now and saved in a moment. `added` is the one new stroke, if that's all. */
+  function commit(next: Stroke[], s?: Surface, added?: Stroke) {
+    undo.push(strokes()); if (undo.length > 40) undo.shift(); redo.length = 0;
+    keep(next);
+    if (added && s) { if (!stamp(added, s)) { grow(); redraw(s); } } else redraw(s);
+    canUndo();
+  }
+  function canUndo() { for (const root of [bar, strip]) { root.querySelectorAll<HTMLButtonElement>('[data-a="undo"]').forEach(b => (b.disabled = !undo.length && !(scribble() && root === bar))); root.querySelectorAll<HTMLButtonElement>('[data-a="redo"]').forEach(b => (b.disabled = !redo.length)); } }
   async function save(next: Stroke[], step = true) {
     if (step) { undo.push(strokes()); if (undo.length > 40) undo.shift(); redo.length = 0; }
-    await patchNote(noteId, { ink: next });
+    keep(next);
+    const saved = flush();
     redraw();
     syncBar();
+    await saved;
   }
-  function doUndo() { const prev = undo.pop(); if (!prev) return; redo.push(strokes()); clearSelection(); void patchNote(noteId, { ink: prev }).then(() => { redraw(); syncBar(); }); }
-  function doRedo() { const nx = redo.pop(); if (!nx) return; undo.push(strokes()); clearSelection(); void patchNote(noteId, { ink: nx }).then(() => { redraw(); syncBar(); }); }
+  function step(from: Stroke[][], to: Stroke[][]) {
+    const next = from.pop();
+    if (!next) return;
+    to.push(strokes()); clearSelection(); keep(next); void flush(); redraw(); syncBar();
+  }
+  const doUndo = () => step(undo, redo), doRedo = () => step(redo, undo);
   /** Rubs out the ink under the bubble, along the whole path the pointer moved since the last event (a quick swipe
    *  doesn't skip): just the part under it (precise) or every stroke it touches (whole stroke), of the kinds the
    *  filter allows. */
   function erase(s: Surface, e: PointerEvent) {
-    const { r, sx, sy } = unit(s), evs = (e as PointerEvent & { getCoalescedEvents?: () => PointerEvent[] }).getCoalescedEvents?.() || [];
-    let cut = false;
+    const { left, top, sx, sy } = measure(s), evs = (e as PointerEvent & { getCoalescedEvents?: () => PointerEvent[] }).getCoalescedEvents?.() || [];
+    const was = sweeping!, part: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
     for (const ce of evs.length ? evs : [e]) {
-      const x = ce.clientX - r.left, y = ce.clientY - r.top;
+      const x = ce.clientX - left, y = ce.clientY - top;
       const from = last || [x, y], n = Math.max(1, Math.ceil(Math.hypot(x - from[0], y - from[1]) / (eraseR / 2)));
-      for (let k = 1; k <= n; k++) {
-        const cx = from[0] + (x - from[0]) * k / n, cy = from[1] + (y - from[1]) * k / n;
-        const next = rubOut(sweeping!, s.page, cx, cy, eraseR, sx, sy, { whole: eraseWhole, only: eraseOnly });
-        if (next !== sweeping) { sweeping = next; cut = true; }
-      }
+      for (let k = 1; k <= n; k++) sweeping = rubOut(sweeping!, s.page, from[0] + (x - from[0]) * k / n, from[1] + (y - from[1]) * k / n, eraseR, sx, sy, { whole: eraseWhole, only: eraseOnly }, boxOf);
       last = [x, y];
+      part[0] = Math.min(part[0], x, from[0]); part[1] = Math.min(part[1], y, from[1]); part[2] = Math.max(part[2], x, from[0]); part[3] = Math.max(part[3], y, from[1]);
     }
-    if (cut) redraw();
+    if (sweeping === was) return;
+    // only the part it went over is drawn again, unless something went whole (or a gradient has to stretch over what's left)
+    const left2 = new Set(sweeping), gone = was.filter(st => !left2.has(st)), m = eraseR + 40 * sx / REF;
+    if (gone.some(st => eraseWhole || st.grad || st.fill || (st.tool !== "pen" && st.tool !== "hl"))) redraw(s);
+    else redraw(s, [part[0] - m, part[1] - m, part[2] + m, part[3] + m]);
   }
   function finishLasso(done: NonNullable<typeof live>) {
-    redraw();
     const poly = done.lasso!;
     if (poly.length < 12) return;
     const { r, sx, sy } = unit(done.s);
@@ -591,7 +818,6 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   /* ----- the select lasso: what it caught can be moved, resized, recolored, duplicated, deleted or marked ----- */
   let sel: { s: Surface; ids: Set<string>; el: HTMLElement } | null = null;
   function finishSelect(done: NonNullable<typeof live>) {
-    redraw();
     const poly = done.lasso!;
     if (poly.length < 12) return;
     const { r, sx, sy } = unit(done.s);
@@ -694,11 +920,110 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   }
 
+  /* ----- fingers: what a tap on the page means, once palm.ts is sure it was one ----- */
+  let caretAt: { x: number; y: number; until: number } | null = null;
+  const offTap = onTap(t => {
+    if (!paper.contains(t.target) || dropping() || fingerInk) return;
+    if (titleEl && t.target === titleEl) { titleEl.readOnly = false; return; }
+    const card = t.target.closest<HTMLElement>(".pdfcard .pcbody");
+    if (card) { card.contentEditable = "true"; return; }
+    const s = !interactive(t.target) && !document.querySelector(".paper.testing") ? surfaceAt(t.target) : null;
+    if (s) {
+      const { r, sx, sy } = unit(s), tape = tapeAt(s, (t.x - r.left) / sx, (t.y - r.top) / sy);
+      if (tape) { toggleTape(tape.id); return true; }
+    }
+    if (locked && !readOnly && t.target.closest(".ProseMirror") && !t.target.closest(".pin, .mk, button")) { lock(false); caretAt = { ...t, until: performance.now() + 700 }; }
+  });
+  /* The tap that unlocked the text also puts the cursor there. The browser usually does; where the text wasn't editable
+     yet when the finger landed, it doesn't. */
+  const onClick = (e: MouseEvent) => {
+    const c = caretAt, pm = wrap.querySelector<HTMLElement>(".ProseMirror");
+    caretAt = null;
+    if (!c || performance.now() > c.until || locked || !pm || pm.contains(document.activeElement) || !pm.contains(e.target as Node)) return;
+    pm.focus({ preventScroll: true });
+    const at = (document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null }).caretRangeFromPoint?.(c.x, c.y);
+    if (at && pm.contains(at.startContainer)) getSelection()?.collapse(at.startContainer, at.startOffset);
+  };
+  paper.addEventListener("click", onClick);
+  /* A finger that holds on a word selects it even while the text is locked. Once it lifts, with no pencil about, the text
+     opens so the words can be marked or changed. */
+  let pickTimer = 0;
+  const onPick = () => {
+    clearTimeout(pickTimer);
+    if (!locked || readOnly || pencilNear(1500)) return;
+    pickTimer = window.setTimeout(() => {
+      const sl = getSelection(), pm = wrap.querySelector<HTMLElement>("#editor .ProseMirror");
+      if (dead || !locked || pencilNear(1500) || !sl || sl.isCollapsed || !pm?.contains(sl.anchorNode)) return;
+      const { anchorNode: a, anchorOffset: ao, focusNode: f, focusOffset: fo } = sl;
+      lock(false); pm.focus({ preventScroll: true });
+      if (a && f) sl.setBaseAndExtent(a, ao, f, fo);
+    }, 450);
+  };
+  document.addEventListener("selectionchange", onPick);
+
+  /* ----- the Text side on an iPad: Scribble has the pencil. The page only hears from it when Scribble doesn't take it. ----- */
+  let typing: { pid: number; x: number; y: number; far: number; s: Surface | null } | null = null, missed = 0, typedAt = 0, told = false;
+  function typeDown(e: PointerEvent) {
+    const t = e.target as Element, page = !interactive(t) && !dropping() ? surfaceAt(t) : null;
+    if (t.closest?.(".ProseMirror")) lock(false);
+    typing = { pid: e.pointerId, x: e.clientX, y: e.clientY, far: 0, s: page };
+    if (page && page !== writeS) { e.preventDefault(); e.stopPropagation(); }
+  }
+  function typeUp(e: PointerEvent) {
+    const t = typing!;
+    typing = null;
+    if (!t.s) return;
+    // a PDF page has no lines to type on: the pencil opens a box to write in, right there
+    if (t.s !== writeS) { seen = null; const { left, top, sx, sy } = measure(t.s); startText(t.s, Math.max(0, (t.x - left) / sx), Math.max(0, (t.y - top) / sy)); return; }
+    if (t.far < 14 || told) return;
+    // it moved like writing and the page got all of it: if no words follow, twice running, Scribble is off
+    const at = performance.now();
+    setTimeout(() => {
+      if (dead || !scribble() || typedAt > at) { missed = 0; return; }
+      if (++missed < 2) return;
+      told = true;
+      toast("Your iPad isn't turning writing into words. Turn on Scribble in the iPad's Settings, under Apple Pencil.", 8000);
+    }, 2500);
+    void e;
+  }
+  const onTyped = () => { typedAt = performance.now(); if (scribble()) { pencilWas(); clearTimeout(spareTimer); spareTimer = window.setTimeout(() => { if (!dead && scribble()) opts.spareLine?.(); }, 1200); } };
+  let spareTimer = 0;
+  wrap.addEventListener("input", onTyped);
+
   // Scribble and scrolling start from touchstart: stop them for the pencil only
   const onTouch = (e: TouchEvent) => {
-    if (readOnly || (scribble() && (e.target as Element).closest?.(".ProseMirror"))) return; // read only, or Transcribe on an iPad (Scribble has the text)
-    if (!dropping() && [...e.touches].some(t => (t as Touch & { touchType?: string }).touchType === "stylus") && !interactive(e.target as Element) && surfaceAt(e.target as Element)) e.preventDefault();
+    const t = e.target as Element;
+    if (readOnly || dropping() || (scribble() && !t.closest?.(".pdfpage"))) return; // read only, or the Text side (Scribble has the text)
+    if (![...e.touches].some(c => (c as Touch & { touchType?: string }).touchType === "stylus")) return;
+    if (live || pressable(t) || (!interactive(t) && surfaceAt(t, true, e.touches[0].clientX, e.touches[0].clientY)) || t.closest?.(".tapzone, .mout")) e.preventDefault();
   };
+  /* The page moved: under a stroke, the line keeps to the paper; otherwise draw what came into view. */
+  let viewRaf = 0;
+  const onScroll = () => {
+    seen = null;
+    if (live && tool !== "erase") { wipe(wet, wetBox); wipe(tip, tipBox); wetBox = tipBox = null; drawn = 0; drawWet(); }
+    if (viewRaf) return;
+    viewRaf = requestAnimationFrame(() => { viewRaf = 0; if (!dead && !live) lookAgain(); });
+  };
+  /** Draws surfaces that came near, and the stretch of a long note that's now in view. */
+  function lookAgain() {
+    const vh = innerHeight, inked = new Set(strokes().map(st => st.page));
+    for (const s of surfaces()) {
+      if (!inked.has(s.page)) continue;
+      const at = reach(s), h = s.has;
+      if (!!at !== !!h) { redraw(s); continue; }
+      if (!at || !h || s.page !== undefined || (h.y0 === 0 && h.h >= at.h && at.y0 === 0)) continue;
+      const top = -s.el.getBoundingClientRect().top; // redraw before the edge of what's drawn comes into view
+      if ((top - vh * 0.4 < h.y0 && h.y0 > 0) || (top + vh * 1.4 > h.y0 + h.h && h.y0 + h.h < s.el.clientHeight)) redraw(s);
+    }
+  }
+  /* Leaving the app mid-stroke keeps the stroke; coming back draws everything again (iPadOS can empty a canvas meanwhile). */
+  const onShow = () => {
+    if (document.visibilityState === "hidden") { if (live) finish(live, null); void flush(); return; }
+    for (const s of surfaces()) s.has = undefined;
+    wet.width = tip.width = 0; redraw();
+  };
+  const onGone = () => { if (live) finish(live, null); void flush(); };
   paper.addEventListener("pointerdown", onDown, true);
   paper.addEventListener("pointermove", onHover, true);
   const onLeaveText = () => setTimeout(() => { if (!dead && pencilDevice() && !scribble() && !wrap.contains(document.activeElement)) lock(true); }, 0);
@@ -706,6 +1031,9 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   addEventListener("pointermove", onMove, { passive: false });
   addEventListener("pointerup", onUp);
   addEventListener("pointercancel", onUp);
+  addEventListener("scroll", onScroll, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", onShow);
+  addEventListener("pagehide", onGone); addEventListener("pageshow", onShow);
   paper.addEventListener("touchstart", onTouch, { passive: false, capture: true });
   paper.addEventListener("touchmove", onTouch, { passive: false, capture: true });
 
@@ -730,24 +1058,10 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     }
   }
   const toolBtn = (k: string, cls: string) => `<button type="button" class="${cls}" data-t="${k}" aria-label="${TOOL_NAMES[k][0]}" title="${TOOL_NAMES[k][1]}${KEY_OF[k] ? ` (${KEY_OF[k]})` : ""}">${ICONS[k]}</button>`;
-  const sep = `<span class="ibsep"></span>`;
-  /** The pen bar's row for the tool in hand: its colors and sizes (everything else is under ⋯). */
-  function quickHTML(t: Tool) {
-    const qc = QUICK_COLORS.map(c => sw("c", c, NAMES[c] || c)).join("") + customs.slice(0, 2).map(c => sw("c", c, "Custom " + c)).join("");
-    const pw = sizes("pw", PEN_WIDTHS, ["Fine", "Medium", "Bold"], "pen", i => 4 + i * 3);
-    switch (t) {
-      case "pen": return qc + sep + pw;
-      case "hl": return hlSwatches() + sep + sizes("hw", HL_WIDTHS, ["Thin", "Medium", "Wide"], "highlighter", i => 6 + i * 4);
-      case "erase": return `<span class="ibsizes">${sizes("z", ERASER_SIZES, ["Small", "Medium", "Large"], "eraser", i => 6 + i * 5)}</span>${sep}${seg("ew", [["0", "Precise"], ["1", "Whole stroke"]])}`;
-      case "shape": return qc + sep + pw + sep + toggle("sf", "1", "Fill");
-      case "text": return qc + sep + TEXT_SIZES.map((z, i) => `<button type="button" class="szb txt" data-fs="${z}" aria-label="${["Small", "Medium", "Large"][i]} text" title="${["Small", "Medium", "Large"][i]} text" style="font-size:${11 + i * 3}px">A</button>`).join("");
-      case "tape": return TAPE_COLORS.map(c => sw("tc", c, "Tape color")).join("") + sep + `<button type="button" class="ibword" data-a="tapes-hide" title="Cover every tape on this note">Cover all</button><button type="button" class="ibword" data-a="tapes-show" title="Uncover every tape on this note">Show all</button>`;
-      case "select": return `<span class="ibhint">Loop ink, text or pictures to move, resize or delete them</span>`;
-      case "lasso": return `<span class="ibhint">Loop handwriting to put a marker on it</span>`;
-      default: return "";
-    }
-  }
-  const toolsHTML = () => `<h5>Tools</h5><div class="popcol">${BAR_TOOLS.map(k => `<button type="button" class="popbtn poptool" data-t="${k}" aria-pressed="${tool === k}">${ICONS[k]}<span>${TOOL_NAMES[k][0]}</span></button>`).join("")}</div>`;
+  /** Behind the pen bar's ⋯: the settings of the tool in hand, the other tools, then redo and putting the bar away. */
+  const moreTools = () => `<div class="iopts">${optionsHTML(tool) || `<p class="pophint">${tool === "lasso" ? "Loop handwriting to put a marker on it." : "Loop ink, text or pictures to move, resize or delete them."}</p>`}</div>
+    <h5>More tools</h5><div class="pbtools">${MORE_TOOLS.map(k => `<button type="button" class="popbtn poptool" data-t="${k}" aria-pressed="${tool === k}" aria-label="${TOOL_NAMES[k][0]}" title="${TOOL_NAMES[k][1]}">${ICONS[k]}<span>${({ select: "Lasso", lasso: "Mark" } as Record<string, string>)[k] || TOOL_NAMES[k][0]}</span></button>`).join("")}</div>
+    <div class="pbfoot"><button type="button" class="popbtn poptool" data-a="redo">${ICON_REDO}<span>Redo</span></button>${mouseInk ? "" : `<button type="button" class="popbtn poptool" data-a="small">${CHEV_DOWN}<span>Tuck away</span></button>`}</div>`;
   function insertHTML() {
     const item = (k: string, label: string) => `<button type="button" class="popbtn poptool" data-ins="${k}">${INSERT_ICONS[k]}<span>${label}</span></button>`;
     const shape = (k: string, label: string) => `<button type="button" class="szb insshape" data-ins="${k}" aria-label="${label}" title="${label}">${INSERT_ICONS[k]}</button>`;
@@ -757,30 +1071,70 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       ${opts.canAddPage?.() ? `<h5>Pages</h5><div class="popcol">${item("page", "New page")}</div>` : ""}`;
   }
 
-  /* the pen bar (bottom): the tool in hand (tap it for the others), that tool's colors and sizes, ⋯ for all its
-     options, then Type, undo, redo and Done */
+  /* The pen bar: Ink or Text, then the pen, highlighter, eraser and undo; everything else is behind ⋯. It sits on the side
+     of the screen it was last dragged to (its handle; a tap or the arrow keys move it too), so either hand can keep it
+     out of the way, and it fades while the pencil writes close to it. */
   const bar = document.createElement("div");
-  bar.className = "inkbar";
+  bar.className = "penbar";
   bar.hidden = true;
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Ink");
-  bar.innerHTML = `<span class="ibwrap"><button type="button" class="ib ibtool" data-a="tools" aria-haspopup="true" aria-expanded="false" title="Pick a tool"><span class="ibtico"></span><span class="ibtname"></span>${CHEV_UP}</button><div class="inkpop" data-pop data-for="tools" role="group" aria-label="Tools" hidden></div></span>
-    ${sep}<div class="iopts" role="group" aria-label="Tool settings"></div>
-    <span class="ibwrap"><button type="button" class="ib ibmore" data-a="opts" aria-haspopup="true" aria-expanded="false" aria-label="All options for this tool" title="All options for this tool">${DOTS}</button><div class="inkpop" data-pop data-for="opts" role="group" hidden></div></span>
-    ${sep}
-    <button class="ib mode" data-a="type" aria-label="Type instead" title="Type: unlock the text (the pencil writes ink again as soon as you use it)">Aa</button>
-    <button class="ib" data-a="undo" aria-label="Undo ink" title="Undo">↶</button>
-    <button class="ib" data-a="redo" aria-label="Redo ink" title="Redo">↷</button>
-    <button class="ib done" data-a="done" aria-label="Hide the pen bar">Done</button>`;
+  bar.setAttribute("aria-label", "Pen bar");
+  const canRead = () => typeof (navigator as Navigator & { createHandwritingRecognizer?: unknown }).createHandwritingRecognizer === "function" && typeof (window as Window & { HandwritingStroke?: unknown }).HandwritingStroke === "function";
+  bar.innerHTML = `<button type="button" class="pb pbgrip" data-a="dock" aria-label="Move the pen bar" title="Drag the pen bar to any side of the screen">${ICON_GRIP}</button>
+    <button type="button" class="pb pbgrow" data-a="small"></button>
+    <div class="pbmode" role="group" aria-label="What the pencil writes"><button type="button" data-mode="ink" title="What you write stays handwriting">Ink</button><button type="button" data-mode="text" title="What you write turns into typed words">Text</button></div>
+    <div class="pbtoolrow">${BAR_TOOLS.map(k => toolBtn(k, "pb")).join("")}</div>
+    <button type="button" class="pb" data-a="undo" aria-label="Undo" title="Undo">${ICON_UNDO}</button>
+    <button type="button" class="pb pbmore" data-a="opts" aria-haspopup="true" aria-expanded="false" aria-label="Colors, sizes and more tools" title="Colors, sizes and more tools">${DOTS}</button>
+    <button type="button" class="pb pbdone" data-a="done" title="Stop writing with the mouse">Done</button>
+    <div class="inkpop" data-pop data-for="opts" role="group" aria-label="Colors, sizes and more tools" hidden></div>`;
   document.body.appendChild(bar);
-  // the drift chip sits above the bar (people.css), which wraps to more rows on a phone
-  const tall = typeof ResizeObserver === "function" ? new ResizeObserver(() => document.body.style.setProperty("--bar", bar.offsetHeight ? `${bar.offsetHeight + 10}px` : "0px")) : null;
+  const popEl = bar.querySelector<HTMLElement>(".inkpop")!, grip = bar.querySelector<HTMLElement>(".pbgrip")!;
+  // the drift chip sits above the bar (people.css) when the bar is at the bottom
+  const lift = () => document.body.style.setProperty("--bar", bar.offsetHeight && dock === "bottom" ? `${bar.offsetHeight + 10}px` : "0px");
+  const tall = typeof ResizeObserver === "function" ? new ResizeObserver(lift) : null;
   tall?.observe(bar);
-  const iopts = bar.querySelector<HTMLElement>(".iopts")!;
-  /** The open pop-up on the pen bar: the tool list or all the tool's options. */
-  let pop: "tools" | "opts" | null = null;
+  let pop: "opts" | null = null, barAt: DOMRect | null = null;
+  /** Puts the bar on its side of the screen, clear of the bars the note's own layout keeps there. */
+  function place() {
+    const cs = getComputedStyle(paper);
+    for (const k of ["--note-top", "--note-bottom"]) bar.style.setProperty(k, cs.getPropertyValue(k).trim() || "0px");
+    bar.style.setProperty("--stage-top", `${Math.max(0, Math.round(scroller().getBoundingClientRect().top))}px`);
+    bar.dataset.dock = dock;
+    barAt = null; lift();
+  }
+  function setDock(d: Dock) { dock = d; pop = null; place(); savePrefs(); syncBar(); }
+  /** The bar fades while the pencil writes right by it. */
+  function aside(e: PointerEvent) {
+    if (bar.hidden) return;
+    const b = (barAt ||= bar.getBoundingClientRect()), near = Math.max(b.left - e.clientX, e.clientX - b.right, b.top - e.clientY, e.clientY - b.bottom) < 90;
+    if (near) bar.classList.add("aside");
+  }
+  const unaside = () => bar.classList.remove("aside");
+  let gripped = false;
+  grip.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    const x0 = e.clientX, y0 = e.clientY, pid = e.pointerId;
+    gripped = false;
+    try { grip.setPointerCapture(pid); } catch { /* synthetic */ }
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pid) return;
+      if (!gripped && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      gripped = true; bar.classList.add("moving"); bar.style.translate = `${ev.clientX - x0}px ${ev.clientY - y0}px`;
+    };
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== pid) return;
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+      bar.classList.remove("moving"); bar.style.translate = "";
+      if (!gripped || ev.type !== "pointerup") return;
+      const d: Record<Dock, number> = { left: ev.clientX, right: innerWidth - ev.clientX, top: ev.clientY, bottom: innerHeight - ev.clientY };
+      setDock(DOCKS.reduce((a, b) => (d[b] < d[a] ? b : a)));
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  });
+  grip.addEventListener("keydown", e => { const d = ({ ArrowLeft: "left", ArrowRight: "right", ArrowUp: "top", ArrowDown: "bottom" } as Record<string, Dock>)[e.key]; if (d) { e.preventDefault(); setDock(d); } });
 
-  /* the notebook tools: the tools, then colors and thickness, Insert and Transcribe (the first two open a pop-up below),
+  /* the notebook tools: the tools, then colors and thickness, Insert and Page (each opens a pop-up below),
      then undo and redo. They live in the Marker menu, so the top of the note keeps only the Format bar's text tools. */
   const fmt = paper.querySelector<HTMLElement>("#toolbar");
   const stack = document.createElement("div");
@@ -793,7 +1147,6 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       <div class="ntgroup ntacts">
         <button type="button" class="nt ntstyle" data-a="style" aria-haspopup="true" aria-expanded="false" aria-label="Colors and thickness" title="Colors and thickness"><i class="ntsw"></i><i class="ntsz"></i>${CHEV_DOWN}</button>
         <button type="button" class="nt ntword" data-a="insert" aria-haspopup="true" aria-expanded="false" title="Insert a text box, sticky note, picture, shape and more">${ICON_PLUS}<span>Insert</span></button>
-        <button type="button" class="nt ntword nttrans" data-a="transcribe" aria-pressed="false" title="Transcribe: turn handwriting into typed text as you write">${ICON_TRANSCRIBE}<span>Transcribe</span></button>
         ${opts.page ? `<button type="button" class="nt ntword ntpage" data-a="page" aria-haspopup="true" aria-expanded="false" title="Page: paper, one long page or pages, page size, go to a page">${ICON_PAGE}<span class="ntpagename">Page</span>${CHEV_DOWN}</button>` : ""}
       </div>
       <span class="ntfill"></span>
@@ -803,7 +1156,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   if (opts.toolsHost) { strip.classList.add("inmenu"); opts.toolsHost.append(strip); }
   else if (fmt) { fmt.before(stack); stack.append(strip, fmt); } else { paper.querySelector(".ptop")?.after(stack); stack.append(strip); }
   const ntpop = strip.querySelector<HTMLElement>(".ntpop")!;
-  let topPop: "style" | "insert" | "page" | "more" | null = null, topKey = "", quickKey = "";
+  let topPop: "style" | "insert" | "page" | "more" | null = null, topKey = "", popKey = "";
   function moreHTML() {
     const keys: [string, string][] = [...Object.entries(KEYS).map(([k, t]) => [k.toUpperCase(), TOOL_NAMES[t][0]] as [string, string]), ["⌘/Ctrl Z", "Undo ink"], ["⇧⌘/Ctrl Z", "Redo ink"], ["Esc", "Done writing"]];
     return `<h5>Writing</h5><div class="popcol">${toggle("ro", "1", "Read only")}<p class="pophint">Scroll and read without marking the page. Tap any tool to write again.</p>${toggle("fi", "1", "Draw with finger")}<p class="pophint">One finger writes, two fingers scroll. For an iPad without an Apple Pencil.</p></div>
@@ -814,9 +1167,12 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     readOnly = on;
     if (on) { commitText(); clearSelection(); pop = null; mouseInk = false; bar.hidden = true; lock(false); toast("Read only: scroll and read. Tap a tool to write again."); }
     opts.setReadOnly?.(on);
+    if (!on && scribble()) lock(false);
   }
   /** A tool picked from the top toolbar or the keyboard: ready to write with it. */
-  function chooseTool(t: Tool) { if (readOnly) setReadOnly(false); pick(t); setMouseInk(true); }
+  function chooseTool(t: Tool) { if (readOnly) setReadOnly(false); if (scribble()) setText(false); pick(t); ready(); }
+  /** Write with what was just picked: a mouse can now too. On an iPad the pencil always could, and fingers keep scrolling. */
+  function ready() { if (isIPad()) showBar(); else setMouseInk(true); }
 
   function pick(t: Tool) { if (t !== "erase") prevTool = t; else if (tool !== "erase") prevTool = tool; tool = t; }
   const shutPop = () => { if (pop) { pop = null; syncBar(); } };
@@ -837,18 +1193,22 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     else if (d.ad) autoDeselect = !autoDeselect;
     else if (d.sf) shapeFill = !shapeFill;
     else if (d.tc) { tapeColor = d.tc; pick("tape"); }
-    else if (d.t === "typing") { topPop = null; pop = null; setMouseInk(false); bar.hidden = true; lock(false); }
+    else if (d.t === "typing") { topPop = null; pop = null; setMouseInk(false); bar.hidden = !pencilSeen(); lock(false); }
     else if (d.t) {
       const t = d.t as Tool;
       if (from === "top") {
-        const writing = mouseInk || !bar.hidden;
+        const writing = mouseInk || (isIPad() && !bar.hidden); // on an iPad the pencil always writes; a mouse only until Done
         topPop = tool === t && writing && HAS_OPTIONS.has(t) ? (topPop === "style" ? null : "style") : null; // tap the tool in hand again: its colors and thickness
         chooseTool(t);
-      } else { pick(t); pop = null; }
+      } else if (t === tool && BAR_TOOLS.includes(t)) pop = pop ? null : "opts"; // the tool in hand again: its colors and sizes
+      else { pick(t); pop = null; }
     }
+    else if (d.mode) setText(d.mode === "text");
+    else if (d.a === "small") { small = !small; pop = null; place(); }
+    else if (d.a === "dock") { if (gripped) { gripped = false; return; } setDock(DOCKS[(DOCKS.indexOf(dock) + 1) % 4]); return; }
+    else if (d.a === "undo" && from === "bar" && scribble()) opts.undoText?.();
     else if (d.a === "undo") doUndo();
     else if (d.a === "redo") doRedo();
-    else if (d.a === "tools") pop = pop === "tools" ? null : "tools";
     else if (d.a === "opts") pop = pop === "opts" ? null : "opts";
     else if (d.a === "style") topPop = topPop === "style" ? null : "style";
     else if (d.a === "insert") topPop = topPop === "insert" ? null : "insert";
@@ -856,13 +1216,11 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     else if (d.a === "more") topPop = topPop === "more" ? null : "more";
     else if (d.ro) setReadOnly(!readOnly);
     else if (d.fi) { fingerInk = !fingerInk; if (fingerInk && readOnly) setReadOnly(false); toast(fingerInk ? "Draw with finger: one finger writes, two fingers scroll." : "Fingers scroll and type again."); }
-    else if (d.a === "transcribe") toggleTranscribe();
     else if (d.ins) { topPop = null; insert(d.ins); }
     else if (d.a === "tapes-hide") { revealed.clear(); redraw(); }
     else if (d.a === "tapes-show") { tapes().forEach(t => revealed.add(t.id)); redraw(); }
-    else if (d.a === "done") { commitText(); clearSelection(); pop = null; setMouseInk(false); bar.hidden = true; }
-    else if (d.a === "type") { lock(false); opts.typeAtEnd(); }
-    if (setting && from === "top" && !mouseInk) setMouseInk(true); // a color or size picked on the top toolbar: ready to write with it
+    else if (d.a === "done") { commitText(); clearSelection(); pop = null; setMouseInk(false); bar.hidden = !pencilSeen(); }
+    if (setting && from === "top" && !mouseInk) ready(); // a color or size picked on the top toolbar: ready to write with it
     if (tool !== "select" && !d.ins) clearSelection();
     savePrefs();
     if (pop) oneMenu(shutPop);
@@ -878,7 +1236,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     root.addEventListener("input", e => {
       const el = e.target as HTMLInputElement;
       if (el.matches("[data-wr]")) { if (tool === "hl") hlW = +el.value; else width = +el.value; savePrefs(); syncBar(); }
-      else if (el.matches("[data-cc]")) { color = el.value; if (tool !== "text" && tool !== "shape") pick("pen"); if (from === "top" && !mouseInk) setMouseInk(true); syncBar(); }
+      else if (el.matches("[data-cc]")) { color = el.value; if (tool !== "text" && tool !== "shape") pick("pen"); if (from === "top" && !mouseInk) ready(); syncBar(); }
     });
     root.addEventListener("change", e => {
       const el = e.target as HTMLInputElement;
@@ -902,7 +1260,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     if (mod && !e.altKey && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); return; }
     if (mod && !e.altKey && e.key.toLowerCase() === "y") { e.preventDefault(); doRedo(); return; }
     if (mod || e.altKey) return;
-    if (e.key === "Escape" && !bar.hidden) { act(bar.querySelector<HTMLElement>('[data-a="done"]')!, "bar"); return; }
+    if (e.key === "Escape" && !bar.hidden) { if (mouseInk) act(bar.querySelector<HTMLElement>('[data-a="done"]')!, "bar"); return; }
     const k = KEYS[e.key.toLowerCase()];
     if (k && !e.repeat) { e.preventDefault(); topPop = null; chooseTool(k as Tool); savePrefs(); syncBar(); }
   };
@@ -932,7 +1290,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     root.style.setProperty("--tpc", tapeColor);
     root.style.setProperty("--pc", color);
   }
-  /** Keeps an open pop-up on screen: centred over its button, nudged in from the edges on a narrow screen. */
+  /** Keeps the open pop-up on screen: centred on the bar, nudged in from the edges. */
   function onScreen(p: HTMLElement) {
     p.style.setProperty("--px", "0px");
     const r = p.getBoundingClientRect(), vw = document.documentElement.clientWidth;
@@ -941,21 +1299,23 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   }
   syncBar = () => {
     /* the pen bar */
-    const pk = customs.join(), qk = `${tool}|${pk}`;
-    if (pop === "opts" && !HAS_OPTIONS.has(tool)) pop = null;
-    if (qk !== quickKey) { quickKey = qk; iopts.innerHTML = quickHTML(tool); }
-    bar.querySelectorAll<HTMLElement>(".inkpop").forEach(p => {
-      const k = p.dataset.for, open = pop === k, want = open ? `${qk}|${k}` : "";
-      if ((p.dataset.key || "") !== want) { p.dataset.key = want; p.innerHTML = !open ? "" : k === "tools" ? toolsHTML() : optionsHTML(tool); }
-      p.hidden = !open;
-      if (open) onScreen(p);
-    });
-    bar.querySelector<HTMLElement>(".ibtico")!.innerHTML = ICONS[tool];
-    bar.querySelector<HTMLElement>(".ibtname")!.textContent = TOOL_NAMES[tool][0];
-    bar.querySelector('[data-a="tools"]')!.setAttribute("aria-expanded", String(pop === "tools"));
-    const ob = bar.querySelector<HTMLButtonElement>('[data-a="opts"]')!;
-    ob.hidden = !HAS_OPTIONS.has(tool); ob.setAttribute("aria-expanded", String(pop === "opts"));
-    (bar.querySelector('[data-a="type"]') as HTMLButtonElement).hidden = !locked;
+    const qk = `${tool}|${customs.join()}`, want = pop ? `${qk}|${mouseInk}` : "", typed = transcribe && canText();
+    if (popKey !== want) { popKey = want; popEl.innerHTML = pop ? moreTools() : ""; }
+    popEl.hidden = !pop;
+    if (pop) onScreen(popEl);
+    bar.classList.toggle("small", small && !mouseInk);
+    bar.classList.toggle("typed", typed);
+    bar.classList.toggle("bymouse", mouseInk);
+    bar.querySelector<HTMLElement>(".pbmode")!.hidden = !canText();
+    bar.querySelectorAll<HTMLElement>("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.mode === "text") === typed)));
+    bar.querySelectorAll<HTMLElement>(".pbtoolrow [data-t]").forEach(b => { const on = tool === b.dataset.t; b.setAttribute("aria-pressed", String(on)); });
+    const more = bar.querySelector<HTMLElement>(".pbmore")!;
+    more.setAttribute("aria-expanded", String(!!pop));
+    more.classList.toggle("on", !BAR_TOOLS.includes(tool)); // a tool from behind it is in hand: it shows which
+    const icon = BAR_TOOLS.includes(tool) ? DOTS : ICONS[tool];
+    if (more.dataset.icon !== tool) { more.dataset.icon = tool; more.innerHTML = icon; }
+    const grown = bar.querySelector<HTMLElement>(".pbgrow")!, side = typed ? "Text" : "Ink";
+    if (grown.dataset.side !== side + tool) { grown.dataset.side = side + tool; grown.innerHTML = `${typed ? ICONS.typing : ICONS[tool]}<span>${side}</span>`; grown.setAttribute("aria-label", `${side}: open the pen bar`); grown.title = "Open the pen bar"; }
     markPressed(bar);
     /* the top toolbar */
     const writing = mouseInk || locked || !bar.hidden;
@@ -968,7 +1328,6 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     styleB.style.setProperty("--ssz", Math.round(Math.max(3, Math.min(12, tool === "hl" ? hlW / 2.6 : tool === "erase" ? eraseR / 2.6 : tool === "text" ? textSize / 2.6 : width * 1.6 + 2))) + "px");
     styleB.setAttribute("aria-expanded", String(topPop === "style"));
     strip.querySelector('[data-a="insert"]')!.setAttribute("aria-expanded", String(topPop === "insert"));
-    strip.querySelector('[data-a="transcribe"]')!.setAttribute("aria-pressed", String(transcribe));
     const tk = topPop ? `${topPop}|${qk}|${opts.canAddPage?.() ? 1 : 0}` : "";
     if (tk !== topKey) { topKey = tk; ntpop.innerHTML = topPop === "style" ? optionsHTML(tool) : topPop === "insert" ? insertHTML() : topPop === "page" ? opts.page?.html() || "" : topPop === "more" ? moreHTML() : ""; }
     ntpop.hidden = !topPop;
@@ -984,16 +1343,13 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     paper.classList.toggle("fingerink", fingerInk && !readOnly);
     ntpop.setAttribute("aria-label", topPop === "insert" ? "Insert" : `${TOOL_NAMES[tool]?.[0] || "Tool"} options`);
     markPressed(strip);
-    for (const root of [bar, strip]) {
-      root.querySelectorAll<HTMLButtonElement>('[data-a="undo"]').forEach(b => (b.disabled = !undo.length));
-      root.querySelectorAll<HTMLButtonElement>('[data-a="redo"]').forEach(b => (b.disabled = !redo.length));
-    }
+    canUndo();
     if (tool !== "erase") bubble.hidden = true;
     paper.classList.toggle("inking", mouseInk);
-    paper.classList.toggle("transcribing", transcribe);
+    paper.classList.toggle("texting", typed && isIPad() && !readOnly);
     paper.dataset.inktool = tool;
   };
-  function showBar() { if (bar.hidden) { bar.hidden = false; syncBar(); } }
+  function showBar() { if (bar.hidden) { bar.hidden = false; place(); syncBar(); } }
   /** Lets the mouse or trackpad write (`show`: and brings up the pen bar with the tool's settings). */
   function setMouseInk(on: boolean, show = true) { mouseInk = on; if (on && show) showBar(); syncBar(); }
 
@@ -1039,17 +1395,19 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     inp.click();
   }
 
-  /* ----- Transcribe: handwriting becomes typed text. On an iPad that's Scribble (the text stays open to the Pencil);
-     in a browser that can read handwriting, what the pen writes turns into a text box a moment after you stop. ----- */
-  const canRead = () => typeof (navigator as Navigator & { createHandwritingRecognizer?: unknown }).createHandwritingRecognizer === "function" && typeof (window as Window & { HandwritingStroke?: unknown }).HandwritingStroke === "function";
+  /* ----- the pen bar's Text side: handwriting becomes typed text. On an iPad that's Scribble (the text stays open to the
+     Pencil); in a browser that can read handwriting, what the pen writes turns into a text box a moment after you stop. ----- */
   let tq: { s: Surface; ids: string[] } | null = null, tqTimer = 0;
-  function toggleTranscribe() {
-    if (!transcribe && !isIPad() && !canRead()) { toast("Turning handwriting into text needs an iPad with an Apple Pencil (Scribble), or a browser that can read handwriting, like Chrome on a Chromebook."); return; }
-    transcribe = !transcribe;
+  const canText = () => isIPad() || canRead();
+  function setText(on: boolean) {
+    if (on === transcribe || (on && !canText())) return;
+    commitText(); clearSelection();
+    transcribe = on; pop = null; missed = 0;
     tq = null; clearTimeout(tqTimer);
-    if (transcribe && isIPad()) { lock(false); toast("Write on the text with your Apple Pencil and iPad types it. If it doesn't, turn on Scribble in Settings › Apple Pencil."); }
-    else if (transcribe) toast("Write with the pen: a moment after you stop, it turns into text.");
+    if (on) { tool = prevTool = "pen"; if (isIPad()) { mouseInk = false; lock(false); opts.spareLine?.(); } }
     else if (pencilDevice()) lock(true);
+    dispatchEvent(new CustomEvent("lb-ink", { detail: on ? "switched to Text" : "switched to Ink" }));
+    syncBar();
   }
   function queueTranscribe(s: Surface, id: string) {
     if (tq && tq.s !== s) void runTranscribe();
@@ -1085,22 +1443,54 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   }
 
   /* ----- keep up with layout and other devices ----- */
-  const ro = new ResizeObserver(() => { if (!live) { redraw(); if (sel) placeSelection(); } });
+  /* When the page changes width (turning the iPad, Split View), ink scales with it; the part being looked at stays in view. */
+  let wide = wrap.clientWidth;
+  const ro = new ResizeObserver(() => {
+    seen = null;
+    if (live && tool !== "erase") { wipe(wet, wetBox); wipe(tip, tipBox); wetBox = tipBox = null; drawn = 0; drawWet(); }
+    const w = wrap.clientWidth, was = wide, sc = scroller();
+    wide = w;
+    if (w && was && w !== was && strokes().some(st => st.page === undefined)) {
+      const over = sc.getBoundingClientRect().top - wrap.getBoundingClientRect().top;
+      if (over > 0) sc.scrollTop += over * (w / was - 1);
+    }
+    for (const x of surfaces()) redraw(x);
+    if (sel) placeSelection();
+    requestAnimationFrame(() => { if (!dead) grow(); }); // not in here: it changes the size being watched
+  });
   ro.observe(wrap);
   paper.querySelectorAll(".pdfpage").forEach(p => ro.observe(p));
   const offRemote = onRemote((kind, ids) => { if (kind === "notes" && ids.includes(noteId) && !live) redraw(); });
   const offTheme = onTheme(() => { redraw(); topKey = ""; syncBar(); });
   requestAnimationFrame(() => { if (!dead) redraw(); });
+  place();
+  const onSize = () => { if (live && tool !== "erase") startWet(live.st); seen = null; place(); if (live && tool !== "erase") drawWet(); if (pop) onScreen(popEl); };
+  addEventListener("resize", onSize);
+  if (pencilSeen()) bar.hidden = false; // where a pencil writes, the bar is there from the start, so Ink or Text always shows
   syncBar();
+  if (scribble()) requestAnimationFrame(() => { if (!dead && scribble()) opts.spareLine?.(); });
+  if (/[?&]pencillog=1\b/.test(location.search)) void import("./pencilLog").then(m => m.startPencilLog());
   if (pencilDevice() && !scribble()) lock(true); // an iPad (or anything a pencil has written on) starts in pencil mode: ink, no Scribble
 
   current = {
     setMouseInk: (on: boolean) => setMouseInk(on), mouseInk: () => mouseInk, unlock: () => lock(false),
     refresh: () => { topKey = ""; syncBar(); },
     repaint: () => { redraw(); topKey = ""; syncBar(); },
+    flush: () => void flush(),
     destroy() {
+      if (live) finish(live, null);
       dead = true;
-      clearTimeout(holdTimer); clearTimeout(tqTimer);
+      commitText(); // a text box still being typed in
+      void flush();
+      clearTimeout(holdTimer); clearTimeout(tqTimer); clearTimeout(pickTimer); clearTimeout(spareTimer); cancelAnimationFrame(viewRaf);
+      unguard(); offTap();
+      paper.removeEventListener("click", onClick);
+      document.removeEventListener("selectionchange", onPick);
+      wrap.removeEventListener("input", onTyped);
+      titleEl?.removeEventListener("focus", onField); titleEl?.removeEventListener("blur", offField);
+      removeEventListener("scroll", onScroll, true); removeEventListener("resize", onSize);
+      document.removeEventListener("visibilitychange", onShow);
+      removeEventListener("pagehide", onGone); removeEventListener("pageshow", onShow);
       paper.removeEventListener("pointerdown", onDown, true);
       paper.removeEventListener("pointermove", onHover, true);
       wrap.removeEventListener("focusout", onLeaveText);
@@ -1115,7 +1505,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       ro.disconnect(); offRemote(); offTheme?.();
       clearSelection(); textEl?.remove(); textEl = null;
       if (fmt && stack.contains(fmt)) stack.before(fmt);
-      bar.remove(); bubble.remove(); writeCanvas.remove(); stack.remove(); strip.remove(); // the strip may live in the Marker menu, outside the stack
+      bar.remove(); bubble.remove(); wet.remove(); tip.remove(); writeS.canvas!.remove(); stack.remove(); strip.remove(); // the strip may live in the Marker menu, outside the stack
       wrap.style.minHeight = "";
     }
   };
@@ -1123,6 +1513,21 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
 }
 
 /* ---------- geometry ---------- */
+/** Leaves out points a straight line between their neighbours already passes through, so a page of quick handwriting
+    (the Pencil sends 240 a second) stays small enough to sync. */
+export function slim(p: number[], sx: number, sy: number) {
+  const n = p.length;
+  if (n < 12) return p;
+  const out = p.slice(0, 3);
+  for (let i = 3, from = 0; i < n - 3; i += 3) {
+    const ax = p[from] * sx, ay = p[from + 1] * sy, bx = p[i + 3] * sx, by = p[i + 4] * sy;
+    let ok = Math.hypot(bx - ax, by - ay) < 9;
+    for (let k = from + 3; ok && k <= i; k += 3) ok = segDist(ax, ay, bx, by, p[k] * sx, p[k + 1] * sy) < 0.2 && Math.abs(p[k + 2] - p[from + 2]) < 0.05;
+    if (!ok) { out.push(p[i], p[i + 1], p[i + 2]); from = i; }
+  }
+  out.push(p[n - 3], p[n - 2], p[n - 1]);
+  return out;
+}
 const round = (v: number) => Math.round(v * 10000) / 10000;
 const changed = (a: Stroke[], b: Stroke[]) => a.length !== b.length || a.some((s, i) => s !== b[i]);
 /** Distance from (x, y) to the segment a-b. */
@@ -1135,13 +1540,15 @@ function segDist(ax: number, ay: number, bx: number, by: number, x: number, y: n
  * the pieces either side. Strokes it misses are returned as the same objects (so nothing changes if nothing was hit).
  * The first piece keeps the stroke's id, so a marker looped around handwriting still finds what's left of it.
  */
-export function rubOut(all: Stroke[], page: number | undefined, x: number, y: number, R: number, sx: number, sy: number, o: { whole?: boolean; only?: Set<string> } = {}): Stroke[] {
+export function rubOut(all: Stroke[], page: number | undefined, x: number, y: number, R: number, sx: number, sy: number, o: { whole?: boolean; only?: Set<string> } = {}, boxed: typeof box = box): Stroke[] {
   let hit = false;
   const out: Stroke[] = [];
   for (const st of all) {
     if (st.page !== page || (o.only && !o.only.has(st.tool === "img" ? "text" : st.tool))) { out.push(st); continue; } // the eraser's filter: leave other kinds alone (pictures go with text boxes)
     if (st.tool === "text" || st.tool === "img") { if (within(box(st, sx, sy), x / sx, y / sy, R / sx)) hit = true; else out.push(st); continue; } // a text box or picture goes whole
     const reach = R + (st.w * sx / REF) / 2, p = st.pts, n = p.length / 3;
+    const bx = boxed(st, sx, sy);
+    if (bx[0] * sx - reach > x || bx[2] * sx + reach < x || bx[1] * sy - reach > y || bx[3] * sy + reach < y) { out.push(st); continue; } // nowhere near it
     const near = (i: number) => Math.hypot(p[i * 3] * sx - x, p[i * 3 + 1] * sy - y) < reach;
     let touches = n === 1 ? near(0) : false;
     for (let i = 1; i < n && !touches; i++) touches = segDist(p[i * 3 - 3] * sx, p[i * 3 - 2] * sy, p[i * 3] * sx, p[i * 3 + 1] * sy, x, y) < reach;
