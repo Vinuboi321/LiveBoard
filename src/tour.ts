@@ -1,4 +1,4 @@
-import { ensureStarterCourse, liveCourses, liveMarkers, newNote, putNote } from "./store";
+import { ensureStarterCourse, isStarter, liveCourses, liveMarkers, newNote, putNote } from "./store";
 import { getRole } from "./role";
 import { PILOT } from "./pilot";
 import { $, esc, reducedMotion, toast } from "./util";
@@ -16,7 +16,8 @@ const DONE = "lb-toured";
 export const tourDone = () => { try { return localStorage.getItem(DONE) === "1"; } catch { return true; } };
 const markDone = () => { try { localStorage.setItem(DONE, "1"); } catch { /* it just may show again */ } };
 
-type H = { openNote: (id: string) => void; goHome: () => void };
+/** `later`: the student went to a note of their own instead of starting, so ask again when they're back on the dial. */
+type H = { openNote: (id: string) => void; goHome: () => void; later?: () => void };
 type Step = {
   key: string;
   target?: () => Element | null;
@@ -33,7 +34,7 @@ const next = () => ({ id: "tourNext", label: "Next", primary: true, run: () => g
 const topOfHome = () => { const sc = document.querySelector("#dial")?.closest<HTMLElement>(".stage, #stage, main") || document.scrollingElement; sc?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); };
 
 let wrap: HTMLElement | null = null, raf = 0, at = 0, steps: Step[] = [];
-let noteId = "", running = false;
+let noteId = "", running = false, later: (() => void) | undefined;
 
 const visible = (el: Element | null) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
 const practiceMarker = () => liveMarkers().find(m => m.noteId === noteId && !m.deleted);
@@ -46,7 +47,7 @@ async function practiceNote(): Promise<string> {
     ? ["Try it: osmosis", "Osmosis moves water across a membrane toward the side with more dissolved solute.", "It needs no energy from the cell, so it is a kind of passive transport."]
     : ["Try it: compound interest", "Compound interest earns interest on the interest already added, so savings grow faster every year.", "The more often it compounds, the faster the balance grows."];
   const html = `<p>${esc(a)}</p><p>${esc(b)}</p>`;
-  const n = await newNote(liveCourses()[0].id, title, "blank", html);
+  const n = await newNote((liveCourses().find(isStarter) || liveCourses()[0]).id, title, "blank", html);
   await putNote({ ...n, html, plain: `${a} ${b}` });
   return n.id;
 }
@@ -127,7 +128,7 @@ function build(h: H): Step[] {
 export function startTour(h: H) {
   if (running) return;
   stop();
-  running = true; noteId = ""; steps = build(h);
+  running = true; noteId = ""; steps = build(h); later = h.later;
   wrap = document.createElement("div");
   wrap.className = "tour"; wrap.id = "tour";
   wrap.innerHTML = `<div class="tourhole" aria-hidden="true"></div><section class="tourcard" data-pop role="dialog" aria-live="polite" aria-labelledby="tourTitle"></section>`;
@@ -156,6 +157,8 @@ function go(i: number) {
 function check() {
   const s = steps[at];
   if (!s) return;
+  // opened a note of their own instead of starting: get out of the way of their writing
+  if (s.key === "intro" && location.hash.startsWith("#note-")) { stop(); later?.(); return; }
   if (s.done?.()) { go(at + 1 < steps.length ? at + 1 : at); return; }
   const back = s.lost?.();
   if (back !== null && back !== undefined && back !== at) go(back);

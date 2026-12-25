@@ -2,6 +2,7 @@ import Dexie, { type Table } from "dexie";
 import type { Course, DayProgress, Marker, Meta, Note, NotePdf, PdfFile } from "./types";
 import { COURSE_COLORS, DAY, htmlText, uid } from "./util";
 import { getRole } from "./role";
+import { firstLine, nextTitle, UNTITLED } from "./noteName";
 
 /*
   Local-first storage. Everything lives in IndexedDB and works offline; sync.ts mirrors it to Supabase.
@@ -96,7 +97,7 @@ async function recoverUnsaved() {
   const cur = state.notes.get(u.id);
   // gone or deleted: nothing to add to. As new as the edits: the ordinary save landed after all.
   if (cur && !cur.deleted && u.doc && cur.updatedAt < u.at) {
-    if (cur.updatedAt === u.base) await putNote({ ...cur, doc: u.doc as Note["doc"], html: null, plain: String(u.plain || "").slice(0, 200000) });
+    if (cur.updatedAt === u.base) await putNote({ ...cur, ...nextTitle(cur, firstLine(cur.doc), firstLine(u.doc)), doc: u.doc as Note["doc"], html: null, plain: String(u.plain || "").slice(0, 200000) });
     else { // it changed somewhere else in between: keep both, never write over the other version
       const t = Date.now();
       await putNote({ ...cur, id: uid(), title: `${cur.title} (unsaved changes)`.slice(0, 140), doc: withoutPins(u.doc) as Note["doc"], html: null, plain: String(u.plain || "").slice(0, 200000), conflictOf: cur.id, rev: undefined, createdAt: t, openedAt: t, updatedAt: t });
@@ -383,10 +384,10 @@ export async function newCourse(name: string, look?: { color?: string; folder?: 
   return c;
 }
 
-export async function newNote(courseId: string, title: string, kind: Note["kind"], html: string | null = null, pdf: NotePdf | null = null, extra: Pick<Note, "paper" | "from"> = {}) {
+export async function newNote(courseId: string, title: string, kind: Note["kind"], html: string | null = null, pdf: NotePdf | null = null, extra: Pick<Note, "paper" | "from" | "autoTitle"> = {}) {
   const t = Date.now();
   const plain = [pdf ? pdfPlain(pdf) : "", html ? htmlText(html) : ""].filter(Boolean).join("\n\n");
-  const n: Note = { id: uid(), courseId, title: title.slice(0, 140) || "Untitled note", kind, doc: null, html, plain, createdAt: t, updatedAt: t, openedAt: t, ...(pdf ? { pdf } : {}), ...extra };
+  const n: Note = { id: uid(), courseId, title: title.slice(0, 140) || UNTITLED, kind, doc: null, html, plain, createdAt: t, updatedAt: t, openedAt: t, ...(pdf ? { pdf } : {}), ...extra };
   await putNote(n);
   return n;
 }
@@ -441,9 +442,21 @@ export function streak() {
   return n;
 }
 
+const STARTER = "My first course";
+/** The course the sample note lives in. A student's own notes are never put there for them (they can still choose it). */
+export const isStarter = (c: Course) => c.name === STARTER.toUpperCase();
 export async function ensureStarterCourse() {
   if (liveCourses().length) return;
-  await newCourse(getRole() === "individual" ? "Personal" : "My first course");
+  await newCourse(getRole() === "individual" ? "Personal" : STARTER);
+}
+/** The courses a student made or joined, without the sample's. */
+export const ownCourses = () => liveCourses().filter(c => !isStarter(c));
+/** Where a new note goes: the course used last, or "" (no course) until there is one. */
+export function courseForNew(): string {
+  const own = ownCourses(), ids = new Set(own.map(c => c.id));
+  let last: Note | null = null;
+  for (const n of state.notes.values()) if (!n.deleted && ids.has(n.courseId) && (!last || n.openedAt > last.openedAt)) last = n;
+  return last?.courseId || (own.length === 1 ? own[0].id : "");
 }
 
 /* ---------- backup ---------- */

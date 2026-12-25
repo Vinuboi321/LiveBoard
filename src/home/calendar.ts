@@ -1,4 +1,4 @@
-import { course, liveCourses, liveMarkers, liveNotes, newCourse, newNote, putCourse } from "../store";
+import { course, courseForNew, liveCourses, liveMarkers, liveNotes, newNote, putCourse } from "../store";
 import { addDeadline, agenda, dateKey, daysUntil, planReviews, removeDeadline, setDeadlineDone, todayKey, type AgendaItem } from "../deadlines";
 import { getRole, groupWord } from "../role";
 import { recallable } from "../study";
@@ -173,10 +173,9 @@ function wire(sheet: HTMLElement) {
   };
   sheet.querySelector<HTMLButtonElement>("#calNote")!.onclick = async () => {
     const date = val("#calDate") || picked, typed = val("#calTitle").trim();
-    let cid = val("#calCourse") || liveCourses()[0]?.id;
-    if (!cid) cid = (await newCourse(getRole() === "individual" ? "Personal" : "My first course")).id;
+    const cid = val("#calCourse") || courseForNew();
     const n = await newNote(cid, typed || `${fmtDay(date, { weekday: "long", month: "short", day: "numeric" })}`, "blank");
-    await addDeadline(n.title, date, cid, { kind: "note", noteId: n.id });
+    await addDeadline(n.title, date, cid || null, { kind: "note", noteId: n.id });
     const h = handlers; closeCalendar(); h?.openNote(n.id);
   };
   sheet.querySelector<HTMLButtonElement>("#calPaste")?.addEventListener("click", () => { closeCalendar(true); void import("../review/review").then(m => m.openExamPaste()); });

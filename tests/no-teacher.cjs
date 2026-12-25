@@ -62,7 +62,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(!fake.listening("class_pings"), "the app doesn't listen for lesson pings");
   ok(asked() === 0, `and home asks for no classes or lessons (${asked()} calls)`);
   await none(c, "home, with a lesson running and pinged,");
-  await c.click(".hbtn[data-act='blank']"); await c.click("[data-newpaper='blank']"); await c.waitForSelector("#editor .ProseMirror");
+  await c.click(".hbtn[data-act='blank']"); await c.waitForSelector("#editor .ProseMirror");
   await c.click("#editor .ProseMirror"); await c.keyboard.type("Water moves across a membrane.");
   await none(c, "a note");
   await c.click("#focusBtn"); await c.waitForSelector("#fStart");

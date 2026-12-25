@@ -130,6 +130,8 @@ export async function claimSignedOutNotes(move: boolean) {
     const welcome = meta?.welcomeId ? await anon.notes.get(meta.welcomeId) : null;
     const skip = new Set<string>(welcome && welcome.updatedAt - welcome.createdAt < 5000 ? [welcome.id] : []);
     await copyBetween(anon, db.name, { skipNotes: skip });
+    // what this device already asked or remembers comes along, so the account doesn't ask again
+    if (meta?.courseAsked || meta?.lastPaper) await putLocalMeta({ courseAsked: state.meta.courseAsked || meta.courseAsked, lastPaper: state.meta.lastPaper || meta.lastPaper });
     await anon.transaction("rw", [anon.notes, anon.markers, anon.courses, anon.outbox, anon.files], async () => {
       await Promise.all([anon.notes.clear(), anon.markers.clear(), anon.courses.clear(), anon.outbox.clear(), anon.files.clear()]);
     });
