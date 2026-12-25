@@ -73,7 +73,7 @@
 .pbtools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
 .pbtools .popbtn.poptool { flex-direction: column; gap: 4px; padding: 8px 2px; font-size: var(--fs-label); text-align: center; }
 .pbfoot { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
-@media (max-width: 420px) { .penbar .popgrid { grid-template-columns: repeat(6, 1fr); } }
+@media (max-width: 350px) { .penbar .popgrid { grid-template-columns: repeat(6, 1fr); } }
 .pbfoot { border-top: 1px solid var(--line); padding-top: 8px; }
 .pbfoot .chev { width: 20px; height: 14px; }
 
