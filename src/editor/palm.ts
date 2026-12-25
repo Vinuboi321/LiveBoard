@@ -25,16 +25,17 @@ const SETTLE = 80;
 export type Verdict = "hand" | "finger" | "tap" | "turned into a hand" | "pencil" | "pencil tap" | "click dropped" | "";
 export interface Tap { x: number; y: number; target: Element; type: string }
 type Watcher = (e: Event, verdict: Verdict) => void;
-interface Contact { x: number; y: number; at: number; size: number; moved: boolean; alone: boolean; hand: boolean; target: Element }
+type Shut = () => boolean;
+interface Contact { x: number; y: number; at: number; size: number; moved: boolean; alone: boolean; hand: boolean; target: Element; shut: Shut[] }
 
 const touches = new Map<number, Contact>();
-const pens = new Map<number, { x: number; y: number; at: number; moved: boolean; since: number; target: Element }>();
+const pens = new Map<number, { x: number; y: number; at: number; moved: boolean; since: number; shut: Shut[] }>();
 let penAt = -1e9, liftAt = -1e9; // the pencil was last seen at all; was last on the glass
 let wrote = { x: 0, y: 0, at: -1e9 }; // the last stroke of ink
 let handEnded = -1e9, drop = { x: 0, y: 0, until: -1e9 }, users = 0;
 let watcher: Watcher | null = null;
 const own = new WeakSet<Event>(); // the cancels sent from here
-const taps = new Set<(t: Tap) => boolean | void>(), aways = new Set<(target: Element) => boolean>();
+const taps = new Set<(t: Tap) => boolean | void>(), aways = new Set<(target: Element) => Shut | null>();
 const now = () => performance.now();
 const said = (e: Event, v: Verdict) => watcher?.(e, v);
 
@@ -53,10 +54,12 @@ let letting = false;
 export const press = (el: HTMLElement) => { letting = true; try { el.click(); } finally { letting = false; } };
 /** A clean finger tap on the note. Return true if it's dealt with, and no click follows. */
 export function onTap(fn: (t: Tap) => boolean | void) { taps.add(fn); return () => { taps.delete(fn); }; }
-/** A press outside something open: the mouse's at once, a finger's or the pencil's once it's clearly a tap. `fn` says
-    whether it closed anything. */
-export function onAway(fn: (target: Element) => boolean) { aways.add(fn); return () => { aways.delete(fn); }; }
-const away = (t: Element) => { let did = false; for (const f of [...aways]) if (f(t)) did = true; return did; };
+/** A press outside something open: the mouse's at once, a finger's or the pencil's once it's clearly a tap. `fn` is asked
+    as the press lands, while what was pressed is still on the page (a button can redraw itself, or open something new,
+    before the tap is settled). It gives back how to close what the press was outside of, or null. */
+export function onAway(fn: (target: Element) => Shut | null) { aways.add(fn); return () => { aways.delete(fn); }; }
+const outside = (t: Element) => [...aways].map(f => f(t)).filter((x): x is Shut => !!x);
+const away = (shut: Shut[]) => shut.map(f => f()).some(Boolean);
 
 const limit = () => (now() - penAt < WRITING ? HAND_WRITING : HAND);
 /** The other hand reaching for the pen bar straight after a stroke. */
@@ -79,7 +82,7 @@ function onPen(e: PointerEvent) {
   penAt = now();
   if (e.type === "pointerdown") {
     pens.clear(); // there is one pencil: an older one never got its up
-    pens.set(e.pointerId, { x: e.clientX, y: e.clientY, at: penAt, moved: false, since: penAt - Math.max(wrote.at, liftAt), target: e.target as Element });
+    pens.set(e.pointerId, { x: e.clientX, y: e.clientY, at: penAt, moved: false, since: penAt - Math.max(wrote.at, liftAt), shut: outside(e.target as Element) });
     touches.forEach((t, id) => turn(id, t));
   } else if (e.type === "pointermove") {
     const p = pens.get(e.pointerId);
@@ -89,7 +92,7 @@ function onPen(e: PointerEvent) {
     pens.delete(e.pointerId);
     liftAt = penAt;
     const beside = penAt - wrote.at < 20_000 && Math.hypot(e.clientX - wrote.x, e.clientY - wrote.y) < 160;
-    if (p && e.type === "pointerup" && !p.moved && penAt - p.at < 350 && p.since > 1500 && !beside && away(p.target)) {
+    if (p && e.type === "pointerup" && !p.moved && penAt - p.at < 350 && p.since > 1500 && !beside && away(p.shut)) {
       dropClick(e.clientX, e.clientY); said(e, "pencil tap"); tapped = e.pointerId; return;
     }
   }
@@ -106,7 +109,7 @@ function onPointer(e: PointerEvent) {
   const size = Math.max(e.width || 0, e.height || 0), target = e.target as Element;
   if (e.type === "pointerdown") {
     if (e.isPrimary) touches.clear(); // the first finger down: anything still listed lost its up
-    const t: Contact = { x: e.clientX, y: e.clientY, at: now(), size, moved: false, alone: touches.size === 0, hand: isHand(target, size), target };
+    const t: Contact = { x: e.clientX, y: e.clientY, at: now(), size, moved: false, alone: touches.size === 0, hand: isHand(target, size), target, shut: outside(target) };
     touches.forEach(o => { o.alone = false; });
     touches.set(e.pointerId, t);
     if (t.hand) block(e);
@@ -126,7 +129,7 @@ function onPointer(e: PointerEvent) {
     let done = false;
     for (const f of [...taps]) if (f({ x: e.clientX, y: e.clientY, target: t.target, type: "touch" })) done = true;
     if (done) { dropClick(e.clientX, e.clientY); block(e); }
-    setTimeout(() => { if (!pencilNear()) away(t.target); }, SETTLE);
+    setTimeout(() => { if (!pencilNear()) away(t.shut); }, SETTLE);
   } else said(e, "finger");
 }
 
@@ -149,7 +152,7 @@ function onMade(e: Event) {
   said(e, "");
 }
 /** The mouse, and everything while no note is open. */
-const onPress = (e: PointerEvent) => { if (!users || (e.pointerType !== "touch" && e.pointerType !== "pen")) away(e.target as Element); };
+const onPress = (e: PointerEvent) => { if (!users || (e.pointerType !== "touch" && e.pointerType !== "pen")) away(outside(e.target as Element)); };
 document.addEventListener("pointerdown", onPress);
 const forget = () => { if (document.visibilityState === "hidden") { touches.clear(); pens.clear(); } };
 

@@ -85,6 +85,12 @@ function hands() {
       await p.evaluate(({ x, y }) => { pen.down(x + 130, y + 10); pen.up(x + 130, y + 10); }, at);
       ok(await card(p) && (await ink(p)).length === 3, "a dot right after a word is a dot, not a tap that closes the card");
       await quiet(p);
+      // the card's menu redraws itself as a type is picked, so what was tapped is gone by the time the tap is settled
+      const was = await p.getAttribute(".mws", "data-type"), pick = was === "explain" ? "note" : "explain";
+      await p.evaluate(() => document.querySelector("#mMore").click()); await p.waitForSelector("#mMenu:not([hidden])");
+      await p.evaluate(t => { const e = document.querySelector(`#mMenu [data-t="${t}"]`); e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); hand.tap(r.left + r.width / 2, r.top + r.height / 2); }, pick); await p.waitForTimeout(400);
+      ok(await card(p) && await p.getAttribute(".mws", "data-type") === pick, "a finger can pick another type in the card, and it stays open");
+      await quiet(p);
       await p.evaluate(({ x, y }) => { hand.down(20, x, y, 30); hand.move(20, x, y + 40); hand.cancel(20); }, at); await p.waitForTimeout(150);
       ok(await card(p), "scrolling with a finger beside the card doesn't close it");
       await p.evaluate(({ x, y }) => hand.tap(x, y + 120), at); await p.waitForTimeout(250);

@@ -1121,10 +1121,10 @@ async function run(said: string) {
 /* A click outside closes the card; so does a clean tap by a finger or the pencil. A resting hand, a scroll and writing
    beside the card don't (src/editor/palm.ts). */
 onAway(t => {
-  if (!ws || moved) return false; // a card the student has dragged into place stays until closed
-  if (ws.contains(t) || t.closest(".pin, .mk, .rail, .mout, .floatbtn, .penbar, .notetools, .pencillog, #tour")) return false; // the tour's card talks about the marker; tapping it isn't leaving
-  closeBox();
-  return true;
+  if (!ws || moved) return null; // a card the student has dragged into place stays until closed
+  if (ws.contains(t) || t.closest(".pin, .mk, .rail, .mout, .floatbtn, .penbar, .notetools, .pencillog, #tour")) return null; // the tour's card talks about the marker; tapping it isn't leaving
+  const card = ws;
+  return () => { if (ws !== card || moved) return false; closeBox(); return true; };
 });
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || !ws || document.querySelector(".compareveil")) return;

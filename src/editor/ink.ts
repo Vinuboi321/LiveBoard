@@ -1197,7 +1197,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
     else if (d.t) {
       const t = d.t as Tool;
       if (from === "top") {
-        const writing = mouseInk || !bar.hidden;
+        const writing = mouseInk || (isIPad() && !bar.hidden); // on an iPad the pencil always writes; a mouse only until Done
         topPop = tool === t && writing && HAS_OPTIONS.has(t) ? (topPop === "style" ? null : "style") : null; // tap the tool in hand again: its colors and thickness
         chooseTool(t);
       } else if (t === tool && BAR_TOOLS.includes(t)) pop = pop ? null : "opts"; // the tool in hand again: its colors and sizes
