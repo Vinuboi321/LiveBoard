@@ -1,10 +1,10 @@
-/* Where notices go: one tray in the bottom right corner. They used to each pick their own spot, so a pop quiz covered the
-   live lesson before it and on a phone they all landed on one another. In the tray they stack, the most pressing first;
+/* Where notices go: one tray in the bottom right corner. They used to each pick their own spot, so one covered the
+   next and on a phone they all landed on one another. In the tray they stack, the most pressing first;
    where there's room for only one (a phone, either way up) the next waits behind it and its edge shows. The look is in
    people.css. A notice can still be added straight to the page: the tray picks it up from there. */
 
 /** Most pressing first: what is happening right now, then what has a date, then what can wait. */
-const ORDER = [".livenotice:not(.quiznotice)", ".duelnotice.live", ".quiznotice", ".parentask", ".claimbar", ".duelnotice", ".updatebar"];
+const ORDER = [".livenotice", ".duelnotice.live", ".parentask", ".claimbar", ".duelnotice", ".updatebar"];
 const rank = (el: Element) => ORDER.findIndex(s => el.matches(s));
 
 let tray: HTMLElement | null = null;

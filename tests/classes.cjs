@@ -151,65 +151,24 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(!(await s.$("#liveNotice")), "a notice once acted on doesn't come back for the same lesson");
   await s.goto(BASE + "/#classes"); await s.waitForSelector(".binder");
 
-  // ---- a pop quiz: the teacher releases it, the student is pinged, takes it in recall, the teacher sees the result
-  await s.goto(BASE + "/"); await s.waitForSelector("#dial");
-  for (let i = 0; i < 40 && !fake.listening("class_quizzes"); i++) await s.waitForTimeout(150);
-  await t.goto(BASE + "/classroom.html?view=classes"); await t.waitForSelector(".class-detail");
-  await t.click('.class-tabs [role="tab"]:has-text("Pop quizzes")'); await t.waitForSelector(".quiz-panel");
-  await t.click('.quiz-panel button:has-text("New pop quiz")'); await t.waitForSelector(".quiz-modal");
-  await t.fill('.quiz-modal input[placeholder^="e.g."]', "Krebs check");
-  const qb = n => `.quiz-qs .qb:nth-child(${n})`;
-  ok(/Short answer/.test(await t.textContent(`${qb(1)} .qb-kinds [aria-checked="true"]`)) && /Multiple choice/.test(await t.textContent(`${qb(2)} .qb-kinds [aria-checked="true"]`)), "the builder offers short answer, multiple choice and true or false");
-  // 1: short answer, with a picture
-  await t.fill(`${qb(1)} .qb-body > textarea:first-of-type`, "What does citrate come from?");
-  await t.fill(`${qb(1)} .qb-body > textarea:last-of-type`, "Acetyl-CoA joining oxaloacetate");
-  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAJUlEQVR4nGP8z8Dwn4ECwESJ5lEDRg0YNWDUgFEDRg0YNYBqBgAzRAMdMg3cOgAAAABJRU5ErkJggg==", "base64");
-  await t.setInputFiles(`${qb(1)} input[type="file"]`, { name: "cell.png", mimeType: "image/png", buffer: png });
-  await t.waitForSelector(`${qb(1)} .qb-img img`);
-  ok(/^data:image\/jpeg;base64,/.test(await t.getAttribute(`${qb(1)} .qb-img img`, "src")), "a picture is shrunk on the teacher's device and shown in the question");
-  // 2: multiple choice; it won't release until the right option is marked
-  await t.fill(`${qb(2)} .qb-body > textarea:first-of-type`, "Where does the Krebs cycle happen?");
-  for (const [k, v] of [[1, "Cytoplasm"], [2, "Mitochondrial matrix"], [3, "Nucleus"]]) await t.fill(`${qb(2)} .qb-opt:nth-child(${k}) input`, v);
-  await t.click('.quiz-modal button.primary');
-  ok(/Question 2: Mark the right option/.test(await t.textContent(".quiz-modal")) && classes.quizzes.length === 0, "it won't release a multiple choice question with no right answer marked");
-  await t.click(`${qb(2)} .qb-opt:nth-child(2) button[role="radio"]`);
-  await t.fill(`${qb(2)} .qb-body > textarea:last-of-type`, "The matrix, inside the inner membrane");
-  // 3: true or false
-  await t.click('.quiz-adds button:has-text("True or false")');
-  await t.fill(`${qb(3)} .qb-body > textarea:first-of-type`, "The Krebs cycle needs light");
-  await t.click(`${qb(3)} .qb-tf button:has-text("False")`);
-  ok(await t.isChecked(".quiz-check input") && !(await t.isChecked(".quiz-check:nth-child(2) input")), "a new pop quiz is required, and not shuffled, unless the teacher says otherwise");
-  await t.click('.quiz-modal button.primary'); await t.waitForSelector('.quiz-card:has-text("Krebs check")');
-  const made = classes.quizzes[0];
-  ok(/0 of 1 done/.test(await t.textContent(".quiz-card")) && made.questions.map(q => q.type).join() === "short,choice,tf" && made.questions[1].correct === 1 && made.questions[1].options.length === 3 && made.questions[2].correct === 1 && !!made.questions[0].img, "releasing it keeps each kind, the right answers, only the filled options, and the picture");
-  await s.waitForSelector("#quizNotice", { timeout: 5000 });
-  ok(/Krebs check/.test(await s.textContent("#quizNotice")) && /required/.test(await s.textContent("#quizNotice")), "the student is pinged at once: a card says a required pop quiz arrived");
-  await s.waitForSelector('#recallSlip[data-state="quiz"]', { timeout: 4000 });
-  ok(/Quiz/.test(await s.textContent("#recallSlip")) && await s.isEnabled("#recallSlip"), "and the recall slip leads with it");
-  await s.click("#qnGo"); await s.waitForSelector("#recallSheet .quizcard");
-  ok(/Pop quiz/.test(await s.textContent("#recallSheet .rskick")) && /citrate/.test(await s.textContent(".rq")) && await s.isVisible(".quizcard .qimg img"), "Take it opens the quiz in the recall sheet, picture and all");
-  await s.fill("#rAns", "acetyl-CoA and oxaloacetate"); await s.click("#reveal"); await s.waitForSelector(".racts .got");
-  ok(/Acetyl-CoA/.test(await s.textContent(".ra")), "showing a short answer shows the teacher's");
-  await s.click(".racts .got"); await s.waitForSelector(".qopts.choice .qopt");
-  ok((await s.$$(".qopts.choice .qopt")).length === 3, "a multiple choice question shows its options");
-  await s.click('.qopt:has-text("Cytoplasm")'); await s.waitForSelector(".qopt.wrong");
-  ok(/Mitochondrial matrix/.test(await s.textContent(".qopt.right")) && /Not quite/.test(await s.textContent(".qverdict")) && /inner membrane/.test(await s.textContent(".ra")), "picking marks it at once: the pick, the right one, and the why");
-  await s.click("#qNextQ"); await s.waitForSelector(".qopts.tf .qopt");
-  await s.keyboard.press("f"); await s.waitForSelector(".qopt.right");
-  ok(/Right/.test(await s.textContent(".qverdict")), "true or false can be answered from the keyboard (T or F)");
-  await s.click("#qNextQ");
-  await s.waitForSelector(".quizdone");
-  ok(/2 \/ 3/.test(await s.textContent(".quizdone .donebig")) && /Sent to Ms Rivera/.test(await s.textContent(".quizdone")), "at the end it's scored and sent");
-  const res = classes.results[0];
-  ok(res && res.score === 2 && res.total === 3 && res.answers[1].pick === 0 && res.answers[1].got === false && res.answers[2].pick === 1 && res.answers[2].got === true, "the server marks the choices from what was picked");
-  await s.click("#doneBtn"); await s.waitForSelector("#recallSheet", { state: "detached" });
-  ok(await s.$eval("#recallSlip", e => e.dataset.state !== "quiz"), "a quiz taken stops leading the slip");
-  await t.reload(); await t.click('.class-tabs [role="tab"]:has-text("Pop quizzes")'); await t.waitForSelector('.quiz-card:has-text("Krebs check")');
-  ok(/1 of 1 done/.test(await t.textContent(".quiz-card")) && /67%/.test(await t.textContent(".quiz-card .quiz-avg")), "the teacher sees it done, with the average");
-  await t.click(".quiz-row"); await t.waitForSelector(".quiz-results table");
-  ok(/Priya/.test(await t.textContent(".quiz-results")) && /2 \/ 3/.test(await t.textContent(".quiz-results")) && /A\. Cytoplasm/.test(await t.textContent(".quiz-said")) && /B\. False/.test(await t.textContent(".quiz-said")), "and each student's score, what they said and what they picked");
-  await s.goto(BASE + "/#classes"); await s.waitForSelector(".bquiz");
-  ok(/Krebs check/.test(await s.textContent(".bquiz")) && /2 \/ 3/.test(await s.textContent(".bquiz")), "the class's page in the binder lists it, with the score");
+  // ---- pop quizzes are gone: one still on the server, or sent by an older version, shows nothing and breaks nothing
+  const old = { id: "quiz-old", class_id: m.class_id, class_name: "AP Biology", teacher_name: "Ms Rivera", title: "Krebs check", questions: [{ type: "short", q: "What does citrate come from?", a: "Acetyl-CoA" }], required: true, due_at: null, created_at: new Date().toISOString(), done: false, score: null, total: null };
+  classes.quizzes.push(old);
+  const calls = fake.calls.length, seesQuiz = () => s.evaluate(() => /pop quiz|Krebs check|Take it/i.test(document.body.innerText) || !!document.querySelector("#quizNotice, .bquiz, .quizcard, [data-state='quiz']"));
+  // what an older version of the app, or an older sample, could have left in this browser
+  await s.evaluate(q => { for (const k of ["lb-quizzes", "lb-pop-quiz"]) localStorage.setItem(k, JSON.stringify([q])); }, old);
+  await s.goto(BASE + "/"); await s.reload(); await s.waitForSelector("#dial");
+  for (let i = 0; i < 40 && !fake.listening("class_pings"); i++) await s.waitForTimeout(150);
+  ok(fake.listening("class_pings") && !fake.listening("class_quizzes"), "a student listens for live lessons, not for pop quizzes");
+  classes.onPing("INSERT", { id: old.id, class_id: old.class_id, title: old.title }, "class_quizzes");
+  await s.evaluate(id => dispatchEvent(new CustomEvent("lb-take-quiz", { detail: id })), old.id);
+  await s.waitForTimeout(800);
+  ok(!(await seesQuiz()) && !(await s.$("#recallSheet")), "home shows nothing of an old pop quiz");
+  await s.goto(BASE + "/#classes"); await s.waitForSelector(".bnotes li");
+  ok(!(await seesQuiz()), "nor does the class's page");
+  ok(!fake.calls.slice(calls).some(c => /my_quizzes|submit_quiz/.test(c)), "and nothing asks the server for one");
+  await t.goto(BASE + "/classroom.html?view=classes"); await t.waitForSelector(".roster tbody tr");
+  ok(!/pop quiz/i.test(await t.textContent("body")) && !(await t.$(".class-tabs")), "a teacher's class goes straight to its students, with no pop quizzes to make or send");
 
   // ---- leaving ends the teacher's view
   await s.click("#bLeave"); await s.click("#bLeaveYes");

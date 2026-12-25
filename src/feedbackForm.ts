@@ -37,7 +37,7 @@ export function openFeedbackForm(o: FeedbackOpts) {
       <p class="muted">Answer as many as you like. Honest beats nice.</p>
       ${!online ? `<p class="fbwarn">This copy of LiveBoard isn't connected to a server, so feedback can't be sent from here.${FEEDBACK_URL ? ` <a href="${esc(FEEDBACK_URL)}" target="_blank" rel="noopener">Use the online form</a>.` : ""}</p>`
         : ""}
-      ${teacher ? text("used", "What did you try with LiveBoard?", "e.g. a live lesson, a pop quiz, a class") : text("used", "What did you use LiveBoard for?", student ? "e.g. Bio lectures, problem sets" : "e.g. reading notes, a project")}
+      ${teacher ? text("used", "What did you try with LiveBoard?", "e.g. a live lesson, a class") : text("used", "What did you use LiveBoard for?", student ? "e.g. Bio lectures, problem sets" : "e.g. reading notes, a project")}
       ${text("best", "What was the most useful moment?", "When did it actually help?")}
       ${text("annoyed", "What annoyed you or got in the way?", "Anything confusing, slow or broken")}
       ${teacher ? pick("recall", "Would you use LiveBoard with a class?", [["most", "Yes"], ["some", "Maybe"], ["never", "No"]]) : pick("recall", "Did you do the morning recall?", [["most", "Most days"], ["some", "A few times"], ["never", "Never"]])}

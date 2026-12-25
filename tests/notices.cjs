@@ -35,10 +35,10 @@ const post = p => p.evaluate(() => {
   const who = "Professor Jean-Baptiste Richardson";
   const add = (cls, html) => { const n = document.createElement("aside"); n.className = cls; n.innerHTML = html; n.querySelector(".lnx, #upLater")?.addEventListener("click", () => n.remove()); document.body.appendChild(n); };
   add("updatebar", `<span>A new version of LiveBoard is ready.</span><button class="btn primary">Reload</button><button class="btn" id="upLater">Later</button>`);
-  add("livenotice quiznotice", `<i class="wsseal"></i><div class="lntext"><small>Pop quiz · AP Biology · required</small><b>Membranes check</b><span>5 questions from ${who}</span></div><button class="btn primary">Take it</button><button class="lnx">×</button>`);
+  add("parentask", `<p><b>${who}</b> asks to follow your progress</p><button class="btn primary">Allow</button><button class="lnx">×</button>`);
   add("livenotice", `<span class="lnpulse"></span><div class="lntext"><small>Live now · AP Biology</small><b>How membranes choose what crosses them</b><span>${who} started it</span></div><button class="btn primary">Join</button><button class="lnx">×</button>`);
 });
-const showing = p => p.evaluate(() => [...document.querySelectorAll(".livenotice, .updatebar")].map(n => ({ n: n.className.split(" ").pop(), r: n.getBoundingClientRect(), v: getComputedStyle(n).visibility === "visible" }))
+const showing = p => p.evaluate(() => [...document.querySelectorAll("#notices > *")].map(n => ({ n: n.className.split(" ").pop(), r: n.getBoundingClientRect(), v: getComputedStyle(n).visibility === "visible" }))
   .filter(x => x.v && x.r.height).map(x => ({ n: x.n, t: x.r.top, b: x.r.bottom, l: x.r.left, r: x.r.right })).sort((a, b) => a.t - b.t));
 
 /** What a finger can't reliably hit: anything tappable whose 44px middle belongs to something else. */
@@ -62,9 +62,9 @@ const small = (p, sel) => p.evaluate(sel => {
     let on = await showing(p);
     if (phone) {
       ok(on.length === 1 && on[0].n === "livenotice", `one notice shows at a time, the live lesson first ${at}: ${on.map(x => x.n)}`);
-      await tap(p, ".livenotice:not(.quiznotice) .lnx"); on = await showing(p);
-      ok(on.length === 1 && on[0].n === "quiznotice", `putting it away brings up the quiz behind it ${at}: ${on.map(x => x.n)}`);
-    } else ok(on.map(x => x.n).join() === "livenotice,quiznotice,updatebar" && on.every((x, i) => !i || x.t >= on[i - 1].b), `three notices stack, none over another ${at}`);
+      await tap(p, ".livenotice .lnx"); on = await showing(p);
+      ok(on.length === 1 && on[0].n === "parentask", `putting it away brings up the request behind it ${at}: ${on.map(x => x.n)}`);
+    } else ok(on.map(x => x.n).join() === "livenotice,parentask,updatebar" && on.every((x, i) => !i || x.t >= on[i - 1].b), `three notices stack, none over another ${at}`);
     ok(on.every(x => x.l >= 0 && x.r <= w && x.t >= 0 && x.b <= h), `they fit the screen ${at}`);
     ok(await p.evaluate(() => [...document.querySelectorAll(".lntext b, .lntext small")].every(e => e.scrollWidth <= e.clientWidth + 1)), `nothing in them is cut off sideways ${at}`);
     await p.waitForTimeout(100);

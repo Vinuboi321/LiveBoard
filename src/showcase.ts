@@ -51,7 +51,7 @@ export function showcase(openNote: (id: string) => void, tour: () => void) {
     ["Make a marker", "Hands-on tutorial", tour]
   ];
   if (student) stops.unshift(["Exam prep", "Practice chemistry from notes", click('[data-cram="demo-chem"]')],
-    ["Classes", "Try the sample biology quiz", click("#discussionJoin")]);
+    ["Classes", "Open the sample biology class", click("#discussionJoin")]);
   const menu = document.createElement("aside");
   menu.id = "showcase";
   menu.innerHTML = `<button id="demoToggle" popovertarget="demoMenu"><span>▶</span> Demo</button>

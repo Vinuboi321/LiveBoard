@@ -24,6 +24,20 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
     const got = await p0.evaluate(() => ({ cs: document.characterSet, pro: document.querySelector("#proBtn")?.textContent.trim(), cards: document.querySelectorAll(".fcard").length, welcome: !!document.querySelector(".welcome"), crew: !!document.querySelector("#frBtn") }));
     ok(got.cs === "UTF-8" && /^✦/.test(got.pro || "") && bad.length === 0, `opened from disk, it reads as UTF-8 and the app runs (${got.cs}, "${got.pro}", ${bad[0] || "no errors"})`);
     ok(got.cards > 0 && !got.welcome && got.crew, `and it opens on the sample notes, with Crew (${got.cards} notes on the dial)`);
+    // no pop quiz from the sample teacher: not on a first visit, nor on a later one with what the first left saved
+    const quiz = () => p0.evaluate(() => { const s = document.querySelector("#recallSlip"); return { state: s?.dataset.state, label: s?.querySelector(".rslip-l").textContent, seen: /pop quiz|required quiz|cell respiration check|take it/i.test(document.body.innerText + (s?.textContent || "")) || !!document.querySelector("#quizNotice, .bquiz, .quizcard, [data-state='quiz']") }; });
+    const none = q => q.state === "due" && q.label === "Recall" && !q.seen;
+    await p0.waitForSelector("#recallSlip"); await p0.waitForTimeout(600);
+    const first0 = await quiz();
+    await p0.evaluate(() => localStorage.setItem("lb-quizzes", JSON.stringify([{ id: "demo-quiz", title: "Cell respiration check", teacher: "Ms Rivera", required: true }])));
+    await p0.reload(); await p0.waitForSelector("#recallSlip"); await p0.waitForTimeout(600);
+    const later0 = await quiz();
+    ok(none(first0) && none(later0), `the Recall tab leads with recall, never a pop quiz, on a first visit and a later one (${JSON.stringify([first0, later0])})`);
+    await p0.click("#recallSlip"); await p0.waitForSelector("#recallSheet .rscard");
+    ok((await p0.textContent("#recallSheet .rskick")) === "Recall", "and opens the student's own recall");
+    await p0.keyboard.press("Escape"); await p0.waitForSelector("#recallSheet", { state: "detached" });
+    await p0.evaluate(() => { location.hash = "#classes"; }); await p0.waitForSelector(".bnotes li");
+    ok(!(await quiz()).seen, "nor do the sample classes"); await p0.evaluate(() => { location.hash = ""; }); await p0.waitForSelector(".fcard");
     // their plain text (what Recall, search and the games read) has > and <, not &gt; and &lt;
     const plains = await p0.evaluate(() => new Promise(res => { const o = indexedDB.open("liveboard"); o.onsuccess = () => { const q = o.result.transaction("notes").objectStore("notes").getAll(); q.onsuccess = () => { res(q.result.filter(n => n.id.startsWith("demo-n-")).map(n => n.plain)); o.result.close(); }; }; }));
     ok(plains.length > 5 && plains.some(x => x.includes("If |E| > 1")) && plains.some(x => x.includes("p < α")) && !plains.some(x => /&(gt|lt|amp|nbsp|quot|#\d+);/.test(x)), `the sample notes' plain text decodes entities (${plains.length} notes)`);
