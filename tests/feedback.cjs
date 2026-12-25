@@ -36,6 +36,16 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   { const { ctx, p } = await open(null);
     await form(p);
     ok(!/Sign in/.test(await p.textContent("#fbForm")) && await p.isEnabled("#fbSend"), "signed out, the form doesn't ask you to sign in");
+    // start in another box the moment the form opens: the cursor stays there
+    await p.keyboard.press("Escape");
+    const stayed = await p.evaluate(async () => {
+      document.querySelector("#settingsBtn").click(); await new Promise(r => setTimeout(r, 300));
+      document.querySelector("#sFeedback").click();
+      while (!document.querySelector("#fbForm")) await new Promise(r => setTimeout(r, 1));
+      document.querySelector('textarea[data-k="best"]').focus(); await new Promise(r => setTimeout(r, 200));
+      return document.activeElement?.getAttribute("data-k");
+    });
+    ok(stayed === "best", `the form doesn't move the cursor once you've started (${stayed})`);
     await p.fill('textarea[data-k="best"]', "The morning recall");
     await p.keyboard.press("Escape"); await form(p);
     ok((await p.inputValue('textarea[data-k="best"]')) === "The morning recall", "what you typed is still there when you come back");

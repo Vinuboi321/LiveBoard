@@ -18,6 +18,14 @@ const QUIZ_OK = { content: [{ type: "tool_use", name: "quiz_result", input: { qu
   { kind: "choice", q: "Where does it happen?", a: "Nucleus", choices: ["Cytoplasm", "Mitochondria", "Membrane"] },
   { kind: "short", q: "", a: "no question" }, { q: 7 }, null
 ] } }] };
+// better recall questions (action "questions"): one says its own answer, one is for a passage that wasn't sent, one is a repeat
+const BETTER_BODY = { action: "questions", items: [{ passage: "Price elasticity of demand measures how much quantity demanded changes when price changes.", topic: "Elasticity" }, { passage: "Osmosis moves water across a membrane.", topic: "Cells" }, { passage: "PV = nRT", topic: "Gases" }] };
+const BETTER_OK = { content: [{ type: "tool_use", name: "questions_result", input: { questions: [
+  { i: 1, q: "If a small price rise makes sales collapse, what does that say about demand?", a: "It's elastic." },
+  { i: 1, q: "A second try at the first one?", a: "Ignored." },
+  { i: 2, q: "Which way does water move in osmosis?", a: "Osmosis" },
+  { i: 9, q: "A passage nobody sent?", a: "Dropped." }, { i: 3, q: "", a: "PV" }, null
+] } }] };
 // lecture summary (action "summary", Pro): one quote is copied from a point, one is invented, one is too short
 const SUMMARY_BODY = { action: "summary", intent: "5", note: "Glycolysis splits one glucose into two pyruvate in the cytoplasm, making a net 2 ATP and 2 NADH. It needs no oxygen. ".repeat(4), title: "Glycolysis", course: "BIO" };
 const SUMMARY_OK = { content: [{ type: "tool_use", name: "summary_result", input: { title: "Glycolysis", overview: "How cells start breaking down glucose.",
@@ -71,6 +79,7 @@ async function call({ env = {}, method = "POST", body = GOOD_BODY, headers = { a
       if (model === "notool") return new Response(JSON.stringify({ content: [{ type: "text", text: "hi" }] }), { status: 200 });
       if (JSON.parse(init.body).tool_choice.name === "review_result") return new Response(JSON.stringify(model === "emptyreview" ? { content: [{ type: "tool_use", name: "review_result", input: { verdict: "", fixes: [], questions: [] } }] } : REVIEW_OK), { status: 200 });
       if (JSON.parse(init.body).tool_choice.name === "summary_result") return new Response(JSON.stringify(model === "emptysummary" ? { content: [{ type: "tool_use", name: "summary_result", input: { sections: [] } }] } : SUMMARY_OK), { status: 200 });
+      if (JSON.parse(init.body).tool_choice.name === "questions_result") return new Response(JSON.stringify(model === "emptyquestions" ? { content: [{ type: "tool_use", name: "questions_result", input: { questions: [] } }] } : BETTER_OK), { status: 200 });
       if (JSON.parse(init.body).tool_choice.name === "quiz_result") return new Response(JSON.stringify(model === "emptyquiz" ? { content: [{ type: "tool_use", name: "quiz_result", input: { questions: [] } }] } : QUIZ_OK), { status: 200 });
       return new Response(JSON.stringify(MODEL_OK), { status: 200 });
     }
@@ -131,6 +140,20 @@ async function call({ env = {}, method = "POST", body = GOOD_BODY, headers = { a
   await expect("quiz with the kill switch on refuses", { body: QUIZ_BODY, env: { AI_DISABLED: "true" } }, 503, 0);
   await expect("quiz with almost no notes is a 400", { body: { ...QUIZ_BODY, note: "too short" } }, 400, 0);
   await expect("quiz with no usable questions back is a 502", { body: QUIZ_BODY, model: "emptyquiz" }, 502, 1);
+  // better recall questions (action "questions"): a whole batch is one model call and one request, behind the same gates
+  await expect("a batch of recall questions reaches the model once", { body: BETTER_BODY }, 200, 1);
+  await expect("recall questions without a token refuse", { body: BETTER_BODY, headers: {} }, 401, 0);
+  await expect("recall questions with the quota check down refuse", { body: BETTER_BODY, quota: "down" }, 503, 0);
+  await expect("recall questions over the daily limit refuse", { body: BETTER_BODY, quota: { allowed: false, reason: "daily" } }, 429, 0);
+  await expect("recall questions with the kill switch on refuse", { body: BETTER_BODY, env: { AI_DISABLED: "true" } }, 503, 0);
+  await expect("recall questions with no passages are a 400", { body: { ...BETTER_BODY, items: [] } }, 400, 0);
+  await expect("recall questions with a blank passage are a 400", { body: { ...BETTER_BODY, items: [{ passage: " ", topic: "x" }] } }, 400, 0);
+  await expect("recall questions with over 20 passages are a 400", { body: { ...BETTER_BODY, items: Array(21).fill(BETTER_BODY.items[0]) } }, 400, 0);
+  await expect("recall questions that come back empty are a 502", { body: BETTER_BODY, model: "emptyquestions" }, 502, 1);
+  await expect("recall questions that time out are a 504", { body: BETTER_BODY, model: "timeout" }, 504, 1);
+  const better = (await call({ body: BETTER_BODY })).json?.questions || [];
+  if (better.length === 1 && better[0].i === 0 && better[0].a === "It's elastic.") console.log("ok   recall questions keep one per passage sent, and never one that says its own answer");
+  else errs.push("recall questions shape: " + JSON.stringify(better));
   // lecture summaries (action "summary") go through the same gates, and only quotes copied from the summary are kept
   await expect("a signed-in summary request reaches the model once", { body: SUMMARY_BODY }, 200, 1);
   await expect("summary without a token refuses", { body: SUMMARY_BODY, headers: {} }, 401, 0);

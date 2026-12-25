@@ -12,6 +12,7 @@ import { getRole } from "../role";
 import type { Job } from "../afterSignIn";
 import { bindSignIn, signInHTML } from "../signInForm";
 import { signedOut } from "../sync";
+import { ownQuestion, recallable, recallText } from "../study";
 import { openFocus } from "../session";
 import { applyFormat, type Fmt, contextAround, insertOutput, pdfLayer, removeMarkerFromDoc, reattachAtEnd, restoreOutput, scrollToOutput } from "./ops";
 
@@ -571,12 +572,11 @@ function body(): string {
         ${relatedNotesHTML(m)}`;
     }
     case "recall": {
-      const q = m.recallQ || (m.text ? `What does this mean, in your own words?` : "");
-      const a = m.recallA || m.text;
-      return `<h3>Recall</h3><p class="sub">Write the question you want to be asked later.</p>
-        ${m.passageEditedAt && m.recallQ ? `<div class="wsnote">The marked words changed since this question was written. Check that it still fits${aiOn ? ", or rewrite it with AI below" : ""}.</div>` : ""}
+      const own = ownQuestion(m), asked = recallable({ ...m, recallOff: false, closedAt: null }) ? recallText(m) : null, q = asked?.q || "", a = asked?.a || "";
+      return `<h3>Recall</h3><p class="sub" id="rcSub">${own ? "This is what you'll be asked. Clear the question to have one made from your note again." : asked ? "This is what you'll be asked. Change it if you'd ask it another way." : "Write the question you want to be asked later."}</p>
+        ${m.passageEditedAt && own ? `<div class="wsnote">The marked words changed since this question was written. Check that it still fits${aiOn ? ", or rewrite it with AI below" : ""}.</div>` : ""}
         <label class="check"><input type="checkbox" id="rcOn" ${m.recallOff ? "" : "checked"}> Include this marker in daily recall</label>
-        <label class="wslabel" for="rcQ">Question</label><textarea id="rcQ" rows="2" data-autofocus>${esc(q)}</textarea>
+        <label class="wslabel" for="rcQ">Question</label><textarea id="rcQ" rows="2" data-autofocus placeholder="${m.text ? esc(recallText({ ...m, recallQ: null, recallA: null }).q) : ""}">${esc(q)}</textarea>
         <label class="wslabel" for="rcA">Answer to reveal</label><textarea id="rcA" rows="3">${esc(a)}</textarea>
         ${aiOn ? `<button class="textlink" id="rcGen">✦ Write a better question with AI</button>` : ""}${signSlot(m)}
         <div class="wslabel">How well you know it</div>
@@ -853,7 +853,7 @@ function bindTab() {
         const ans = self?.value.trim() || "";
         await update({
           thread: [...m.thread, msg("user", q), ...(ans ? [msg("self", ans)] : [])],
-          recallQ: m.recallQ || q, recallA: m.recallA || ans || m.text
+          recallQ: ownQuestion(m) || q, recallA: (ownQuestion(m) && m.recallA) || ans || m.text
         });
         toast(ans ? "Question and answer saved. It's now your recall question." : "Question saved.");
         return;
@@ -914,7 +914,15 @@ function bindTab() {
   if (tab === "recall") {
     const on = $("#rcOn", ws) as HTMLInputElement, q = $("#rcQ", ws) as HTMLTextAreaElement, a = $("#rcA", ws) as HTMLTextAreaElement;
     on.onchange = () => update({ recallOff: !on.checked });
-    q.oninput = a.oninput = () => saveQA(q.value.trim(), a.value.trim());
+    // an empty question goes back to the one made from the note; one nobody touched is never saved as the student's
+    q.oninput = a.oninput = () => { const v = q.value.trim(); saveQA(v, v ? a.value.trim() : ""); };
+    q.onchange = async () => {
+      if (q.value.trim() || !m.text) return;
+      pendingQA = null;
+      await updateMarker(m.id, { recallQ: null, recallA: null, passageEditedAt: null }, false);
+      const made = recallText(state.markers.get(m.id) || m);
+      if (!q.value.trim()) { q.value = made.q; a.value = made.a; }
+    };
     ws.querySelectorAll<HTMLButtonElement>(".mastery button").forEach(b => b.onclick = () => { update({ mastery: Number(b.dataset.m) as Mastery }); });
     ws.querySelectorAll<HTMLButtonElement>("[data-in]").forEach(b => b.onclick = () => {
       const d = Number(b.dataset.in);
@@ -1095,13 +1103,14 @@ async function run(said: string) {
     if (res.calc) { try { result = await evaluate(res.calc); } catch { result = null; } }
     reply = msg("marker", res.markdown, { sources: res.sources || [], sourcePassage: withUser.text.slice(0,1500), calc: res.calc && result ? res.calc : null, result });
     if (res.kind === "insert") reply.inserted = insertOutput(id, res.markdown, { mermaid: res.mermaid, calcLine: res.calc && result ? `${res.calc} = ${result}` : null });
-    patch = { recallQ: res.recall?.q || withUser.recallQ || null, recallA: res.recall?.a || withUser.recallA || null };
+    if (res.recall?.q) patch = { recallQ: res.recall.q, recallA: res.recall.a || null };
     if (withUser.type !== "link" && withUser.type !== "reminder") patch.type = res.type;
   } catch (e) {
     reply = msg("marker", `⚠︎ ${(e as Error).message}`, { inserted: true });
   }
   busy = false;
   const base = state.markers.get(id) || withUser;
+  if (ownQuestion(base)) { delete patch.recallQ; delete patch.recallA; } // a question already there may be the student's own, so it stays
   const saved: Marker = { ...base, ...patch, thread: [...base.thread, reply] };
   await putMarker(saved);
   repaintAll();

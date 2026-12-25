@@ -82,5 +82,6 @@ export function openFeedbackForm(o: FeedbackOpts) {
       send.disabled = false; status.textContent = (err as Error).message;
     }
   };
-  setTimeout(() => (wrap.querySelector("textarea") as HTMLTextAreaElement | null)?.focus({ preventScroll: true }), 60);
+  // not if they've already started in another box: moving the cursor would put their words in the wrong answer
+  setTimeout(() => { if (!wrap.querySelector("textarea:focus, input:focus")) (wrap.querySelector("textarea") as HTMLTextAreaElement | null)?.focus({ preventScroll: true }); }, 60);
 }

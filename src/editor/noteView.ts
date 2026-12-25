@@ -267,7 +267,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       if (!r) continue;
       const now = ed.state.doc.textBetween(r.from, r.to, " ").replace(/\s+/g, " ").trim().slice(0, 2000);
       if (!now || now === m.text) continue;
-      putMarker({ ...m, text: now, recallA: !m.recallA || m.recallA === m.text ? now : m.recallA, passageEditedAt: Date.now() });
+      putMarker({ ...m, text: now, recallA: m.recallA === m.text ? now : m.recallA, passageEditedAt: Date.now() });
     }
   }
   cleanup.push(() => save.flush());
@@ -727,7 +727,8 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     const m = old || newMarker(id, text, "question");
     if (m.thread.at(-1)?.text === LOST) return null;
     const next = {...m, understanding: "unresolved" as const, mastery: 0 as const, due: Date.now(), recallOff: false,
-      recallQ: m.recallQ || (focus ? "You drifted here during Focus. What is this passage saying, in your own words?" : "What was unclear here, and how would you explain it now?"),
+      // with words to go on, Recall asks about them (src/questions.ts); a bare point can only ask about itself
+      recallQ: m.recallQ || (text ? null : "What was unclear here, and how would you explain it now?"),
       thread: [...m.thread, {role: "user" as const, text: LOST, at: Date.now(), ...(focus ? { from: "focus" as const } : {})}]};
     await putMarker(next);
     if (!old) {
