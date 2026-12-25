@@ -163,7 +163,7 @@
 .floatbtn { position: fixed; z-index: var(--z-float); border: 0; box-shadow: var(--shadow); }
 .floatbtn.place { background: var(--cobalt); color: var(--oncobalt); border-radius: 99px; padding: 8px 14px 8px 11px; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
 .floatbtn.place[hidden] { display: none; }
-.pindot { flex: none; width: 17px; height: 17px; --w: 2.6; } .pindot .seal { --rim: currentColor; }
+.pindot { flex: none; width: 17px; height: 17px; } .pindot .seal { --rim: currentColor; --paper: transparent; }
 .floatbtn.plus { width: 30px; height: 30px; border-radius: 50%; background: var(--cobalt); color: var(--oncobalt); font: 700 20px/1 var(--display); padding: 0; display: grid; place-items: center; }
 
 /* Marker workspace: a card that opens out of its marker and floats over the page, like a note laid on top.
@@ -171,7 +171,7 @@
 .mws > * { position: relative; }
 .mws { position: fixed; z-index: var(--z-card); display: flex; flex-direction: column; background: var(--paper); border: 1px solid color-mix(in srgb, var(--tc) 30%, var(--line)); border-radius: 26px;
   box-shadow: 0 2px 0 rgba(255, 255, 255, .5) inset, 0 30px 80px rgba(10, 20, 35, .30), 0 6px 18px rgba(10, 20, 35, .12); overflow: hidden;
-  animation: cardin .46s var(--soft); }
+  animation: cardin .28s var(--spring); }
 .mws.closing { animation: cardout .16s ease-in forwards; pointer-events: none; }
 .mws.dragging { box-shadow: 0 40px 100px rgba(10, 20, 35, .36); transition: none; }
 @keyframes cardout { to { opacity: 0; transform: scale(.9); } }

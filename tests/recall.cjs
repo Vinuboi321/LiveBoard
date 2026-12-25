@@ -65,6 +65,11 @@ const ok = (c, msg) => { assert.ok(c, msg); console.log("ok  ", msg); n++; };
     await p.click("#reveal"); await p.waitForSelector(".racts");
     assert.match(await text(p, ".ra"), /^how much quantity demanded changes when price changes$/);
     assert.equal(await text(p, ".rfrom mark.asked"), "how much quantity demanded changes when price changes");
+    ok(await p.evaluate(() => { // painted the way the note paints it: an even tint of the marker's own colour
+      const el = document.querySelector(".rfrom mark.asked"), probe = Object.assign(document.createElement("i"), { style: "background: color-mix(in srgb, var(--t-note) 24%, transparent)" });
+      el.append(probe); const want = getComputedStyle(probe).backgroundColor; probe.remove();
+      return getComputedStyle(el).backgroundColor === want;
+    }), `the words under "In your note" have the marker's own highlight, ${label}`);
     assert.ok((await text(p, ".rfrom")).includes(S), "the whole sentence is there");
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector(".rscard").scrollWidth <= document.querySelector(".rscard").clientWidth + 1), `${label}: the answer fits, with the sentence it came from`);
     await shot(p, `after-answer-${label}`);

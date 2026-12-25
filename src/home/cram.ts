@@ -297,7 +297,7 @@ function run(body: HTMLElement) {
     const cmp = s.typed ? compareAnswer(s.typed, q.a) : null;
     const strong = cmp && cmp.total ? cmp.hit / cmp.total >= 0.6 : null;
     mid = `${s.typed ? `<div class="cryou"><small>You wrote</small>${esc(s.typed)}</div>` : ""}
-      <div class="crans2"><small>Answer</small><div>${cmp ? cmp.html : esc(q.a)}</div>${q.from ? `<p class="crwhy">${q.from}</p>` : q.why && q.why !== q.a ? `<p class="crwhy">${esc(q.why)}</p>` : ""}</div>
+      <div class="crans2"><small>Answer</small><div>${cmp ? cmp.html : esc(q.a)}</div>${q.from ? `<p class="crwhy" data-type="${state.markers.get(q.markerId || "")?.type || "note"}">${q.from}</p>` : q.why && q.why !== q.a ? `<p class="crwhy">${esc(q.why)}</p>` : ""}</div>
       ${cmp && cmp.total ? `<div class="crscore ${strong ? "ok" : "low"}"><b>${cmp.hit} of ${cmp.total}</b> key ideas${s.aiOn && !s.ai ? ` · <button class="crlink" id="crCheck" ${s.checking ? "disabled" : ""}>${s.checking ? "Checking…" : "Check with AI"}</button>` : ""}</div>` : ""}
       ${s.ai ? `<div class="crai">${esc(s.ai)}</div>` : ""}
       <div class="crgrade" role="group" aria-label="How did you do?"><button data-g="again" class="again"><b>Again</b><small>didn't know it</small><kbd>1</kbd></button><button data-g="almost" class="almost"><b>Almost</b><small>ask me once more</small><kbd>2</kbd></button><button data-g="got" class="got"><b>Got it</b><small>knew it cold</small><kbd>3</kbd></button></div>

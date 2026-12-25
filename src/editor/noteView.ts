@@ -15,7 +15,6 @@ import { courseColor, courseName, deleteNote, keepUnsaved, liveCourses, liveMark
 import type { Marker, Note, Paper } from "../types";
 import { gradeMarker } from "../study";
 import { inkState, sealSVG, STATE_NAME } from "./markerInk";
-import { livelyMarkers } from "./pluck";
 import { findCandidates, type Candidate } from "./suggest";
 import { $, armButton, debounce, esc, oneMenu, toast, uid } from "../util";
 import { stripMarkers } from "../sync";
@@ -1048,7 +1047,6 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     if ((e.key === "Enter" || e.key === " ") && t.classList?.contains("pin") && t.dataset.pin) { e.preventDefault(); openBox(t.dataset.pin, t); }
   });
 
-  cleanup.push(livelyMarkers(edEl));
 
   /* ----- margin rail ----- */
   const rank = (m: Marker) => (m.closedAt ? 3 : m.mastery);
@@ -1057,7 +1055,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     if (!rail || !ed) return;
     const wrapTop = rail.getBoundingClientRect().top;
     const pins = [...document.querySelectorAll<HTMLElement>("#editor .pin")];
-    // one sign for each line of the page: the least known of its markers, and how many there are
+    // one badge for each line of the page: the least known of its markers, and how many there are
     const lines: { y: number; ms: Marker[] }[] = [];
     for (const p of pins) {
       const m = state.markers.get(p.dataset.pin || "");

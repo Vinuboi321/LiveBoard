@@ -69,7 +69,7 @@ export function plants(g: Garden, b: Beds, live: boolean) {
       const seals = p.markers.map((id, n) => {
         const m = b.byId.get(id)!, k = no.get(id);
         const data = `class="mapmark" data-m="${esc(id)}" data-type="${esc(m.type)}" data-state="${isOpen(m) ? "open" : "settled"}"${m.due && !m.closed ? " data-due" : ""}${m.closed ? " data-closed" : ""}${k ? ` data-next="${k}"` : ""} style="${spotCSS(p.spots[n], p.q)}"`;
-        const inner = `<i class="wsseal" data-mastery="${inkOf(m)}">${sealSVG(m.type as Parameters<typeof sealSVG>[0], inkOf(m), true)}</i>${k && k > 1 ? `<b class="mapno" aria-hidden="true">${k}</b>` : ""}`;
+        const inner = `<i class="wsseal" data-mastery="${inkOf(m)}">${sealSVG(m.type as Parameters<typeof sealSVG>[0], inkOf(m))}</i>${k && k > 1 ? `<b class="mapno" aria-hidden="true">${k}</b>` : ""}`;
         return live ? `<button type="button" tabindex="-1" ${data} aria-label="${esc(spoken(m, title))}">${inner}</button>` : `<span ${data}>${inner}</span>`;
       }).join("");
       const top = p.h + p.q, says = `${title}. ${plural(p.markers.length, "marker")}: ${p.open} open${p.due ? `, ${p.due} due` : ""}.`;

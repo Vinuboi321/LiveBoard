@@ -129,7 +129,7 @@ async function menu(b, width, height, ai) {
   await ctx.close();
 }
 
-/** A note with a long title: the signs in its margin keep off the words, and what's at its top takes a 44px tap. */
+/** A note with a long title: the badges in its margin keep off the words, and what's at its top takes a 44px tap. */
 async function noteTop(b, width, height, retitle) {
   const at = `at ${width}x${height}${retitle ? ", long title and course" : ""}`, { ctx, p } = await open(b, width, height, retitle ? { title: LONG_TITLE, course: "Advanced Placement Biology" } : { title: LONG_TITLE });
   await toNote(p, "n1", "m1"); await p.waitForFunction(() => document.querySelector("#rail .rdot")).catch(() => {});
@@ -139,7 +139,7 @@ async function noteTop(b, width, height, retitle) {
     for (const s of ["#ptitle", "#backBtn", "#moreBtn", "#courseWrap", ".marker1", "#toolbar"]) if (seals.some(r => over(r, q(s)))) bad.push(s);
     return { bad, off: seals.some(r => r.right > innerWidth || r.left < 0), n: seals.length };
   });
-  ok(!r.bad.length && !r.off, `the signs in a note's margin keep off its title and buttons, and on the screen ${at} (${r.n})` + (r.bad.length ? ": on " + r.bad.join(", ") : ""));
+  ok(!r.bad.length && !r.off, `the badges in a note's margin keep off its title and buttons, and on the screen ${at} (${r.n})` + (r.bad.length ? ": on " + r.bad.join(", ") : ""));
   const s = await small(p, ".ptop :is(#backBtn, #moreBtn, #courseBtn, #dropBtn, #markTools)");
   ok(!s.length, `what's at the top of a note takes a 44px tap ${at}` + (s.length ? ": " + s.join(", ") : ""));
   await ctx.close();

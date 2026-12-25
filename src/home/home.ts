@@ -4,7 +4,7 @@ import type { Course, Marker, Note } from "../types";
 import { $, agoLong, DAY, dayKey, esc, H, oneMenu, reducedMotion, toast, wrapDeg } from "../util";
 import { canListen, hush, listen, MIC, say, type Listening } from "../voice";
 import { setPendingOpen, TYPE_INFO } from "../editor/markerBox";
-import { inkState, inkVars, sealSVG } from "../editor/markerInk";
+import { inkState, sealSVG } from "../editor/markerInk";
 import { aiHealth, askMarker, askQuestions } from "../ai";
 import { type Asked, compareAnswer, fingerprint, forecast, gradeMarker, isDue, ownQuestion, recallable, recallText, sourceHTML, studiedOn, upcomingExams } from "../study";
 import { givesAway, spoken } from "../questions";
@@ -347,7 +347,7 @@ function renderFollow() {
   const recent = [...all].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6);
   if (!recent.length) {
     el.innerHTML = `<div class="followhead"><h2>Recent markers</h2></div><div class="followempty">
-      <p>Select any words in a note and place a marker. It fills with ink as you learn the point.</p>
+      <p>Select any words in a note and place a marker. Its badge fills as you learn the point.</p>
       <ol class="inksteps">${(["0", "1", "2"] as const).map((k, i) => `<li><i class="homeseal" data-type="explain" data-mastery="${k}">${sealSVG("explain", k)}</i>${["Unsure", "Getting it", "Mastered"][i]}</li>`).join("")}</ol></div>`;
     return;
   }
@@ -359,7 +359,7 @@ function renderFollow() {
       const saved = m.thread.filter(t => t.role !== "user").length + (m.draft?.trim() ? 1 : 0);
       return `<button class="fcard" data-m="${m.id}" data-type="${m.type}">
         <span class="fpath"><i class="homeseal" data-type="${m.type}" data-mastery="${m.mastery}">${sealSVG(m.type, inkState(m))}</i><span>${esc(courseName(n?.courseId))} / ${esc(n?.title || "")}</span></span>
-        <span class="ftext">${m.text ? `<span class="wsmark" style="${inkVars(m.type, inkState(m))}">${esc(m.text.length > 140 ? m.text.slice(0, 140) + "…" : m.text)}</span>` : `<em>A blank point · ${esc(TYPE_INFO[m.type].label.toLowerCase())}</em>`}</span>
+        <span class="ftext">${m.text ? `<span class="wsmark" style="--tc:var(--t-${m.type})">${esc(m.text.length > 140 ? m.text.slice(0, 140) + "…" : m.text)}</span>` : `<em>A blank point · ${esc(TYPE_INFO[m.type].label.toLowerCase())}</em>`}</span>
         <span class="fmeta"><span>${saved ? `${saved} saved · ` : ""}${agoLong(m.updatedAt)}</span><b>Open marker ↗</b></span></button>`;
     }).join("")}</div>`;
   const openMarker = (id: string, swipe = false) => {
@@ -1100,7 +1100,7 @@ function showRecall() {
          <div class="ra">${cmp ? cmp.html : esc(a)}</div>
          ${cmp && cmp.total ? `<div class="rscore ${strong ? "ok" : "low"}"><b>${cmp.hit} of ${cmp.total}</b> key idea${cmp.total === 1 ? "" : "s"}${aiOn && !R.ai ? ` · <button class="rcheck" id="rCheck" ${R.checking ? "disabled" : ""}>${R.checking ? "Checking…" : "Check with AI"}</button>` : ""}</div>` : ""}
          ${R.ai ? `<div class="rai">${esc(R.ai)}</div>` : ""}
-         <div class="rfrom">${((h = sourceHTML(asked)) => h ? `<p><small>In your note</small>${h}</p>` : "")()}<button class="rcheck" id="rNote">Open it in the note</button></div>
+         <div class="rfrom" data-type="${m.type}">${((h = sourceHTML(asked)) => h ? `<p><small>In your note</small>${h}</p>` : "")()}<button class="rcheck" id="rNote">Open it in the note</button></div>
          <div class="racts"><button class="again">Again<kbd>1</kbd></button><button class="got">Got it<kbd>2</kbd></button></div>`
       : `<div class="ransrow"><input id="rAns" class="rans" autocomplete="off" autocapitalize="sentences" maxlength="400" placeholder="${canListen() ? "Type it, or say it out loud" : "Type what you remember (optional)"}" aria-label="Your answer from memory">${canListen() ? `<button class="rmic" id="rMic" aria-pressed="false" aria-label="Say your answer out loud" title="Say it out loud">${MIC}</button>` : ""}</div>
          ${beadsHTML(a)}

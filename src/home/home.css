@@ -91,7 +91,7 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 .ebars i { display: block; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--line) 60%, transparent); overflow: hidden; }
 .ebars u { display: block; height: 100%; border-radius: 99px; text-decoration: none; }
 .ebars b { color: var(--ink); text-align: right; }
-/* A note's memory fingerprint: each marker's sign, inked as far as it's known */
+/* A note's memory fingerprint: each marker's badge, filled as far as it's known */
 .fp { display: flex; flex-wrap: wrap; align-items: center; gap: .3em; margin-top: .15em; }
 .fp i { width: 1em; height: 1em; min-width: 10px; min-height: 10px; }
 .fp em { font: normal .7em var(--mono); color: var(--muted); }
@@ -631,7 +631,7 @@ button.chip { cursor: pointer; transition: border-color .15s, transform .15s; }
 .mpin { position: absolute; left: 50%; top: 50%; z-index: 30; width: 0; height: 0; padding: 0; border: 0; background: none; cursor: pointer; transform: translate(var(--px, 0px), var(--py, 0px)); transform-style: preserve-3d; }
 .mpstem { position: absolute; left: 0; bottom: 0; width: 44px; height: var(--len, 110px); margin-left: -22px; transform: rotate(var(--pa)); transform-origin: 50% 100%; transform-style: preserve-3d; } /* it turns with the dial every frame, so no easing that would make it lag behind */
 .mpneedle { position: absolute; left: 50%; top: 34px; bottom: 0; width: 3px; margin-left: -1.5px; border-radius: 2px; background: color-mix(in oklab, var(--pc) 45%, var(--ink)); }
-.mphead { --w: 2; --wi: 3.4; position: absolute; left: 0; top: 0; width: 44px; height: 44px; padding: 4px; transform: rotate(calc(var(--pa) * -1)); border-radius: 50%; }
+.mphead { position: absolute; left: 0; top: 0; width: 44px; height: 44px; padding: 4px; transform: rotate(calc(var(--pa) * -1)); border-radius: 50%; }
 .mplabel { position: absolute; left: 0; top: 0; display: grid; gap: 2px; width: max-content; max-width: 190px; padding: 7px 11px 8px; border-radius: 12px; text-align: left; transform: translate(var(--lx, 0px), var(--ly, 0px));
   background: var(--paper); border: 1px solid var(--line); box-shadow: 0 10px 22px -14px rgb(0 0 0 / .5); transition: box-shadow .2s, border-color .2s; }
 .mplabel small { font: 600 11px/1.2 var(--display); color: var(--muted); }
