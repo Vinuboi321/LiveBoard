@@ -27,8 +27,8 @@
 /* closed out: it stays, more quietly */
 .mk.closed { --tint: 12%; }
 .mk.lit { --tint: 38%; }
-@media (hover: hover) { .mk:hover { --tint: 34%; } }
-.paper[data-sheet="blueprint"] .mk:is(.lit, :hover) { --tint: 28%; } /* white words on blue: any deeper and they are hard to read */
+@media (hover: hover) { .mk:hover { --tint: 34%; } .paper[data-sheet="blueprint"] .mk:hover { --tint: 28%; } }
+.paper[data-sheet="blueprint"] .mk.lit { --tint: 28%; } /* white words on blue: any deeper and they are hard to read */
 
 /* ---------- the badge ---------- */
 .seal { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; stroke-linecap: round; stroke-linejoin: round; }
