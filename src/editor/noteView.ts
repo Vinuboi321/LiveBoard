@@ -9,12 +9,13 @@ import { Placeholder } from "@tiptap/extensions";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
 import { Diagram, MarkerMark, MarkerOutput, Picture, Pin, repaintAll } from "./extensions";
 import { isPicture, NOTE_PICTURE_BUDGET, shrink } from "./picture";
-import { aiAvailable, closeBox, contextActions, openBox, runIntent, sealRow, setOpenNote, setPendingOpen, takePendingOpen, TYPE_INFO } from "./markerBox";
+import { aiAvailable, closeBox, contextActions, openBox, openMarker, runIntent, setOpenNote, setPendingOpen, takePendingOpen, TYPE_INFO } from "./markerBox";
 import { dropFreeMarker, giveOutputIds, markRange, moveFreeMarker, outputsInDoc, pdfLayer, pinIds, setEditor } from "./ops";
 import { courseColor, deleteNote, keepUnsaved, liveCourses, liveMarkers, markersOf, newCourse, newMarker, note, onChange, onRemote, patchNote, putMarker, putMeta, putNote, recordOpened, reconcilePins, state } from "../store";
 import type { Marker, Note, Paper } from "../types";
-import { fingerprint, gradeMarker } from "../study";
-import { inkState, sealSVG } from "./markerInk";
+import { gradeMarker } from "../study";
+import { inkState, sealSVG, STATE_NAME } from "./markerInk";
+import { livelyMarkers } from "./pluck";
 import { findCandidates, type Candidate } from "./suggest";
 import { $, armButton, debounce, esc, oneMenu, toast, uid } from "../util";
 import { stripMarkers } from "../sync";
@@ -145,7 +146,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
         </div>
       </div>
       <input class="ptitle" id="ptitle" value="${esc(n.title)}" aria-label="Title" maxlength="140" placeholder="Untitled note">
-      <div class="pulse"><span class="pfp" id="pfp"></span><span class="mcount" id="mcount"></span></div>
+      <div class="pulse"><span class="mcount" id="mcount"></span></div>
       <div class="toolbar" id="toolbar" role="toolbar" aria-label="Format" ${state.meta.showTools ? "" : "hidden"}>${formatBarHTML()}<button type="button" class="fbtools" id="fbTools" aria-haspopup="true" aria-expanded="false" aria-controls="markMenu" title="Tools: write and draw, insert, Focus" hidden><span>Tools</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3"/></svg></button></div>
       ${n.from ? `<button class="sheetx" id="sheetClose" aria-label="Close this page and go back to its marker" title="Back to the marker (Esc)">×</button>` : ""}
       ${originBar(n)}
@@ -663,7 +664,6 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     putMarker(m);
     ed.chain().focus().insertContentAt(to, { type: "pin", attrs: { id: m.id } }).setTextSelection({ from, to }).setMark("marker", { id: m.id }).setTextSelection(to + 1).run();
     repaintAll();
-    lightUp();
     placeBtn.hidden = true;
     moreBar.hidden = true;
     openBox(m.id);
@@ -694,7 +694,7 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       if (focus) ed.view.dispatch(ed.state.tr.insert(pinAt, ed.schema.nodes.pin.create({ id: m.id })));
       else ed.chain().focus().insertContentAt(pinAt, {type:"pin", attrs:{id:m.id}}).run();
     }
-    repaintAll(); lightUp();
+    repaintAll();
     return { m: next, old };
   }
   const lostBtn = $("#captureLost", stage) as HTMLButtonElement;
@@ -868,15 +868,6 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   cleanup.push(() => stage.removeEventListener("open-marker", onOpenMarker));
 
   /* ----- small touches ----- */
-  /** Highlights draw themselves in and marker dots pop, when the note opens and when a marker is placed. */
-  function lightUp() {
-    const el = $("#editor", stage);
-    if (!el) return;
-    el.classList.remove("lighting");
-    void el.offsetWidth;
-    el.classList.add("lighting");
-    setTimeout(() => el.classList.remove("lighting"), 1100);
-  }
   // Reopen where you left off, and show how far down the note you are.
   const POS_KEY = "lb-readpos";
   const readPos = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(POS_KEY) || "{}") || {}; } catch { return {}; } };
@@ -1016,20 +1007,27 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     if ((e.key === "Enter" || e.key === " ") && t.classList?.contains("pin") && t.dataset.pin) { e.preventDefault(); openBox(t.dataset.pin, t); }
   });
 
+  cleanup.push(livelyMarkers(edEl));
+
   /* ----- margin rail ----- */
+  const rank = (m: Marker) => (m.closedAt ? 3 : m.mastery);
   function layoutRail() {
     const rail = $("#rail");
     if (!rail || !ed) return;
     const wrapTop = rail.getBoundingClientRect().top;
     const pins = [...document.querySelectorAll<HTMLElement>("#editor .pin")];
-    let lastY = -20;
-    const dots = pins.map(p => {
+    // one sign for each line of the page: the least known of its markers, and how many there are
+    const lines: { y: number; ms: Marker[] }[] = [];
+    for (const p of pins) {
       const m = state.markers.get(p.dataset.pin || "");
-      if (!m) return "";
-      let y = p.getBoundingClientRect().top - wrapTop;
-      if (y < lastY + 14) y = lastY + 14;
-      lastY = y;
-      return `<button class="rdot${m.closedAt ? " closed" : ""}" data-id="${m.id}" data-type="${m.type}" data-mastery="${m.mastery}" style="top:${y}px" title="${esc(TYPE_INFO[m.type].label)}${m.text ? ": " + esc(m.text.slice(0, 60)) : ""}" aria-label="Open ${esc(TYPE_INFO[m.type].label)} marker">${sealSVG(m.type, inkState(m))}</button>`;
+      if (!m) continue;
+      const y = p.getBoundingClientRect().top - wrapTop, on = lines.find(l => Math.abs(l.y - y) < 14);
+      if (on) on.ms.push(m); else lines.push({ y, ms: [m] });
+    }
+    const dots = lines.sort((a, b) => a.y - b.y).map(({ y, ms }) => {
+      const m = ms.reduce((a, b) => (rank(b) < rank(a) ? b : a)), k = ms.length, what = TYPE_INFO[m.type].label;
+      const words = m.text ? ": " + esc(m.text.slice(0, 60)) : "";
+      return `<button class="rdot${m.closedAt ? " closed" : ""}" data-id="${m.id}" data-ids="${ms.map(x => x.id).join(" ")}" data-type="${m.type}" data-mastery="${m.mastery}" style="top:${y}px" title="${esc(what)}${words}${k > 1 ? ` · ${k} markers on this line` : ""}" aria-label="Open ${esc(what)} marker, ${STATE_NAME[inkState(m)]}${k > 1 ? `. ${k} markers on this line; press again for the next` : ""}">${sealSVG(m.type, inkState(m))}${k > 1 ? `<b class="rn" aria-hidden="true">${k}</b>` : ""}</button>`;
     }).join("");
     // suggestions sit on the same rail as dashed dots, kept clear of the real ones
     const taken = pins.map(p => p.getBoundingClientRect().top - wrapTop);
@@ -1045,8 +1043,6 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
     if (rail.dataset.html !== html) { rail.innerHTML = html; rail.dataset.html = html; }
     layoutStrings();
     const ms = markersOf(id);
-    const pfp = $("#pfp");
-    if (pfp) pfp.innerHTML = sealRow(fingerprint(id, innerWidth <= 720 ? 3 : 24));
     const tb = $("#testBtn");
     // Test me starts from the menu; the header only shows it while a test is running, as the way out
     if (tb) tb.hidden = !testing;
@@ -1198,9 +1194,11 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
       return;
     }
     if (testing || !b) return;
-    const pinEl = document.querySelector<HTMLElement>(`#editor .pin[data-pin="${CSS.escape(b.dataset.id!)}"]`);
+    // several markers on the line: pressing again goes on to the next of them
+    const ids = (b.dataset.ids || b.dataset.id!).split(" "), at = ids.indexOf(openMarker() || ""), mid = at < 0 ? b.dataset.id! : ids[(at + 1) % ids.length];
+    const pinEl = document.querySelector<HTMLElement>(`#editor .pin[data-pin="${CSS.escape(mid)}"]`);
     pinEl?.scrollIntoView({ block: "center", behavior: "smooth" });
-    setTimeout(() => openBox(b.dataset.id!, pinEl), 280);
+    setTimeout(() => openBox(mid, pinEl), 280);
   });
   const ro = new ResizeObserver(() => layoutRail());
   ro.observe($("#editor", stage)!);
@@ -1213,7 +1211,6 @@ export function renderNote(stage: HTMLElement, id: string, goHome: () => void, o
   cleanup.push(() => removeEventListener("resize", onResize));
   unsub = onChange(k => { if (k === "markers") { repaintAll(); layoutRail(); } });
   setTimeout(() => { repaintAll(); layoutRail(); }, 50);
-  lightUp();
   refreshSuggestions();
   const pend = takePendingOpen();
   const resumeAt = pend ? 0 : readPos()[id] || 0;

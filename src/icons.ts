@@ -84,9 +84,9 @@ export const hasIcon = (name: string) => Object.prototype.hasOwnProperty.call(P,
 export const ic = (name: IconName | string, size?: number, cls = "") =>
   `<svg class="ic${cls ? " " + cls : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${size ? ` width="${size}" height="${size}"` : ""}>${P[name] || P[DRAWN[name]] || P.sparkle}</svg>`;
 
-/** A marker's own seal, for a list of markers outside the note: its shape says what kind it is, its ink how well it's known. */
-export const sealOf = (m: Marker) => { const s = inkState(m); return `<span class="qseal" data-ink="${s}" style="--tc:var(--t-${m.type})">${sealSVG(m.type, s)}</span>`; };
-/** A note's markers as a short row of seals. */
+/** A marker's own sign, for a list of markers outside the note: its shape says what kind it is, its ink how well it's known. */
+export const sealOf = (m: Marker) => { const s = inkState(m); return `<span class="qseal" style="--tc:var(--t-${m.type})">${sealSVG(m.type, s)}</span>`; };
+/** A note's markers as a short row of signs. */
 export const sealRow = (ms: Marker[], max = 9) => ms.length ? `<span class="fsseals" role="img" aria-label="${ms.length} marker${ms.length === 1 ? "" : "s"}">${ms.slice(0, ms.length > max ? max - 1 : max).map(sealOf).join("")}${ms.length > max ? `+${ms.length - max + 1}` : ""}</span>` : "";
 
 /** Draws an icon on a canvas, centred on (x, y), `size` pixels across, in `color`: the games' sprites. */

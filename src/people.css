@@ -164,8 +164,6 @@ body > :is(.livenotice, .duelnotice, .updatebar, .claimbar) { position: fixed; r
 #notices :is(.lntext span, .duelnotice small) { font: 500 var(--fs-label)/1.35 var(--display); color: var(--muted); }
 .livenotice .lntext small { color: color-mix(in srgb, var(--bad) 72%, var(--ink)); }
 /* a marker type's colour, made strong enough to read, as on the page (editor/markers.css) */
-.inked { --dye: color-mix(in oklab, var(--tc) 90%, var(--cobalt)); --rim: color-mix(in oklab, var(--dye) 58%, var(--ink)); --deep: var(--rim); }
-@supports (color: light-dark(oklch(from red min(l, .5) c h), red)) { .inked { --rim: light-dark(oklch(from var(--dye) min(l, .5) c h), oklch(from var(--dye) max(l, .78) c h)); } }
 /* the mark: a live lesson pulses, a classmate is their initial, the rest are a drop of ink */
 .lnpulse { justify-self: center; }
 #notices > :is(.updatebar, .claimbar, .parentask)::before { content: ""; width: 34px; height: 34px; border-radius: 50% 0 50% 50%; background: var(--cobalt); -webkit-mask: var(--sign) center / 20px no-repeat, linear-gradient(#000 0 0); mask: var(--sign) center / 20px no-repeat, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }

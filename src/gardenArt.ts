@@ -34,7 +34,7 @@ export function hillsideSVG() {
     const foot = 158, step = p.h / Math.max(1, p.seals.length - 1);
     return `<g><path class="ga-stalk" style="--c:${p.c}" d="M${p.x} ${foot}V${foot - p.h}"/>${p.seals.map(([t, s], i) => {
       const side = i === 0 ? 0 : i % 2 ? 1 : -1, x = p.x + side * 17, y = foot - p.h + i * step * 0.8;
-      return `${side ? `<path class="ga-stalk thin" style="--c:${p.c}" d="M${p.x} ${f(y + 9)}Q${p.x + side * 8} ${f(y + 9)} ${x} ${f(y)}"/>` : ""}<g class="wsseal inked" data-mastery="${s}" style="--tc:${s === "2" ? p.c : TYPED(t)}" transform="translate(${f(x - 11)} ${f(y - 11)}) scale(.92)">${sealSVG(t, s).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</g>`;
+      return `${side ? `<path class="ga-stalk thin" style="--c:${p.c}" d="M${p.x} ${f(y + 9)}Q${p.x + side * 8} ${f(y + 9)} ${x} ${f(y)}"/>` : ""}<g style="--tc:${s === "2" ? p.c : TYPED(t)}" transform="translate(${f(x - 11)} ${f(y - 11)}) scale(.92)">${sealSVG(t, s, true).replace("<svg", `<svg width="24" height="24"`)}</g>`;
     }).join("")}</g>`;
   };
   return `<svg class="hillside" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false"><circle class="ga-sun" cx="176" cy="92" r="66"/>

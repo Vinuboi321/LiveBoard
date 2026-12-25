@@ -1,160 +1,137 @@
-/* Markers on the page (docs/markers-design.md). One idea: a marker is a drop of ink. Unsure, the words are soaked and
-   the seal is empty; as the point is learned the ink drains out of the words and rises in the seal; mastered, only the
-   type's own line is left; closed out, a hairline and a tick. The shapes are in markerInk.ts, the per-marker values
-   (--tc, --ln, --tick, --base, --wet, --fade) come from the small stylesheet extensions.ts keeps, because the editor
-   redraws the spans. Nothing here changes the size of a line: the seal is drawn over the pin's own 12px box. */
+/* Markers (docs/markers-design.md). One idea: a marker is one line. It runs under the words and on into the sign of its
+   type without lifting the pen. Learning the point thickens the ink along the line, and knowing it fills the sign.
+   The shapes and the per-marker values (--tc, --got, --drop) come from markerInk.ts and extensions.ts; the line's
+   give when it is touched is pluck.ts. Nothing here changes where a word sits: the line is a background and the sign is
+   drawn over the pin's own 18px, whatever the state. */
 
-/* ---------- colours, shared by the page and the card ---------- */
-.paper :is(.mk, .pin, .pdfhl, .rdot), .mws, .mws .moremenu [data-type], .wsmark, .fp i, .homeseal {
-  --dye: color-mix(in oklab, var(--tc, var(--mark)) 90%, var(--cobalt)); /* the type's colour, leaning a little to the theme */
-  --rim: color-mix(in oklab, var(--dye) 62%, var(--ink)); /* outlines and lines: at least 3:1 on any sheet */
-  --deep: color-mix(in oklab, var(--dye) 58%, var(--ink)); /* a full seal, and the card's main button */
-}
-
-/* Where the browser can, keep the full strength of the colour and only move its lightness: dark enough for a light sheet,
-   light enough for a dark one (sheets set their own color-scheme, so Blueprint in a light app gets the dark side). */
-@supports (color: light-dark(oklch(from red min(l, .5) c h), red)) {
-  .paper :is(.mk, .pin, .pdfhl, .rdot), .mws, .mws .moremenu [data-type], .wsmark, .fp i, .homeseal {
-    --rim: light-dark(oklch(from var(--dye) min(l, var(--dark-to, .57)) c h), oklch(from var(--dye) max(l, .76) c h));
-    --deep: light-dark(oklch(from var(--dye) min(l, var(--dark-to, .53)) c h), oklch(from var(--dye) max(l, .78) c h));
+:root { --snap: cubic-bezier(.3, 1.9, .4, 1); --soft: cubic-bezier(.3, 1.4, .5, 1); }
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --snap: linear(0, 0.149, 0.472, 0.813, 1.07, 1.206, 1.232, 1.184, 1.104, 1.028, 0.974, 0.949, 0.947, 0.961, 0.98, 0.997, 1.008, 1.013, 1.012, 1.008, 1.004, 1, 0.998, 0.997, 0.997, 1);
+    --soft: linear(0, 0.08, 0.262, 0.475, 0.676, 0.84, 0.958, 1.033, 1.072, 1.083, 1.078, 1.063, 1.046, 1.029, 1.015, 1.004, 0.998, 0.994, 0.993, 0.993, 0.995, 0.996, 0.997, 0.999, 1, 1);
   }
-  .paper[data-sheet="kraft"] :is(.mk, .pin) { --dark-to: .43; }
 }
 
-/* Blueprint is a mid blue, neither light nor dark: less ink keeps its white words readable */
-.paper[data-sheet="blueprint"] :is(.mk, .pin) { --soak-top: 14%; --soak: 22%; --half: 34%; }
-
-/* ---------- the words ---------- */
-.paper:not(.testing) #editor .mk, .wsmark {
-  /* how much ink is still in the words, and how strongly the line shows, at each status */
-  --wet-0: 86%; --wet-1: 44%; --wet-2: 0%; --wet-done: 0%;
-  --fade-done: 38%;
-  /* each type's line. Five are pen lines the browser draws; math is a ruler's edge and a link is a chain of dashes */
-  --ln-note: solid; --ln-question: wavy; --ln-explain: double; --ln-visual: dashed; --ln-reminder: dotted; --ln-math: none; --ln-link: none; --lw-question: 1px; --lw-explain: 1.2px; --lw-reminder: 2px;
-  --lc: color-mix(in srgb, var(--rim) var(--fade, 100%), transparent);
-  --tick-math: repeating-linear-gradient(90deg, var(--lc) 0 1px, transparent 1px 5px);
-  --base-math: linear-gradient(var(--lc), var(--lc));
-  --base-link: repeating-linear-gradient(90deg, var(--lc) 0 9px, transparent 9px 12px, var(--lc) 12px 14px, transparent 14px 17px);
-  --lit-on: color-mix(in srgb, var(--dye) 20%, transparent);
-  text-decoration: underline var(--ln, solid) var(--lc) var(--lw, 1.5px);
-  text-underline-offset: .22em;
-  text-decoration-skip-ink: auto;
-  background-color: var(--lit, transparent);
-  background-image: var(--tick, none), var(--base, none),
-    linear-gradient(color-mix(in srgb, var(--tc, var(--mark)) var(--soak-top, 24%), transparent), color-mix(in srgb, var(--tc, var(--mark)) var(--soak, 36%), transparent));
-  background-repeat: no-repeat;
-  background-position: 0 calc(100% - 1px), 0 100%, 0 100%;
-  background-size: 100% 3.5px, 100% 1.7px, 100% var(--wet, 86%);
-  border-radius: 3px;
-  box-shadow: none;
-  transition: background-size .55s cubic-bezier(.5, 0, .2, 1), background-color .18s, text-decoration-color .3s;
+/* ---------- colour ---------- */
+/* anything that draws a marker needs only --tc, its type's colour */
+.seal, .mk, .wsmark, .pdfhl, .pin.haspages, .mws, .mapmark {
+  --dye: color-mix(in oklab, var(--tc, var(--mark)) 90%, var(--cobalt)); /* leaning a little to the theme */
+  --rim: color-mix(in oklab, var(--dye) 62%, var(--ink)); /* lines and signs: at least 3:1 on any sheet */
 }
-/* the same story on a PDF page, where the marked words are boxes */
-.paper:not(.testing) .pdfhl {
-  background: linear-gradient(var(--dye), var(--dye)) no-repeat 0 100% / 100% 1.5px, linear-gradient(color-mix(in srgb, var(--dye) 30%, transparent) 0 0) no-repeat 0 100% / 100% 100%;
-  transition: background-size .55s cubic-bezier(.5, 0, .2, 1);
+/* Where the browser can, keep the full strength of the colour and only move its lightness: dark enough for a light sheet,
+   light enough for a dark one (sheets set their own color-scheme, so Blueprint in a light app gets the light ink). */
+@supports (color: light-dark(oklch(from red min(l, .5) c h), red)) {
+  .seal, .mk, .wsmark, .pdfhl, .pin.haspages, .mws, .mapmark { --rim: light-dark(oklch(from var(--dye) min(l, var(--dark-to, .55)) c h), oklch(from var(--dye) max(l, var(--light-to, .77)) c h)); }
 }
-.paper:not(.testing) .pdfhl[data-mastery="1"] { background-size: 100% 1.5px, 100% 50%; }
-.paper:not(.testing) .pdfhl:is([data-mastery="2"], .closed) { background-size: 100% 1.5px, 100% 0%; box-shadow: none; }
-.paper:not(.testing) .pdfhl.closed { opacity: .5; }
+.paper[data-sheet="kraft"] .editorwrap { --dark-to: .43; }
+.paper[data-sheet="blueprint"] .editorwrap { --light-to: .84; }
 
-/* ---------- the seal ---------- */
-.seal { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.sl-out { fill: var(--sealbg, var(--paper)); stroke: var(--rim); stroke-width: 2; stroke-linejoin: round; }
-.sl-ink { fill: var(--level, var(--deep)); clip-path: inset(var(--dry, 100%) 0 0 0); transition: clip-path .55s cubic-bezier(.5, 0, .2, 1), fill .3s .1s; }
-.sl-sign { fill: none; stroke: var(--sign, var(--rim)); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .3s .1s, fill .3s .1s; }
-.sl-sign.solid { fill: var(--sign, var(--rim)); stroke: none; }
-:is(.pin, .wsseal, .rdot, .fp i, .homeseal)[data-mastery="0"] { --dry: 100%; --level: color-mix(in oklab, var(--dye) var(--half, 48%), var(--sealbg, var(--paper))); }
-:is(.pin, .wsseal, .rdot, .fp i, .homeseal)[data-mastery="1"] { --dry: 50%; --level: color-mix(in oklab, var(--dye) var(--half, 48%), var(--sealbg, var(--paper))); --sign: color-mix(in oklab, var(--dye) 30%, var(--ink)); }
-:is(.pin, .wsseal, .rdot, .fp i, .homeseal)[data-mastery="2"] { --dry: 0%; --level: var(--deep); --sign: var(--sealbg, var(--paper)); }
-
-.paper .pin { border: 0; background: none; box-shadow: none; animation: none; transition: none; }
-/* In the text the pin is a plain inline box, 18px long as it always was: a line can't break beside one, so a seal never
-   starts a line on its own and never pushes the full stop after it onto the next. The small font makes the box 12px tall. */
-#editor .pin:not(.free) { position: relative; display: inline; padding: 0 6px; font: 8px/0 var(--serif); letter-spacing: 0; vertical-align: 1.2em; }
-#editor :is(h1, h2) .pin:not(.free) { vertical-align: 1.5em; }
-.paper .pin > .seal { position: absolute; inset: -3px; width: auto; height: auto; transform-origin: 50% 60%; transition: transform .2s cubic-bezier(.2, .9, .25, 1.5); }
-.paper .pin > .seal { width: calc(100% + 6px); height: calc(100% + 6px); }
-/* closed out: the outline thins, the ink is gone and a tick takes the sign's place */
-.paper .pin.closed { width: 12px; height: 12px; opacity: 1; background: none !important; --dry: 100%; --sign: var(--rim); }
-.paper .pin.closed.free { width: 20px; height: 20px; }
-.paper .pin.closed > .seal { transform: scale(.84); }
-.paper .pin.closed .sl-out { stroke: color-mix(in oklab, var(--rim) 45%, var(--paper)); stroke-width: 1.7; }
-/* a page grown from the marker: a small sheet tucked behind the seal's corner */
-.paper .pin.haspages:not(.free)::after { right: -5px; top: -5px; width: 7px; height: 8px; border: 1.3px solid var(--rim); border-radius: 1.5px; background: var(--paper); box-shadow: none; }
-/* a marker out on the page is the same seal, a little bigger, on a stem */
-.paper .pin.free { filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--dye) 35%, transparent)); }
-.paper .pin.free:not(.haspages)::after { background: var(--rim); top: calc(100% + 1px); opacity: 1; }
-
-.rdot.closed { --dry: 100%; --sign: var(--rim); }
-
-/* ---------- pointing at it, and having it open ---------- */
-@media (hover: hover) {
-  .paper .pin:not(.free):hover { transform: none; }
-  .paper.testing .pin:hover { transform: none; }
-  .paper .pin:hover > .seal { transform: translateY(-1.5px) scale(1.2); }
-  .paper .pin.closed:hover > .seal { transform: scale(1); }
-  /* the words and their seal light up together, whichever one you point at */
-  .paper:not(.testing) #editor .mk:is(:hover, :has(+ .pin:hover)) { background-color: color-mix(in srgb, var(--dye) 16%, transparent); }
-  .paper .mk:hover + .pin > .seal { transform: scale(1.12); }
-  .paper .pin.pdfpin:hover { transform: translate(2px, -45%); }
+/* ---------- the line ---------- */
+.paper:not(.testing) #editor .mk, .wsmark, .paper:not(.testing) .pdfhl {
+  background: linear-gradient(var(--rim), var(--rim)) no-repeat 0 100% / var(--got, 0%) 3.4px, linear-gradient(var(--rim), var(--rim)) no-repeat 0 calc(100% - 1.65px + var(--thin, 1.7px) / 2) / 100% var(--thin, 1.7px);
+  transition: background-size .56s cubic-bezier(.5, 0, .3, 1), background-color .18s;
 }
-.paper .pin.open > .seal { transform: scale(1.2); }
-.paper .pin.open:not(.free) { border-radius: 50%; box-shadow: 0 0 0 5px color-mix(in srgb, var(--dye) 26%, transparent); }
-.paper .pin:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 50%; }
-.paper:not(.testing) #editor .mk:has(+ .pin:focus-visible) { background-color: color-mix(in srgb, var(--dye) 16%, transparent); }
-.paper .pin:active > .seal { transform: scale(.92); }
-@media (any-pointer: coarse) {
-  .paper .pin[data-pin]::before { content: ""; position: absolute; inset: 50% auto auto 50%; width: 44px; height: 44px; border-radius: 0; transform: translate(-50%, -50%); }
-}
+/* set on every span, because overlapping markers nest and would inherit each other's */
+.mk { --got: 0%; --thin: 1.7px; --drop: 0px; }
+.mk.s1 { --got: 55%; } .mk.s2 { --got: 100%; } .mk.sdone { --thin: 1px; }
+#editor .pin { --drop: 0px; }
+/* it runs clear of the letters that hang below it. Padding on words in a line moves nothing */
+.mk, .wsmark { padding-bottom: calc(4px + var(--drop, 0px)); cursor: pointer; }
+.wsmark { cursor: inherit; }
+.paper:not(.testing) #editor .mk.lit { background-color: color-mix(in srgb, var(--dye) 13%, transparent); }
+/* the overlay that moves in the line's place while it is plucked (pluck.ts) */
+.paper:not(.testing) #editor .mk.plucked { background-image: none; }
+.mkpluck { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; fill: none; stroke: currentColor; }
 
-/* ---------- moments ---------- */
-/* the note opens: each mark is drawn in once. Notes with a great many marks, and a page where one is just landing, hold still. */
-.paper .lighting .pin:not(.landing, .spark) { animation: none; }
-.paper .lighting .mk { animation: none; }
-#editor.lighting:not(.holdstill) .mk { animation: ink-sweep .6s cubic-bezier(.35, .05, .2, 1) backwards; }
-@keyframes ink-sweep { from { background-size: 0% 3.5px, 0% 1.7px, 0% var(--wet, 86%); text-decoration-color: transparent; } }
-/* placed: the ink runs along the words, then the seal drops onto the end of it and a few drops jump */
-.paper .pin.landing { border-radius: 50%; animation: ink-splash .6s calc(.46s + var(--since, 0ms)) ease-out both; }
-.paper .pin.landing > .seal { animation: seal-land .5s calc(.26s + var(--since, 0ms)) both; }
-@keyframes seal-land {
-  0% { transform: translateY(-15px) rotate(-24deg) scale(.5); opacity: 0; animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
-  42% { transform: translateY(0) scale(1.24, .8); opacity: 1; animation-timing-function: ease-out; }
-  68% { transform: translateY(-2px) scale(.95, 1.1); }
-  100% { transform: none; }
-}
-@keyframes ink-splash {
-  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--dye) 50%, transparent), 0 0 0 -4px var(--dye), 0 0 0 -4px var(--dye), 0 0 0 -4.5px var(--dye), 0 0 0 -4.5px var(--dye); }
-  70% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--dye) 12%, transparent), -12px -9px 0 -4.5px var(--dye), 11px -12px 0 -4.5px var(--dye), 15px 1px 0 -5px var(--dye), -3px -16px 0 -5px var(--dye); }
-  to { box-shadow: 0 0 0 13px transparent, -14px -7px 0 -6px var(--dye), 13px -10px 0 -6px var(--dye), 17px 4px 0 -6px var(--dye), -4px -17px 0 -6px var(--dye); }
-}
-/* mastered: the last of the ink arrives and the seal rings once */
-.paper .pin.spark { border-radius: 50%; animation: seal-ring .8s .25s ease-out; }
-.paper .pin.spark > .seal { animation: seal-full .6s .2s cubic-bezier(.2, .9, .25, 1); }
-@keyframes seal-ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--dye) 60%, transparent); } to { box-shadow: 0 0 0 14px transparent; } }
-@keyframes seal-full { 40% { transform: scale(1.35) rotate(8deg); } }
+/* ---------- the sign ---------- */
+.seal { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: var(--rim); stroke-linecap: round; stroke-linejoin: round; }
+svg .seal { width: 24px; height: 24px; }
+.la-g { stroke-width: var(--w, 1.9); }
+.la-d { stroke-width: var(--wd, 3.6); }
+.la-h { stroke: var(--halo, var(--paper)); stroke-width: calc(var(--wi, 3.3) + 3.4); }
+.la-h.full { fill: var(--halo, var(--paper)); }
+.la-i { stroke-width: var(--wi, 3.3); stroke-dasharray: 0 200; opacity: 0; transition: stroke-dasharray .38s cubic-bezier(.3, .1, .3, 1); }
+.seal.s1 .la-i { opacity: 1; stroke-dasharray: 46 200; }
+.seal.s2 .la-i { opacity: 1; stroke-dasharray: 100 200; }
+
+/* ---------- in the text ---------- */
+/* A pin in a line of text is a plain inline box, 18px long as it always was: a line can't break beside one, so a sign never
+   starts a line on its own and never pushes the full stop after it onto the next. Its foot is level with the words' line. */
+.pin { cursor: pointer; }
+#editor .pin:not(.free) { position: relative; display: inline; padding: 0 0 calc(4px + var(--drop, 0px)) 18px; line-height: 0; }
+.pin > .seal { position: absolute; left: -2px; bottom: -1.04px; width: 21.5px; height: 21.5px; transform-origin: 8% 87.5%; transition: transform .4s cubic-bezier(.3, 1.9, .4, 1); }
+/* here the ink reaches the sign only when the point is known: until then it is still on its way along the line */
+#editor .pin:not(.free) > .seal.s1 .la-i { opacity: 0; stroke-dasharray: 0 200; }
+#editor .pin:not(.free) > .seal.s2 .la-i { transition: stroke-dasharray .38s .43s cubic-bezier(.3, .1, .3, 1), opacity 0s .43s; }
+/* where fingers are used, and for a mouse too, the target is bigger than the drawing */
+.pin:not(.free)::before { content: ""; position: absolute; left: 50%; bottom: 10px; width: 30px; height: 30px; transform: translate(-50%, 50%); }
+/* a page grown from the marker: a small sheet tucked behind the sign's shoulder */
+.pin.haspages::after { content: ""; position: absolute; right: -4px; bottom: 15px; width: 6px; height: 8px; border: 1.3px solid var(--rim); border-radius: 1.5px; background: var(--paper); pointer-events: none; }
+
+/* ---------- out on the page, and on a PDF ---------- */
+/* a marker put down anywhere stands on what is there, so its strokes carry an edge of paper */
+.pin.free { position: absolute; width: 26px; height: 26px; transform: translate(-50%, -50%); z-index: 3; touch-action: none; cursor: grab; --w: 2.3; --wi: 4.2; --wd: 4.2; }
+.pin.free > .seal { left: 0; bottom: 0; width: 100%; height: 100%; }
+.pin.free.dragging { cursor: grabbing; z-index: 20; }
+.pin.free.dragging > .seal { transform: scale(1.25); }
+.pin.pdfpin { position: absolute; width: 18px; height: 18px; margin: 0; padding: 0; border: 0; background: none; transform: translateY(calc(-100% + 3px)); pointer-events: auto; z-index: 3; }
+/* a PDF's page is white whatever the theme */
+.pdfmarks { color-scheme: light; --paper: #fff; --ink: #1d1b2e; }
+.pdfhl { position: absolute; box-sizing: content-box; padding-bottom: 3px; pointer-events: auto; cursor: pointer; mix-blend-mode: multiply; }
+.paper.testing .pin { visibility: hidden; }
+
+/* ---------- pointed at, pressed, open ---------- */
+.pin:is(.near, .open, :focus-visible) > .seal { transform: rotate(-7deg) scale(1.16); transition: transform .52s var(--snap); }
+@media (hover: hover) { .pin:hover > .seal { transform: rotate(-7deg) scale(1.16); transition: transform .52s var(--snap); } }
+.pin:is(.held, :active) > .seal { transform: rotate(5deg) scale(.88); transition: transform .16s ease-out; }
+.pin.dragging:active > .seal { transform: scale(1.25); }
+.pin:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
+@media (any-pointer: coarse) { .pin:not(.dragging)::before { content: ""; position: absolute; left: 50%; bottom: 10px; width: 44px; height: 44px; transform: translate(-50%, 50%); } }
+
+/* ---------- moments, each once ---------- */
+/* made: the line runs along the words, goes on into the sign, and the sign settles */
+#editor .mk.fresh { animation: line-run .34s cubic-bezier(.4, 0, .5, 1) backwards; }
+@keyframes line-run { from { background-size: 0% 3.4px, 0% var(--thin, 1.7px); } }
+.pin.landing > .seal { animation: sign-pop .56s calc(.56s + var(--since, 0ms)) ease-out; }
+.pin.landing .la-g { stroke-dasharray: 100 200; animation: sign-draw .33s calc(.33s + var(--since, 0ms)) cubic-bezier(.3, .3, .4, 1) backwards; }
+.pin.landing .la-d { animation: sign-dot .06s calc(.62s + var(--since, 0ms)) linear backwards; }
+@keyframes sign-draw { from { stroke-dasharray: 0 200; opacity: 0; } 1% { opacity: 1; } }
+@keyframes sign-dot { from { opacity: 0; } }
+/* mastered: the ink reaches the sign, and it jumps */
+.pin.spark > .seal { animation: sign-pop .62s .76s ease-out; }
+@keyframes sign-pop { 28% { transform: scale(1.28) rotate(-8deg); animation-timing-function: var(--snap); } }
 /* closed out: the tick is written in */
-.sealing .sl-sign { stroke-dasharray: 1; animation: tick-write .4s .15s ease-out backwards; }
-@keyframes tick-write { from { stroke-dashoffset: 1; } }
+.pin.sealing .la-g { stroke-dasharray: 100 200; animation: sign-draw .4s .1s ease-out backwards; }
 
-/* ---------- the card a marker opens ---------- */
-.wsseal { flex: 0 0 auto; display: inline-block; width: 16px; height: 16px; }
-.mws { --sealbg: var(--paper); }
+/* ---------- in the margin: one sign for each line of the page ---------- */
+.rail { position: absolute; right: -8px; top: 0; bottom: 0; width: 20px; border-left: 1px dashed var(--line); }
+.paper.sheeted .rail { right: 11px; border: 0; }
+.rail .rdot { position: absolute; left: 1px; width: 17px; height: 17px; border: 0; background: none; padding: 0; color: var(--muted); --w: 1.9; --wi: 4.4; }
+.rail .rdot > .seal { transition: transform .4s cubic-bezier(.3, 1.9, .4, 1); }
+.rail .rdot .rn { position: absolute; left: calc(100% + 2px); top: 50%; translate: 0 -50%; font: 600 10.5px/1 var(--display); }
+.rail .rdot::before { content: ""; position: absolute; inset: -5px -8px; }
+@media (hover: hover) { .rail .rdot:hover > .seal { transform: rotate(-7deg) scale(1.16); } }
+@media (any-pointer: coarse) { .rail .rdot::before { inset: -14px; } }
+@media (max-width: 760px) { .paper.sheeted .rail { right: 3px; } .rail .rdot { width: 15px; height: 15px; } .rail .rdot .rn { left: 50%; top: calc(100% + 1px); translate: -50% 0; } }
+
+/* ---------- in lists, and on the card a marker opens ---------- */
+.wsseal, .homeseal, .qseal { --w: 1.9; --wi: 4.2; }
+.wsseal { flex: 0 0 auto; display: inline-block; width: 18px; height: 18px; }
 .mws .eyebrow { gap: 11px; overflow: visible; font: 700 16px/1.2 var(--display); letter-spacing: -.01em; text-transform: none; color: var(--ink); }
-.mws .wsseal.big { width: 28px; height: 28px; margin: -4px 0; }
-.mws .wsseal.big.rose .sl-ink { animation: ink-rise .6s cubic-bezier(.5, 0, .2, 1); }
-.mws .wsseal.big[data-was="1"] { --was: 50%; } .mws .wsseal.big[data-was="2"] { --was: 0%; }
-@keyframes ink-rise { from { clip-path: inset(var(--was, 100%) 0 0 0); } }
+.mws .wsseal.big { width: 30px; height: 30px; margin: -5px 0; --wi: 3.4; }
+.wsseal.rose .la-i { animation: ink-on .5s cubic-bezier(.4, 0, .3, 1); }
+@keyframes ink-on { from { opacity: 1; stroke-dasharray: var(--was, 0) 200; } }
+.wsmark.rose { animation: line-on .56s cubic-bezier(.5, 0, .3, 1); }
+@keyframes line-on { from { background-size: var(--was, 0%) 3.4px, 100% var(--thin, 1.7px); } }
 /* the passage looks the same here as on the page, so there is no rule beside it */
 .mws .wsanchor blockquote { padding-left: 0; line-height: 1.6; }
 .mws .wsanchor blockquote::before { content: none; }
 .mws :is(.wsmeta, .wschips) { margin-left: 0; }
-.mws .wsseal { width: 16px; height: 16px; border: 0; border-radius: 0; background: none !important; }
-.mws .chipm.status { padding: 4px 11px 4px 7px; font: 600 13px var(--display); }
-.mws .chipm.status svg:not(.seal) { color: var(--rim); }
+.mws .chipm.status { padding: 4px 11px 4px 12px; font: 600 13px var(--display); }
+.mws .chipm.status svg { color: var(--rim); }
 .mws .mastpick button { padding: 4px 11px 4px 7px; font: 600 13px var(--display); }
 .mws .mastpick button[aria-checked="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1.5px var(--rim); }
-.mws .btn1, .mws .wstabs.toolarc button[aria-selected="true"] .tic, .mws .mastery button[aria-pressed="true"] { background: var(--deep); border-color: var(--deep); color: var(--paper); }
+.mws .btn1, .mws .wstabs.toolarc button[aria-selected="true"] .tic, .mws .mastery button[aria-pressed="true"] { background: var(--rim); border-color: var(--rim); color: var(--paper); }
 .mws .wstabs.toolarc button[aria-selected="true"], .mws .mlink { color: var(--rim); }
 @media (any-pointer: coarse) {
   .mws .chipm.status, .mws .mastpick button, .mws .wsfoot .more, .mws #mCompare { position: relative; }
@@ -163,22 +140,20 @@
 }
 
 /* ---------- on paper ---------- */
-/* a printed note keeps its marks: the lines and seals read without colour, and only what's still unsure is tinted */
+/* a printed note keeps its lines and signs, dark enough to read without colour */
 @media print {
-  #editor .mk, .paper .pin { --ink: #000; --paper: #fff; --sealbg: #fff; --rim: color-mix(in oklab, var(--tc, var(--mark)) 45%, #000); --deep: var(--rim); }
-  /* plain lines and flat tints: PDF viewers don't all draw waves and patterns */
-  .paper:not(.testing) #editor .mk {
-    --ln-question: solid; --lw-question: 2.4px; --ln-math: solid; --lw-math: 1px; --ln-link: dashed; --lw-link: 1px;
-    -webkit-print-color-adjust: exact; print-color-adjust: exact;
-    background: color-mix(in srgb, var(--tc, var(--mark)) calc(var(--wet, 86%) * .26), #fff) !important;
-  }
-  #editor .ProseMirror .pin:not(.free) { display: inline !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #editor .mk, .paper .pin, .paper .pin .seal { --ink: #000; --paper: #fff; --rim: color-mix(in oklab, var(--tc, var(--mark)) 45%, #000); }
+  @supports (color: oklch(from red min(l, .45) c h)) { #editor .mk, .paper .pin, .paper .pin .seal { --rim: oklch(from var(--dye) min(l, .45) c h); } }
+  #editor .mk, #editor .ProseMirror .pin:not(.free) { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .paper:not(.testing) #editor .mk { background: linear-gradient(var(--rim), var(--rim)) no-repeat 0 100% / var(--got, 0%) 3.4px, linear-gradient(var(--rim), var(--rim)) no-repeat 0 calc(100% - 1.65px + var(--thin, 1.7px) / 2) / 100% var(--thin, 1.7px) !important; }
+  #editor .ProseMirror .pin:not(.free) { display: inline !important; }
+  .mkpluck { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #editor .mk, .paper .pin, .paper .pin *, .mws .wsseal * { animation: none !important; transition: none !important; }
+  .mk, .wsmark, .pdfhl, .pin, .pin *, .rdot *, .wsseal * { animation: none !important; transition: none !important; }
 }
 @media (forced-colors: active) {
-  .paper .pin, .mws { --rim: CanvasText; --deep: CanvasText; --dye: Highlight; --sealbg: Canvas; --sign: CanvasText; }
-  .pin[data-mastery="2"] { --sign: Canvas; }
+  .seal, .mk, .wsmark, .pdfhl, .pin, .mws, .mapmark { --rim: CanvasText; --dye: Highlight; --halo: Canvas; forced-color-adjust: none; }
+  .mk, .wsmark { color: CanvasText; }
 }

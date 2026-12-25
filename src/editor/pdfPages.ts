@@ -6,6 +6,7 @@ import { linesFromTextLayer, ocrLines, passageNear, reading, type Line } from ".
 import type { Marker, Note, PdfCard } from "../types";
 import { esc, toast, uid } from "../util";
 import { paintPin, renderMermaid } from "./extensions";
+import { GOT, inkState, inkVars } from "./markerInk";
 import { setPdfOps, type Fmt } from "./ops";
 
 /*
@@ -152,14 +153,17 @@ export function mountPdf(host: HTMLElement, n: Note, opts: Opts) {
     const here = pdfMarkers().filter(m => m.pdf!.page === i);
     marks.innerHTML = here.map(m => {
       const rs = m.pdf!.rects;
-      const hl = rs.filter(r => r[2] > 0.002).map(r => `<i class="pdfhl" data-marker="${m.id}" style="left:${r[0] * 100}%;top:${r[1] * 100}%;width:${r[2] * 100}%;height:${r[3] * 100}%"></i>`).join("");
+      // the ink runs on from one line of the passage to the next
+      const lines = rs.filter(r => r[2] > 0.002), look = inkVars(m.type, inkState(m));
+      let ink = GOT[inkState(m)] * lines.reduce((a, r) => a + r[2], 0);
+      const hl = lines.map(r => { const got = Math.max(0, Math.min(1, ink / r[2])); ink -= r[2]; return `<i class="pdfhl" data-marker="${m.id}" style="${look};--got:${got * 100}%;left:${r[0] * 100}%;top:${r[1] * 100}%;width:${r[2] * 100}%;height:${r[3] * 100}%"></i>`; }).join("");
       const last = rs[rs.length - 1] || [0.5, 0.5, 0, 0];
-      return hl + `<button class="pin pdfpin" data-pin="${m.id}" aria-label="Open marker" style="left:${(last[0] + last[2]) * 100}%;top:${last[1] * 100}%"></button>`;
+      return hl + `<button class="pin pdfpin" data-pin="${m.id}" aria-label="Open marker" style="left:${(last[0] + last[2]) * 100}%;top:${(last[1] + last[3]) * 100}%"></button>`;
     }).join("");
     marks.querySelectorAll<HTMLElement>("[data-pin],[data-marker]").forEach(el => {
       paintPin(el, true);
       const m = state.markers.get(el.dataset.pin || el.dataset.marker!);
-      if (m) el.style.setProperty("--tc", `var(--t-${m.type})`);
+      if (m && el.dataset.pin) el.style.setProperty("--tc", `var(--t-${m.type})`);
       el.onclick = e => { e.stopPropagation(); const id = el.dataset.pin || el.dataset.marker!; opts.openBox(id, marks.querySelector(`[data-pin="${CSS.escape(id)}"]`)); };
     });
     const keep = new Set<string>();

@@ -220,7 +220,7 @@ async function seedWelcome() {
   state.markers.set(m.id, m);
   await putMarker(m);
   const html = `<h2>Welcome to LiveBoard</h2>
-<p><span data-marker="${m.id}">Markers are the only tool in LiveBoard</span><span data-pin="${m.id}"></span>. Tap the dot to open this one.</p>
+<p><span data-marker="${m.id}">Markers are the only tool in LiveBoard</span><span data-pin="${m.id}"></span>. Tap its sign to open this one.</p>
 <p>To place your own, select any words in this note and press <strong>Place marker</strong>. Then type what you want: explain it, expand it, calculate something, turn it into a list, draw it, or link it to another note.</p>
 <p>On an empty line, tap the <strong>+</strong> in the margin to write or generate from a marker, like "outline what I know about this topic".</p>
 <p></p>

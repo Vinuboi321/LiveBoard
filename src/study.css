@@ -44,11 +44,7 @@
 .searchbtn kbd { font: 11px var(--mono); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; color: var(--muted); }
 @media (hover: hover) { .searchbtn:hover { color: var(--ink); border-color: var(--cobalt); } }
 /* Seals out of the note: the same marks, wherever a marker is listed (drawn by src/editor/markerInk.ts) */
-.qseal { --dye: color-mix(in oklab, var(--tc) 90%, var(--cobalt)); --rim: color-mix(in oklab, var(--dye) 62%, var(--ink)); --deep: color-mix(in oklab, var(--dye) 58%, var(--ink)); --half: color-mix(in oklab, var(--dye) 48%, var(--paper)); display: inline-block; flex: none; width: 20px; height: 20px; color: var(--rim); }
-@supports (color: light-dark(oklch(from red min(l, .5) c h), red)) { .qseal { --rim: light-dark(oklch(from var(--dye) min(l, .48) c h), oklch(from var(--dye) max(l, .78) c h)); --deep: var(--rim); } }
-.qseal[data-ink="0"] { --dry: 100%; }
-.qseal[data-ink="1"] { --dry: 50%; --level: var(--half); --sign: color-mix(in oklab, var(--dye) 30%, var(--ink)); }
-.qseal[data-ink="2"] { --dry: 0%; --level: var(--deep); --sign: var(--paper); }
+.qseal { display: inline-block; flex: none; width: 20px; height: 20px; }
 
 .searchwrap { position: fixed; inset: 0; z-index: var(--z-dialog); background: var(--scrim-dim); display: flex; justify-content: center; align-items: flex-start; padding: calc(clamp(8px, 8vh, 70px) + env(safe-area-inset-top, 0px)) 12px 12px; }
 .searchbox { width: min(680px, 100%); max-height: min(76vh, 680px); display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-dialog); box-shadow: var(--lift-dialog); overflow: hidden; animation: cardin var(--t-state) ease-out; }
