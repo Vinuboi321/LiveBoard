@@ -47,6 +47,7 @@ const DIR = fs.mkdtempSync(path.join(os.tmpdir(), "lb-pdf-"));
   const selectText = re => p.evaluate(src => {
     const s = [...document.querySelectorAll(".pdfpage .textLayer span")].find(x => new RegExp(src).test(x.textContent));
     if (!s) return false;
+    s.scrollIntoView({ block: "center" }); // only words on the screen can be selected by hand
     const r = document.createRange(); r.selectNodeContents(s);
     getSelection().removeAllRanges(); getSelection().addRange(r);
     return true;
