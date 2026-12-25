@@ -126,7 +126,7 @@ const DIR = fs.mkdtempSync(path.join(os.tmpdir(), "lb-pdf-"));
   await p.keyboard.press("Enter");
   await p.waitForFunction(() => document.querySelectorAll(".pdfcard").length === 2);
   ok(true, "formatting a PDF passage writes it, reshaped, as a card beside it");
-  await p.keyboard.press("Escape");
+  await p.keyboard.press("Escape"); await p.waitForSelector(".mws", { state: "detached" }); // the card fades out: the next one to look for is a new one
   await p.click("#dropBtn");
   const pic = await p.evaluate(() => { const pg = document.querySelector(".pdfpage[data-page='0']"); pg.scrollIntoView({ block: "center" }); const r = pg.getBoundingClientRect(); return { x: r.left + r.width * 0.3, y: r.top + r.height * 0.42 }; });
   await p.mouse.click(pic.x, pic.y);
