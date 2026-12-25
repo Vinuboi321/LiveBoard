@@ -27,9 +27,9 @@ async function open(b, { google = true, user, code, at = "/", view = { width: 13
 }
 /** A new note with a marker on a passage of it. */
 async function note(p, title = "Markets") {
-  await p.click(".hbtn[data-act='blank']");
-  await p.waitForSelector("#editor .ProseMirror, [data-newpaper='blank']");
-  if (await p.$("[data-newpaper='blank']")) { await p.click("[data-newpaper='blank']"); await p.waitForSelector("#editor .ProseMirror"); }
+  await p.waitForSelector(".hbtn[data-act='blank']");
+  await p.evaluate(() => document.querySelector(".hbtn[data-act='blank']").click()); // the dial may still be opening, and moving the button
+  await p.waitForSelector("#editor .ProseMirror");
   await p.fill("#ptitle", title);
   await p.click("#editor .ProseMirror");
   await p.keyboard.type("Prices rise when supply falls.");
