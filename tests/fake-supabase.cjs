@@ -13,7 +13,7 @@ class FakeSupabase {
     const body = b.subarray(at), payload = b[6] === 1 ? JSON.parse(body.toString("utf8") || "{}") : body;
     return [jr || null, ref || null, topic, "broadcast", { type: "broadcast", event, payload, ...(meta ? JSON.parse(meta) : {}) }];
   }
-  constructor() { this.rows = { notes: new Map(), markers: new Map(), courses: new Map() }; this.profiles = new Map(); this.gen = new Map(); this.seq = 0; this.down = false; this.calls = []; this.beforePush = null; this.refuse = new Set(); this.more = null; this.broadcasts = []; this.sockets = new Set(); this.pcId = 0; this.canSee = () => true; this.files = null; this.fileLimits = { each: 20971520, student: 52428800 }; this.slow = 0; }
+  constructor() { this.rows = { notes: new Map(), markers: new Map(), courses: new Map() }; this.profiles = new Map(); this.gen = new Map(); this.seq = 0; this.down = false; this.calls = []; this.beforePush = null; this.refuse = new Set(); this.more = null; this.broadcasts = []; this.sockets = new Set(); this.pcId = 0; this.canSee = () => true; this.files = null; this.fileLimits = { each: 20971520, student: 52428800 }; this.slow = 0; this.metadata = new Map(); }
   /** Turns on PDFs kept online, as running supabase/migrations/20261224_pdf_files.sql does. `files` is path -> bytes. */
   switchFilesOn() { this.files ||= new Map(); }
   used(uid) { return [...(this.files || [])].filter(([k]) => k.startsWith(uid + "/")).reduce((n, [, b]) => n + b.length, 0); }
@@ -22,6 +22,8 @@ class FakeSupabase {
     const now = Math.floor(Date.now() / 1000);
     return { access_token: `tok-${uid}`, refresh_token: `ref-${uid}`, token_type: "bearer", expires_in: 3600, expires_at: now + 3600, user: { id: uid, aud: "authenticated", role: "authenticated", email: `${uid.slice(-4)}@test.edu` } };
   }
+  /** A token shaped like Supabase's, which supabase-js reads when one arrives in the address. */
+  static jwt(uid) { const part = o => Buffer.from(JSON.stringify(o)).toString("base64url"), now = Math.floor(Date.now() / 1000); return `${part({ alg: "HS256", typ: "JWT" })}.${part({ sub: uid, iat: now, exp: now + 3600 })}.${Buffer.from("sig").toString("base64url")}`; }
   /** Sends a database change to Realtime listeners, as the server would after a write. */
   push(table, type, record, old = {}) {
     for (const { ws, joins } of this.sockets) for (const j of joins) {
@@ -31,7 +33,8 @@ class FakeSupabase {
     }
   }
   listening(table) { return [...this.sockets].some(s => s.joins.some(j => j.pc.some(f => f.table === table))); }
-  userOf(req) { const m = /Bearer tok-([\w-]+)/.exec(req.headers()["authorization"] || ""); return m ? m[1] : null; }
+  userOf(req) { return FakeSupabase.who((req.headers()["authorization"] || "").replace("Bearer ", "")); }
+  static who(t) { const m = /^tok-([\w-]+)$/.exec(t); if (m) return m[1]; try { return JSON.parse(Buffer.from(t.split(".")[1], "base64url")).sub || null; } catch { return null; } }
   all(kind, uid) { return [...this.rows[kind].values()].filter(r => r.user_id === uid); }
   pushRows(uid, kind, rows) {
     return rows.map(r => {
@@ -71,7 +74,7 @@ class FakeSupabase {
         let m; try { m = typeof raw === "string" ? JSON.parse(raw) : FakeSupabase.unpack(raw); } catch { return; }
         const [jr, ref, topic, event, payload] = Array.isArray(m) ? m : [m.join_ref, m.ref, m.topic, m.event, m.payload];
         const reply = response => ws.send(JSON.stringify([jr, ref, topic, "phx_reply", { status: "ok", response }]));
-        const tok = t => { const x = /^tok-([\w-]+)$/.exec(t || ""); return x ? x[1] : null; };
+        const tok = t => FakeSupabase.who(t || "");
         if (event === "phx_join") {
           const pc = (payload?.config?.postgres_changes || []).map(f => ({ ...f, id: ++this.pcId }));
           sock.joins = sock.joins.filter(j => j.topic !== topic);
@@ -98,6 +101,24 @@ class FakeSupabase {
         return route.fulfill({ json: FakeSupabase.session(this.codeUser) });
       }
       if (url.pathname === "/auth/v1/otp") this.otp = JSON.parse(req.postData() || "{}"); // what a sign-in email request carried
+      // Google: `google` is the project's switch, `googleUser` who picks an account there (null = they cancel). Google's own
+      // page is skipped: /authorize goes straight back to the app the way Supabase's callback does.
+      if (url.pathname === "/auth/v1/settings") return route.fulfill({ json: { external: { email: true, google: !!this.google } } });
+      if (url.pathname === "/auth/v1/authorize") {
+        this.authorize = Object.fromEntries(url.searchParams);
+        const back = url.searchParams.get("redirect_to");
+        if (this.googleUser === undefined) return route.fulfill({ contentType: "text/html", body: "<h1>Google's page</h1>" });
+        const s = this.googleUser && FakeSupabase.session(this.googleUser);
+        const hash = s ? new URLSearchParams({ access_token: FakeSupabase.jwt(this.googleUser), expires_at: s.expires_at, expires_in: 3600, provider_token: "goog", refresh_token: s.refresh_token, token_type: "bearer" })
+          : new URLSearchParams({ error: "access_denied", error_description: "The user denied the request" });
+        return route.fulfill({ contentType: "text/html", body: `<script>location.replace(${JSON.stringify(back + "/#" + hash)})</script>` });
+      }
+      if (url.pathname === "/auth/v1/user") {
+        const who = uid || this.codeUser;
+        const u = { ...FakeSupabase.session(who).user, user_metadata: this.metadata.get(who) || {} };
+        if (req.method() === "PUT") { this.metadata.set(who, { ...u.user_metadata, ...JSON.parse(req.postData()).data }); u.user_metadata = this.metadata.get(who); }
+        return route.fulfill({ json: u });
+      }
       if (url.pathname.startsWith("/auth/v1/")) return route.fulfill({ json: {} });
       const json = (b, status = 200) => route.fulfill({ status, json: b, headers: { "content-type": "application/json" } });
       // functions granted to anon in the real schema (send_feedback) can be called without signing in, if a test opts in

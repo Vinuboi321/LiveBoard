@@ -46,6 +46,7 @@ const html = `<!doctype html>
 <h2>Fonts</h2>
 <ul>
   <li><b>Bricolage Grotesque</b>, <b>Literata</b> and <b>JetBrains Mono</b>, under the <a href="https://openfontlicense.org" rel="noopener">SIL Open Font License 1.1</a>, bundled from Fontsource.</li>
+  <li><b>Google Sans</b>, only the letters on the Sign in with Google button, under the same licence, from Fontsource.</li>
 </ul>
 
 <h2>Reading handwriting and scanned pages</h2>

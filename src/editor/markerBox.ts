@@ -9,6 +9,9 @@ import { $, agoLong, armButton, DAY, debounce, esc, htmlText, keyScroll, toast }
 import { repaintAll, setOpenMarker } from "./extensions";
 import { GOT, inkState, inkVars, sealSVG, TYPE_NAME, type InkState } from "./markerInk";
 import { getRole } from "../role";
+import type { Job } from "../afterSignIn";
+import { bindSignIn, signInHTML } from "../signInForm";
+import { signedOut } from "../sync";
 import { ownQuestion, recallable, recallText } from "../study";
 import { openFocus } from "../session";
 import { applyFormat, type Fmt, contextAround, insertOutput, pdfLayer, removeMarkerFromDoc, reattachAtEnd, restoreOutput, scrollToOutput } from "./ops";
@@ -88,6 +91,48 @@ export const runIntent = (said: string) => run(said);
 export const takePendingOpen = () => { const p = pendingOpen; pendingOpen = null; return p; };
 function takeReopenTab() { const t = reopenTab; reopenTab = null; return t; }
 export const setPendingOpen = (id: string) => { pendingOpen = id; };
+
+/* Asking for AI while signed out: the sign-in form shows right there in the card, and what was asked for carries on
+   once they're back (src/afterSignIn.ts). A question is saved in the marker first, like any other. */
+let wants: { id: string; job: Job } | null = null; // a page or a recall question that needs an account
+const notNow = new Set<string>(); // questions they'd rather leave for later
+let resume: { id: string; job: Job } | null = null;
+let signEl: HTMLElement | null = null; // kept while the card redraws, so a half-typed email stays
+/** Opens this marker with its note, and does what it was asked before signing in. */
+export function resumeMarker(id: string, job?: Job) { pendingOpen = id; resume = job ? { id, job } : null; }
+const unanswered = (m: Marker) => { const t = m.thread.filter(x => !(x.role === "self" && x.text.startsWith("✎"))).at(-1); return t?.role === "user" ? t : null; };
+function wanted(m: Marker): Job | null {
+  if (!signedOut() || aiOn === false) return null;
+  if (tab === "ask") { const q = unanswered(m); return q && !notNow.has(m.id + q.at) ? { kind: "ask", text: q.text } : null; }
+  const job = wants?.id === m.id ? wants.job : null;
+  return job && ((job.kind === "page" && tab === "expand") || (job.kind === "recall" && tab === "recall")) ? job : null;
+}
+/** The place in the card where the form goes, if something here is waiting for an account. */
+const signSlot = (m: Marker) => (wanted(m) ? `<div id="mSign"></div>` : "");
+function bindSign(m: Marker) {
+  const slot = ws && $("#mSign", ws), job = wanted(m);
+  if (!slot || !job) { signEl = null; return; }
+  const key = m.id + JSON.stringify(job);
+  if (signEl?.dataset.key !== key) {
+    signEl = document.createElement("div");
+    signEl.className = "msign"; signEl.dataset.key = key;
+    signEl.innerHTML = `<h3>${{ ask: "Sign in for the answer", page: "Sign in to have the page written", recall: "Sign in for a better question" }[job.kind]}</h3>
+      <p class="sub">${{ ask: "Your question is saved, and answered as soon as you're back.", page: "It's written as soon as you're back.", recall: "It's written as soon as you're back." }[job.kind]}</p>
+      ${signInHTML()}<button class="textlink" type="button" id="msNo">${job.kind === "page" ? "Start the page from the passage instead" : "Not now"}</button>`;
+    bindSignIn(signEl, () => ({ note: m.noteId, marker: m.id, job }));
+    $("#msNo", signEl)!.onclick = () => {
+      if (job.kind === "ask") { const q = unanswered(state.markers.get(m.id) || m); if (q) notNow.add(m.id + q.at); }
+      wants = null;
+      if (job.kind === "page") void expandToPage(job.paper, false); else render();
+    };
+  }
+  slot.replaceWith(signEl);
+}
+async function carryOn(job: Job) {
+  if (aiOn === null) { aiOn = (await aiHealth()).ai; render(); }
+  if (!aiOn) return;
+  if (job.kind === "ask") void run(job.text); else if (job.kind === "page") void expandToPage(job.paper); else if (ws) $("#rcGen", ws)?.click();
+}
 aiHealth().then(h => { aiOn = h.ai; if (ws) render(); });
 
 let opener: HTMLElement | null = null; // focus returns here when the card closes
@@ -120,6 +165,9 @@ export function openBox(id: string, anchorEl?: Element | null, startTab?: Tab) {
   current = m;
   lastCalc = "";
   moved = false;
+  const job = resume?.id === id ? resume.job : null;
+  resume = null;
+  if (job) startTab = job.kind === "page" ? "expand" : job.kind;
   tab = startTab || takeReopenTab() || (!m.text ? "write" : m.thread.length || m.type !== "question" ? "ask" : "ask");
   ws = document.createElement("aside");
   ws.className = "mws";
@@ -131,6 +179,7 @@ export function openBox(id: string, anchorEl?: Element | null, startTab?: Tab) {
   render();
   revealPin(id);
   placeCard(anchorEl && anchorEl.isConnected ? anchorEl : pinEl(id));
+  if (job) void carryOn(job);
   // on phones, focusing a field would pop the keyboard over the note; let the student tap in when ready
   if (matchMedia("(pointer: fine)").matches) setTimeout(() => (ws?.querySelector<HTMLElement>("[data-autofocus]"))?.focus({ preventScroll: true }), 40);
 }
@@ -336,6 +385,7 @@ function render() {
     </div>`;
   bindCommon();
   bindTab();
+  bindSign(m);
   keyScroll(ws.querySelector(".wsanchor blockquote"));
   spinArc(arcWas);
   // the tab underline slides from where it was; a new tab's content steps in from the side you moved toward
@@ -468,7 +518,7 @@ function body(): string {
     case "ask": {
       const items = m.thread.map((t, i) => [t, i] as [ThreadMsg, number]).filter(([t]) => !(t.role === "self" && t.text.startsWith("✎")));
       const ctx = contextAround(m.id);
-      return `${threadHTML(items)}
+      return `${threadHTML(items)}${signSlot(m)}
         ${aiOn === false ? `<div class="wsnote off">AI isn't available. You can still save a question and answer it yourself, or try “make this a list” or “remind me Friday”.</div>` : ""}
         <div class="tchips sugg ${items.length ? "compact" : ""}">${contextActions(m).map(s => `<button data-q="${esc(s)}">${esc(s)}</button>`).join("")}</div>
         <form id="aForm" class="askform">
@@ -483,6 +533,7 @@ function body(): string {
         <div class="papers" role="group" aria-label="Paper for the new page">
           ${PAPERS.map(([k, label]) => `<button class="paperpick" data-paper="${k}" ${busy ? "disabled" : ""}><span class="sw ${k}" aria-hidden="true"></span><b>${label}</b></button>`).join("")}
         </div>
+        ${signSlot(m)}
         ${pages.length ? `<div class="wslabel">Pages from this marker</div><div class="mpages">${pages.map(p => `<button class="mpage" data-page="${p.id}"><span class="sw ${p.paper || "blank"}" aria-hidden="true"></span><span>${esc(p.title)}</span><span class="go">↗</span></button>`).join("")}</div>` : ""}
         <h3 class="sec2">Or write it into this note</h3><p class="sub">Builds an outline from this passage and what you've saved.</p>
         ${aiBanner("Written into your note under this point, tinted until you keep it.", "Without AI, this uses a template filled from your notes.")}
@@ -527,7 +578,7 @@ function body(): string {
         <label class="check"><input type="checkbox" id="rcOn" ${m.recallOff ? "" : "checked"}> Include this marker in daily recall</label>
         <label class="wslabel" for="rcQ">Question</label><textarea id="rcQ" rows="2" data-autofocus placeholder="${m.text ? esc(recallText({ ...m, recallQ: null, recallA: null }).q) : ""}">${esc(q)}</textarea>
         <label class="wslabel" for="rcA">Answer to reveal</label><textarea id="rcA" rows="3">${esc(a)}</textarea>
-        ${aiOn ? `<button class="textlink" id="rcGen">✦ Write a better question with AI</button>` : ""}
+        ${aiOn ? `<button class="textlink" id="rcGen">✦ Write a better question with AI</button>` : ""}${signSlot(m)}
         <div class="wslabel">How well you know it</div>
         <div class="mastery" role="group" aria-label="How well you know this">${MASTERY.map((l, i) => `<button data-m="${i}" aria-pressed="${m.mastery === i}">${l}</button>`).join("")}</div>
         <div class="wslabel">Next review: ${m.due <= Date.now() ? "due now" : new Date(m.due).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</div>
@@ -879,6 +930,7 @@ function bindTab() {
       update({ due: at, recallOff: false });
     });
     $("#rcGen", ws)?.addEventListener("click", async () => {
+      if (signedOut()) { wants = { id: m.id, job: { kind: "recall" } }; render(); showSign(); return; }
       const n = note(m.noteId), ctx = contextAround(m.id);
       try {
         const r = await askMarker({ action: "recall", passage: m.text, before: ctx.before, after: ctx.after, note: ctx.note, title: n?.title || "", course: courseName(n?.courseId), thread: m.thread });
@@ -889,6 +941,7 @@ function bindTab() {
 }
 
 /* ---------- actions ---------- */
+const showSign = () => signEl?.scrollIntoView({ block: "start" });
 async function addToNote(i: number) {
   if (!current) return;
   const t = current.thread[i];
@@ -901,14 +954,15 @@ async function addToNote(i: number) {
 const PAPERS: [Paper, string][] = [["ruled", "Lined"], ["blank", "Blank"], ["graph", "Graph"], ["dotted", "Dotted"]];
 /** Expand → a new page on the chosen paper, attached to this marker (it lists the page; the page links back). With AI,
     the page is written in full from the passage and the note around it; without, it starts from the passage. */
-async function expandToPage(paper: Paper) {
+async function expandToPage(paper: Paper, ai = true) {
   if (!current || busy) return;
+  if (ai && aiOn && signedOut()) { wants = { id: current.id, job: { kind: "page", paper } }; render(); showSign(); return; }
   const m = current, src = note(m.noteId);
   const topic = (m.text || m.draft || "").replace(/\s+/g, " ").trim();
   const short = topic.length > 70 ? topic.slice(0, 70).replace(/\s+\S*$/, "") + "…" : topic;
   let title = short || "New page", body = "";
   const quote = topic ? `<blockquote><p>${esc(topic.slice(0, 1500))}</p></blockquote>` : "";
-  if (aiOn) {
+  if (aiOn && ai) {
     busy = true; render();
     toast("Writing the page…", 15000);
     try {
@@ -1028,15 +1082,23 @@ async function run(said: string) {
     return;
   }
   const n = note(start.noteId), ctx = contextAround(id);
-  const withUser: Marker = { ...start, thread: [...start.thread, msg("user", said)] };
+  // asked before signing in: it's already in the marker, waiting
+  const waiting = unanswered(start), q = waiting?.text === said ? waiting : msg("user", said);
+  const withUser: Marker = q === waiting ? start : { ...start, thread: [...start.thread, q] };
   await putMarker(withUser);
   if (current?.id === id) current = withUser;
+  if (signedOut()) {
+    notNow.delete(id + q.at);
+    repaintAll();
+    if (current?.id === id) { tab = "ask"; render(); showSign(); }
+    return;
+  }
   busy = true;
   render();
   let reply: ThreadMsg;
   let patch: Partial<Marker> = {};
   try {
-    const res = await askMarker({ intent: said, passage: withUser.text, before: ctx.before, after: ctx.after, note: ctx.note, title: n?.title || "", course: courseName(n?.courseId), thread: withUser.thread.slice(0, -1) });
+    const res = await askMarker({ intent: said, passage: withUser.text, before: ctx.before, after: ctx.after, note: ctx.note, title: n?.title || "", course: courseName(n?.courseId), thread: withUser.thread.slice(0, withUser.thread.indexOf(q)) });
     let result: string | null = null;
     if (res.calc) { try { result = await evaluate(res.calc); } catch { result = null; } }
     reply = msg("marker", res.markdown, { sources: res.sources || [], sourcePassage: withUser.text.slice(0,1500), calc: res.calc && result ? res.calc : null, result });

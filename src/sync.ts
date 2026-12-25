@@ -3,6 +3,7 @@ import Dexie from "dexie";
 import { cleanDeadlines, mergeDeadlines, sameDeadlines } from "./deadlines";
 import { ack, ANON_DB, applyRemote, applyRemoteMeta, block, blockAll, blockedCount, db, dbNameFor, type Kind, openDb, outboxRows, pendingCount, putCourse, putLocalMeta, putMarker, putMeta, putNote, requeueAll, setWriteHook, state, deleteLocalDb } from "./store";
 import type { DayProgress, Course, Marker, MarkerType, Meta, Note, ThreadMsg } from "./types";
+import { ACCOUNTS } from "./pilot";
 import { $, deviceId, uid } from "./util";
 
 /*
@@ -13,6 +14,12 @@ import { $, deviceId, uid } from "./util";
 */
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+/** What the address said when the page opened, read before supabase-js tidies it: a sign-in that went wrong, or one that came from Google. */
+export const landed = (() => {
+  const p = new URLSearchParams(location.hash.slice(1)), q = new URLSearchParams(location.search);
+  const failed = p.has("error_description") || q.has("error_description");
+  return { failed, expired: failed && (p.get("error_code") || q.get("error_code")) === "otp_expired", cancelled: failed && (p.get("error") || q.get("error")) === "access_denied", google: p.has("provider_token") };
+})();
 export const sb: SupabaseClient | null = URL_ && KEY ? createClient(URL_, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
 export const syncConfigured = () => !!sb;
 export const storageUrl = URL_ && KEY ? { url: `${URL_}/storage/v1`, key: KEY } : null;
@@ -22,8 +29,11 @@ export const fileHooks = { synced: (_pulled: boolean): void => {}, flush: async 
 let session: Session | null = null;
 export const currentUser = () => session?.user ?? null;
 let known: () => void = () => {};
+let settled = false;
 /** Settles once start-up has asked supabase-js whether anyone is signed in (or there are no accounts here). */
-export const sessionKnown = new Promise<void>(r => { known = r; });
+export const sessionKnown = new Promise<void>(r => { known = () => { settled = true; r(); }; });
+/** Accounts are on here and it's certain nobody is signed in, so signing in is something to offer. */
+export const signedOut = () => !!sb && ACCOUNTS && settled && !session && !state.owner;
 export const authToken = () => session?.access_token ?? null;
 
 let pushTimer: number | undefined;
@@ -125,6 +135,8 @@ export async function claimSignedOutNotes(move: boolean) {
     const welcome = meta?.welcomeId ? await anon.notes.get(meta.welcomeId) : null;
     const skip = new Set<string>(welcome && welcome.updatedAt - welcome.createdAt < 5000 ? [welcome.id] : []);
     await copyBetween(anon, db.name, { skipNotes: skip });
+    // what this device already asked or remembers comes along, so the account doesn't ask again
+    if (meta?.courseAsked || meta?.lastPaper) await putLocalMeta({ courseAsked: state.meta.courseAsked || meta.courseAsked, lastPaper: state.meta.lastPaper || meta.lastPaper });
     await anon.transaction("rw", [anon.notes, anon.markers, anon.courses, anon.outbox, anon.files], async () => {
       await Promise.all([anon.notes.clear(), anon.markers.clear(), anon.courses.clear(), anon.outbox.clear(), anon.files.clear()]);
     });
@@ -422,7 +434,8 @@ export async function initSync(h: Hooks): Promise<boolean> {
     if (event === "SIGNED_OUT") { void switchTo(null); return; }
     if ((event === "SIGNED_IN" || event === "INITIAL_SESSION") && s && s.user.id !== state.owner) { void switchTo(s.user.id); return; }
   });
-  addEventListener("online", () => { void pull().then(push); });
+  void keepAgreement();
+  addEventListener("online", () => { void keepAgreement(); void pull().then(push); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void pull(); else void push(); });
   addEventListener("pagehide", () => { void push(); });
   if (!canSync()) return false;
@@ -432,12 +445,14 @@ export async function initSync(h: Hooks): Promise<boolean> {
 }
 
 /** The version of the Terms and Privacy Policy someone agrees to at sign-in (public/terms.html, public/privacy.html). */
-export const TERMS_VERSION = "2026-12-24";
+export const TERMS_VERSION = "2026-12-25";
+const agreement = () => ({ terms_version: TERMS_VERSION, terms_agreed_at: new Date().toISOString(), age_13_plus: true });
+const MUST_AGREE = "Tick the box to say you're 13 or older and agree to the Terms and Privacy Policy.";
 export async function signIn(email: string, agreed = false) {
   if (!sb) throw new Error("Accounts aren't set up on this server yet.");
-  if (!agreed) throw new Error("Tick the box to say you're 13 or older and agree to the Terms and Privacy Policy.");
+  if (!agreed) throw new Error(MUST_AGREE);
   // kept with a new account (Supabase stores `data` as the user's metadata when it creates them): when they agreed, and to which version
-  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin, data: { terms_version: TERMS_VERSION, terms_agreed_at: new Date().toISOString(), age_13_plus: true } } });
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin, data: agreement() } });
   if (error) throw new Error(/rate|seconds/i.test(error.message) ? "Too many sign-in emails just now. Wait a minute and try again." : error.message);
 }
 /** The email also carries a code (6 to 8 digits, set in Supabase). Typing it signs in right here, which matters on iPad: links open in Safari,
@@ -447,6 +462,50 @@ export async function verifyCode(email: string, code: string) {
   const { error } = await sb.auth.verifyOtp({ email, token: code.replace(/\s/g, ""), type: "email" });
   if (error) throw new Error(/expired|invalid/i.test(error.message) ? "That code is wrong or has expired. Ask for a new email." : error.message);
   // the SIGNED_IN event reopens LiveBoard as this account
+}
+
+/* ---------- Sign in with Google ----------
+   Supabase's own Google sign-in, as a whole-page trip there and back (a popup can't get back into an app added to the
+   home screen). The button shows only while the project has Google turned on, which Supabase says publicly. Someone who
+   used the emailed code before and picks the same address at Google gets the same account: Supabase links them. */
+const GOOGLE_KEY = "lb-google", AGREED_KEY = "lb-agreed";
+/** What this device last heard, so the button is there at once the next time. */
+export const googleKnown = () => { try { return localStorage.getItem(GOOGLE_KEY) === "1"; } catch { return false; } };
+/** Asks Supabase whether Google sign-in is on. Unreachable: whatever was heard last. */
+export async function googleOn(): Promise<boolean> {
+  if (!sb || !URL_ || !KEY) return false;
+  try {
+    const r = await fetch(`${URL_}/auth/v1/settings`, { headers: { apikey: KEY }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return googleKnown();
+    const on = ((await r.json()) as { external?: { google?: boolean } }).external?.google === true;
+    try { if (on) localStorage.setItem(GOOGLE_KEY, "1"); else localStorage.removeItem(GOOGLE_KEY); } catch { /* storage blocked */ }
+    return on;
+  } catch { return googleKnown(); }
+}
+/** Leaves for Google. The page comes back signed in, as LiveBoard's front door. */
+export async function signInWithGoogle(agreed = false) {
+  if (!sb) throw new Error("Accounts aren't set up on this server yet.");
+  if (!agreed) throw new Error(MUST_AGREE);
+  if (!navigator.onLine) throw new Error("You're offline. Signing in needs a connection; your notes are saved here.");
+  if (!(await googleOn())) throw new Error("Google sign-in isn't available right now. Use your email instead.");
+  await hooks.beforeSwitch(); // the open note is saved before the page goes
+  // no scopes asked for: Supabase's own are the email address and basic profile. No access to anything else at Google.
+  const { data, error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } } });
+  if (error || !data.url) throw new Error(error?.message || "Couldn't reach Google. Try again.");
+  try { localStorage.setItem(AGREED_KEY, JSON.stringify(agreement())); } catch { /* storage blocked */ }
+  location.assign(data.url);
+}
+/** An emailed sign-in carries the agreement with it; Google's can't, so it's added to the account once it's back. */
+async function keepAgreement() {
+  try {
+    const kept = localStorage.getItem(AGREED_KEY);
+    if (!kept || !sb || !session) return;
+    if (!session.user.user_metadata?.terms_version) {
+      const { error } = await sb.auth.updateUser({ data: JSON.parse(kept) as Record<string, unknown> });
+      if (error) return; // tried again when next online or opened
+    }
+    localStorage.removeItem(AGREED_KEY);
+  } catch (e) { console.warn("agreement", e); }
 }
 
 /**

@@ -20,7 +20,9 @@ import { whereItLives } from "./pdfSync";
 import { classroomUrl, openSettings } from "./settings";
 import { openSearch } from "./search";
 import { course, courseForNew, ensureStarterCourse, liveCourses, liveNotes, markersOf, newNote, note, onChange, openStore, putFile, putMarker, putMeta, putNote, state, deleteNote } from "./store";
-import { bootOwner, claimSignedOutNotes, initSync, migrateLegacyShared, push, signedOutNotes } from "./sync";
+import { bootOwner, claimSignedOutNotes, initSync, landed, migrateLegacyShared, push, signedOutNotes } from "./sync";
+import { type Place, takePlace } from "./afterSignIn";
+import { resumeMarker } from "./editor/markerBox";
 import { $, debounce, esc, htmlText, reducedMotion, toast } from "./util";
 import { UNTITLED } from "./noteName";
 import { newMarker } from "./store";
@@ -317,6 +319,8 @@ async function boot() {
   // Whose notes these are is settled before anything is shown, so one account's notes never flash up for another.
   await migrateLegacyShared().catch(e => console.warn("legacy move", e));
   const owner = await bootOwner();
+  const place = owner || landed.failed ? takePlace() : null; // where they were when they left to sign in
+  if (landed.failed) history.replaceState(null, "", location.pathname);
   await openStore(owner);
   // A signed-in account gets its starter note only once it's known to be empty, so each new device doesn't add another.
   if (!owner) await seedWelcome();
@@ -349,6 +353,11 @@ async function boot() {
   });
   addEventListener("hashchange", route);
   route();
+  if (landed.failed && !owner) {
+    // back from a sign-in that didn't happen: the same note, with everything still in it
+    if (place && note(place.note)) backTo({ ...place, job: undefined });
+    toast(landed.expired ? "That sign-in link has expired or was already used. Ask for a new email." : landed.cancelled ? "You didn't sign in. Your notes are still here." : "Signing in didn't work. Try again, or use your email.", 7000);
+  }
   // the marker tour: once, right after the welcome, for the notes side (src/tour.ts); Settings → Help replays it
   const tour = () => startTour({ openNote, goHome, later: tourLater });
   /** The first-run tour waits for the dial: it never opens over a page someone has started writing on. */
@@ -374,15 +383,26 @@ async function boot() {
   }).then(async pulled => {
     if (!owner) return;
     if (pulled && !state.meta.seeded) {
-      if (!liveNotes().length) { await seedWelcome(); refresh(); }
-      else await putMeta({ seeded: true });
+      // their own starter note, with a question in it, is waiting to be added: no second one
+      if (!liveNotes().length && !(place?.job && await signedOutNotes())) { await seedWelcome(); refresh(); }
+      else if (liveNotes().length) await putMeta({ seeded: true });
     }
-    await offerClaim();
+    if (landed.google && !place && /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && !matchMedia("(display-mode: standalone)").matches)
+      toast("You're signed in here, in the browser. In LiveBoard on your home screen, sign in with the emailed code.", 9000);
+    const here = place && (place.welcome && !place.job && !note(place.note) ? { ...place, note: state.meta.welcomeId || "" } : place);
+    if (here && note(here.note)) { backTo(here); await offerClaim(); }
+    else await offerClaim(place);
   }).catch(e => console.warn(e));
 }
 
+/** Back to the note they left to sign in, and to its marker, which carries on with what it had been asked. */
+function backTo(p: Place) {
+  if (p.marker && state.markers.get(p.marker)) resumeMarker(p.marker, p.job);
+  if (currentNote === p.note) void route(); else openNote(p.note);
+}
+
 /** First sign-in on a device with signed-out notes: ask before moving them into the account (the device may be shared). */
-async function offerClaim() {
+async function offerClaim(place?: Place | null) {
   const count = await signedOutNotes();
   if (!count) return;
   const bar = document.createElement("div");
@@ -394,7 +414,7 @@ async function offerClaim() {
   const done = async (move: boolean) => {
     bar.remove();
     await claimSignedOutNotes(move);
-    if (move) { await openStore(state.owner); void push(); refresh(); route(); toast(`Added ${count} note${count === 1 ? "" : "s"} to your account.`); }
+    if (move) { await openStore(state.owner); void push(); refresh(); if (place && note(place.note)) backTo(place); else route(); toast(`Added ${count} note${count === 1 ? "" : "s"} to your account.`); }
   };
   ($("#clYes", bar) as HTMLButtonElement).onclick = () => done(true);
   ($("#clNo", bar) as HTMLButtonElement).onclick = () => done(false);
