@@ -25,6 +25,9 @@ export interface Note {
   id: string;
   courseId: string;
   title: string;
+  /** The name LiveBoard gave this note from its first line. While `title` still matches, it keeps up with that line
+      (noteName.ts); a title the student typed never matches, so it is never changed. */
+  autoTitle?: string | null;
   kind: "lecture" | "blank";
   doc: unknown | null; // ProseMirror JSON
   html?: string | null; // initial HTML from an import, converted to doc on first open
@@ -163,6 +166,8 @@ export interface Meta {
   claimDeclined?: string[]; // accounts that chose to keep this device's signed-out notes separate
   gen?: number; // the account's server data generation this device last synced with (it changes when the online data is deleted)
   erasedAt?: number | null; // when this device found the account's online data had been deleted elsewhere
+  courseAsked?: boolean; // this device has asked which course the first real note is for (src/editor/askCourse.ts)
+  lastPaper?: Paper; // the paper picked last, for the next blank page on this device
   files?: { used: number; each: number; student: number } | null; // the server can keep PDFs: bytes used, and the most for one and for all
   focusLog?: FocusEntry[]; // finished Focus sessions, kept on this device (not uploaded)
   /** Per day: recall answers marked Got it and Again, and Focus minutes. Synced (a parent who's allowed sees these

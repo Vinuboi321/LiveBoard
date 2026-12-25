@@ -103,7 +103,7 @@ const POPS = ".themepop, .rvpop, .notemenu, .markmenu, .clist, .fbpop, .lbpop, .
 async function menus(b, width, height, note) {
   const where = `${note ? "on a note" : "on home"} at ${width}x${height}`, { ctx, p } = await open(b, BASE, width, height);
   if (note) {
-    await p.evaluate(() => document.querySelector(".hbtn[data-act='blank']").click()); await p.waitForSelector("[data-newpaper='blank']"); await p.evaluate(() => document.querySelector("[data-newpaper='blank']").click());
+    await p.evaluate(() => document.querySelector(".hbtn[data-act='blank']").click());
     await p.waitForSelector("#editor .ProseMirror"); await p.waitForTimeout(500);
     if (!(await p.isVisible("#fbHlMore"))) { await p.evaluate(() => document.querySelector("#toolsBtn").click()); await p.waitForTimeout(200); await p.evaluate(() => { const m = document.querySelector("#markMenu"); if (!m.hidden) document.querySelector("#markTools").click(); }); }
     await p.evaluate(() => { document.querySelector(".inkbar").hidden = false; }); // the pen's bar, as writing brings it up
