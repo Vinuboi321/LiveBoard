@@ -19,6 +19,18 @@ Secrets go only in Vercel's environment variables. Anything starting with `VITE_
 3. Check in **Authentication → Policies** that `notes`, `markers`, `courses` and `profiles` have only a read policy (writes go through `push_rows` and `push_profile`), and that `recall_events` has no insert policy.
 4. Turn on Point-in-Time Recovery or daily backups (Supabase **Database → Backups**) before the pilot.
 
+## Switching on PDFs on every device
+
+Free, and nothing to buy. Do it after the app version that has `src/pdfSync.ts` is live.
+
+1. Open the project at supabase.com and choose **SQL Editor**, then **New query**.
+2. Paste all of `supabase/migrations/20261224_pdf_files.sql` and press **Run**. It should say "Success. No rows returned". Running it twice does no harm.
+3. Choose **Storage**. There should be a bucket called **pdfs**, and it must not say "Public".
+4. Sign in to LiveBoard on two devices with your own account. Import a PDF on one, wait half a minute, then open the note on the other: the pages should appear by themselves.
+5. Now and then, look at **Storage** under your organisation's **Usage** page. New files stop being taken at 900 MB of the free 1 GB; everything else keeps working. The free plan also allows 5 GB of downloads a month.
+
+To switch it off, in **Storage** empty and then delete the **pdfs** bucket: the app goes back to keeping PDFs on each device. When you delete someone's sign-in record by hand after an email request, also delete the folder named after their user id in **pdfs**: Supabase doesn't do that by itself.
+
 ## Sign-in email (required before any student can sign in)
 
 Supabase's built-in email only delivers to members of your Supabase team, and only 2 messages an hour. Students would never get a sign-in email.
@@ -80,7 +92,7 @@ Sources: [Supabase: Sign in with Google](https://supabase.com/docs/guides/auth/s
 ## Before real students use it
 
 - **Privacy notice.** Students' notes are stored in Supabase, and the parts of a note near a marker are sent to the AI provider (Anthropic, or DeepSeek, whose servers are in China) when they use AI. Say so in plain words, and say who to contact to delete data. Settings has "Delete my data from LiveBoard's servers"; you still need to delete the sign-in record yourself in **Authentication → Users**. If the pilot runs through a course, check with the instructor or the university about storing course material and student data.
-- **Lecture files.** Imported PDFs are kept only on the student's device and are never uploaded, but their page text is saved in the note and syncs. Ask the instructor before students import their slides.
+- **Lecture files.** Imported PDFs are kept on the student's device and, once online PDF storage is switched on (below), in a private copy only their account can open. Their page text is saved in the note and syncs either way. PowerPoint and Word files are turned into notes on the device; the file isn't kept, and the note (words and pictures) syncs. Ask the instructor before students import their slides.
 - **Custom domain.** If you put LiveBoard on your own domain, nothing changes in the app. If you point it at a self-hosted Supabase instead of `*.supabase.co`, add that address to `connect-src` in `vercel.json`.
 
 ## Release gates
@@ -130,7 +142,7 @@ Not yet checked, and worth doing before students rely on it: a real hosted Supab
 
 ## Known limits for the pilot
 
-- PDF notes show the real pages, but the PDF file stays on the device it was imported on; another device shows the page text, markers and cards and asks for the file once. Scanned PDFs have no selectable words (no OCR).
+- PDF notes show the real pages, but until online PDF storage is switched on the PDF file stays on the device it was imported on; another device shows the page text, markers and cards and asks for the file once. Scanned PDFs have no selectable words (no OCR).
 - Signing out while offline forgets the sign-in on that device but can't revoke the session on the server until the next online sign-out.
 - The leaderboard rewards answering recall, not getting it right; points are capped to one per marker per day.
 

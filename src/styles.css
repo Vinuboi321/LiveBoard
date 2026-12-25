@@ -168,6 +168,8 @@ header.top[data-fit~="snug"] .discussion-join { padding-inline: 5px; }
 
 #toast { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); background: var(--ink); color: var(--paper); padding: 9px 16px; border-radius: 99px; font-size: 13.5px; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: var(--z-toast); max-width: calc(100vw - 32px); text-align: center; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
+/* a lecture file held over the window (src/drop.ts) */
+body.filedrag::after { content: "Drop to bring it in as a note"; position: fixed; inset: 10px; z-index: var(--z-toast); display: grid; place-items: center; border: 2px dashed var(--cobalt); border-radius: 22px; background: color-mix(in srgb, var(--paper) 82%, transparent); color: var(--ink); font: 600 20px/1.3 var(--display); pointer-events: none; }
 .btn2.small { padding: 4px 10px; font-size: 12.5px; border-radius: 10px; }
 
 @media (max-width: 640px) {

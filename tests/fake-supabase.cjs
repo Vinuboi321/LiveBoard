@@ -13,7 +13,10 @@ class FakeSupabase {
     const body = b.subarray(at), payload = b[6] === 1 ? JSON.parse(body.toString("utf8") || "{}") : body;
     return [jr || null, ref || null, topic, "broadcast", { type: "broadcast", event, payload, ...(meta ? JSON.parse(meta) : {}) }];
   }
-  constructor() { this.rows = { notes: new Map(), markers: new Map(), courses: new Map() }; this.profiles = new Map(); this.gen = new Map(); this.seq = 0; this.down = false; this.calls = []; this.beforePush = null; this.refuse = new Set(); this.more = null; this.broadcasts = []; this.sockets = new Set(); this.pcId = 0; this.canSee = () => true; this.metadata = new Map(); }
+  constructor() { this.rows = { notes: new Map(), markers: new Map(), courses: new Map() }; this.profiles = new Map(); this.gen = new Map(); this.seq = 0; this.down = false; this.calls = []; this.beforePush = null; this.refuse = new Set(); this.more = null; this.broadcasts = []; this.sockets = new Set(); this.pcId = 0; this.canSee = () => true; this.files = null; this.fileLimits = { each: 20971520, student: 52428800 }; this.slow = 0; this.metadata = new Map(); }
+  /** Turns on PDFs kept online, as running supabase/migrations/20261224_pdf_files.sql does. `files` is path -> bytes. */
+  switchFilesOn() { this.files ||= new Map(); }
+  used(uid) { return [...(this.files || [])].filter(([k]) => k.startsWith(uid + "/")).reduce((n, [, b]) => n + b.length, 0); }
   genOf(uid) { return this.gen.get(uid) || 0; }
   static session(uid) {
     const now = Math.floor(Date.now() / 1000);
@@ -45,6 +48,19 @@ class FakeSupabase {
       }
       return { id: r.id, status: base === null ? "stale" : "conflict", rev: cur.rev, data: cur.data, deleted: cur.deleted };
     });
+  }
+  /** Storage, with the migration's rules: your own folder only, a PDF one of your notes shows, 20 MB each, 50 MB in all. */
+  async storage(route, req, at, uid, json) {
+    if (!this.files) return json({ statusCode: "404", error: "Bucket not found" }, 400);
+    if (at === "list/pdfs") { const { prefix } = JSON.parse(req.postData()); return json(prefix.replace(/\/$/, "") !== uid ? [] : [...this.files.keys()].filter(k => k.startsWith(uid + "/")).map(k => ({ name: k.split("/")[1], id: k }))); }
+    if (at === "pdfs" && req.method() === "DELETE") { const gone = JSON.parse(req.postData()).prefixes.filter(k => k.startsWith(uid + "/") && this.files.delete(k)); return json(gone.map(name => ({ name }))); }
+    const name = at.replace(/^(authenticated\/)?pdfs\//, ""), mine = name.startsWith(uid + "/");
+    if (req.method() === "GET") return mine && this.files.has(name) ? (this.slow && await new Promise(r => setTimeout(r, this.slow)), route.fulfill({ body: this.files.get(name), contentType: "application/pdf" })) : json({ statusCode: "404", error: "not_found" }, 400);
+    const body = req.postDataBuffer() || Buffer.alloc(0), id = name.split("/")[1]?.replace(".pdf", "");
+    if (this.files.has(name)) return json({ statusCode: "409", error: "Duplicate" }, 400);
+    if (!mine || body.length > this.fileLimits.each || this.used(uid) >= this.fileLimits.student || !this.all("notes", uid).some(r => !r.deleted && r.data.pdf?.fileId === id)) return json({ statusCode: "403", error: "Unauthorized" }, 400);
+    this.files.set(name, body);
+    return json({ Key: "pdfs/" + name });
   }
   async attach(page) {
     // Realtime: enough of the Phoenix protocol (vsn 2.0.0, array frames) for postgres_changes and broadcast. `push` sends
@@ -117,7 +133,7 @@ class FakeSupabase {
         this.gen.set(uid, this.genOf(uid) + 1);
         return json(this.genOf(uid));
       }
-      if (url.pathname === "/rest/v1/rpc/sync_state") return json({ gen: this.genOf(uid) });
+      if (url.pathname === "/rest/v1/rpc/sync_state") return json({ gen: this.genOf(uid), ...(this.files ? { files: { used: this.used(uid), ...this.fileLimits } } : {}) });
       if (url.pathname === "/rest/v1/rpc/push_profile") {
         const { p_data, p_gen } = JSON.parse(req.postData() || "{}");
         if (p_gen !== this.genOf(uid)) return json({ status: "erased" });
@@ -133,6 +149,7 @@ class FakeSupabase {
         if (p_gen !== this.genOf(uid)) return json(p_rows.map(r => ({ id: r.id, status: "erased" })));
         return json(this.pushRows(uid, p_kind, p_rows));
       }
+      if (url.pathname.startsWith("/storage/v1/object")) return this.storage(route, req, url.pathname.replace("/storage/v1/object/", ""), uid, json);
       const kind = url.pathname.replace("/rest/v1/", "");
       if (kind === "profiles") {
         if (req.method() === "GET") return json(this.profiles.has(uid) ? [{ data: this.profiles.get(uid) }] : []);

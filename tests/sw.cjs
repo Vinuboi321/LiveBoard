@@ -23,6 +23,13 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
     const isClassroom = await p.waitForSelector(".lb-top", { timeout: 15000 }).then(() => true, () => false);
     ok(isClassroom && await p.evaluate(() => !!navigator.serviceWorker.controller), `/${q} opens the classroom with the offline cache in charge`);
   }
+  // with no internet, a PowerPoint nobody has opened on this device before can still be imported
+  const O = require("./helpers/office.cjs");
+  await p.goto(BASE);
+  await p.waitForSelector("#dial");
+  await ctx.setOffline(true);
+  await p.setInputFiles("#fileIn", { name: "Offline.pptx", mimeType: "", buffer: O.pptx([{ title: "Read offline" }]) });
+  ok(await p.waitForFunction(() => /1 · Read offline/.test(document.querySelector("#editor")?.textContent || ""), null, { timeout: 15000 }).then(() => true, () => false), "a PowerPoint can be imported offline, the first time");
   await b.close();
   if (errs.length) { console.log("\nFAILURES:\n" + errs.join("\n")); process.exit(1); }
   console.log("\nsw: all passed");

@@ -24,7 +24,7 @@ class LiveBoardDB extends Dexie {
   courses!: Table<Course, string>;
   meta!: Table<Meta, string>;
   outbox!: Table<OutboxRow, string>;
-  /** Imported PDFs. Local only: never in the outbox, never uploaded. Lives in the account's own database, so it goes
+  /** Imported PDFs. Never in the outbox; pdfSync.ts copies them to the account when the server can keep them. Lives in the account's own database, so it goes
       with that account's notes (and is deleted with them). */
   files!: Table<PdfFile, string>;
   constructor(name: string) {
@@ -394,7 +394,7 @@ export async function newNote(courseId: string, title: string, kind: Note["kind"
 /** A PDF note's page text, for search, related notes and AI context. */
 export const pdfPlain = (pdf: NotePdf) => pdf.text.map((t, i) => `[Page ${i + 1}]\n${t}`).join("\n\n");
 
-/* ---------- PDF files (this device only) ---------- */
+/* ---------- PDF files on this device ---------- */
 export async function putFile(f: PdfFile) { await db.files.put(f); }
 export async function getFile(id: string) { return db.files.get(id); }
 /** Delete a PDF once no remaining note on this device shows it. */

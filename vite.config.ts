@@ -57,8 +57,8 @@ export default defineConfig({
       workbox: {
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//, /^\/(privacy|terms|cookies|delete-account|licenses)\.html/, /^\/classroom\.html(?:[?#]|$)/], // the classroom is its own page, with or without ?view=…
-        // Precache the app shell plus the calculator and PDF import, so they work offline on first use; diagrams are cached once used.
-        globPatterns: ["index.html", "classroom.html", "assets/classroom-*.{js,css}", "assets/feedbackForm-*.{js,css}", "assets/index-*.{js,css}", "assets/main-*.{js,css}", "assets/mathWorker-*.js", "assets/pdf-*.js", "assets/pdf.worker.min-*.mjs", "*.{svg,png,webmanifest}", "icons/*.png", "assets/*-latin-*.woff2"],
+        // Precache the app shell plus the calculator and PDF, PowerPoint and Word import, so they work offline on first use; diagrams are cached once used.
+        globPatterns: ["index.html", "classroom.html", "assets/classroom-*.{js,css}", "assets/feedbackForm-*.{js,css}", "assets/index-*.{js,css}", "assets/main-*.{js,css}", "assets/mathWorker-*.js", "assets/pdf-*.js", "assets/office-*.js", "assets/pdf.worker.min-*.mjs", "*.{svg,png,webmanifest}", "icons/*.png", "assets/*-latin-*.woff2"],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         runtimeCaching: [
           { urlPattern: ({ url }) => url.pathname.startsWith("/assets/"), handler: "CacheFirst", options: { cacheName: "liveboard-assets", expiration: { maxEntries: 300 } } }
@@ -72,5 +72,5 @@ export default defineConfig({
   },
   build: artifact
     ? { target: "es2022", outDir: previewDemo ? "dist" : artifactPage === "classroom" ? "dist-artifact-classroom" : "dist-artifact", cssCodeSplit: false, assetsInlineLimit: 100_000_000, modulePreload: false, chunkSizeWarningLimit: 99999, rollupOptions: { ...(artifactPage === "classroom" ? { input: "classroom.html" } : {}), output: { inlineDynamicImports: true } } }
-    : { target: "es2022", chunkSizeWarningLimit: 1600, rollupOptions: { input: { main: "index.html", classroom: "classroom.html" } } }
+    : { target: "es2022", chunkSizeWarningLimit: 1600, rollupOptions: { input: { main: "index.html", classroom: "classroom.html" }, output: { chunkFileNames: c => (c.facadeModuleId?.endsWith("/src/office/index.ts") ? "assets/office-[hash].js" : "assets/[name]-[hash].js") } } }
 });
