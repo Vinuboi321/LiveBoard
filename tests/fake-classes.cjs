@@ -30,6 +30,12 @@ class FakeClasses {
         this.classes.set(id, { id, name: name_, code, kind: "teacher", owner: uid, teacher: String(b.p_teacher || "").trim().slice(0, 40) || null, created: Date.now() });
         return [{ id, code }];
       }
+      case "create_class": { // a study group, made from a course in Settings; whoever makes it is in it
+        const id = crypto.randomUUID(), code = this.code();
+        this.classes.set(id, { id, name: String(b.p_name || "").trim().slice(0, 60), code, kind: "study", owner: uid, teacher: null, created: Date.now() });
+        this.members.push({ class_id: id, user_id: uid, display: String(b.p_display || "Student").slice(0, 40), course_id: null, shares: false, joined: Date.now() });
+        return [{ id, code }];
+      }
       case "teacher_classes":
         return [...this.classes.values()].filter(c => c.owner === uid && c.kind === "teacher").sort((a, b) => a.name.localeCompare(b.name))
           .map(c => { const l = this.live(c.id); return { id: c.id, name: c.name, code: c.code, students: this.count(c.id), live_room: l?.id || null, live_title: l?.title || null, created_at: new Date(c.created).toISOString() }; });

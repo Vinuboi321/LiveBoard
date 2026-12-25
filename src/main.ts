@@ -269,7 +269,7 @@ async function freshStart(): Promise<boolean> {
   try {
     for (const k of Object.keys(localStorage)) {
       if (/^sb-.*-auth-token$/.test(k)) signedIn = true;
-      if ((k.startsWith("lb-") && k !== "lb-theme" && k !== "lb-roles") || /^sb-.*-auth-token$/.test(k)) localStorage.removeItem(k); // the look and the dev sides stay
+      if ((k.startsWith("lb-") && k !== "lb-theme" && k !== "lb-roles" && k !== "lb-teaching") || /^sb-.*-auth-token$/.test(k)) localStorage.removeItem(k); // the look and the dev sides stay
     }
   } catch { /* storage blocked: nothing to clear */ }
   if (signedIn) await sb?.auth.signOut({ scope: "local" }).catch(() => {}); // this device only; the account is untouched
