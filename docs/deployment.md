@@ -30,6 +30,53 @@ Supabase's built-in email only delivers to members of your Supabase team, and on
    `<p><a href="{{ .ConfirmationURL }}">Sign in to LiveBoard</a></p><p>Or type this code in LiveBoard: <b>{{ .Token }}</b></p>`
    On iPad, a LiveBoard added to the home screen keeps its own storage, and links open in Safari instead, so students there need the code.
 
+## Sign in with Google (optional)
+
+The app already has the button. It stays hidden until Google is turned on in Supabase, then shows by itself, with no new deploy. It's free. Allow about 20 minutes. You go back and forth between two sites, so open both: [Supabase](https://supabase.com/dashboard) and [Google's console](https://console.cloud.google.com). These steps follow both companies' own guides as of December 24, 2026; a button may be worded slightly differently on the day.
+
+**1. Copy the address Google sends people back to (Supabase)**
+
+1. Open <https://supabase.com/dashboard/project/_/auth/providers?provider=Google> and pick the LiveBoard project.
+2. In the Google panel, copy the **Callback URL**. It looks like `https://abcdefgh.supabase.co/auth/v1/callback`. Leave this tab open.
+
+**2. Tell Google about LiveBoard**
+
+1. Open <https://console.cloud.google.com/auth/overview>. Sign in with the Google account that should own this, and create a project called `LiveBoard` if it asks for one.
+2. Click **Get started** and fill in: App name `LiveBoard`; User support email, yours; Audience **External** (not Personal: that lets only you in, and can't be changed later); Contact information, your email. Agree and create.
+3. Open <https://console.cloud.google.com/auth/branding>. Set the home page to `https://liveboard-jet.vercel.app`, the privacy policy to `https://liveboard-jet.vercel.app/privacy.html` and the terms to `https://liveboard-jet.vercel.app/terms.html`. Under **Authorized domains**, add `liveboard-jet.vercel.app` and the Supabase address from step 1 without `https://` or what follows (`abcdefgh.supabase.co`), if they aren't listed already. Save. Leave the logo empty for now: adding one means Google has to review the app.
+4. Open <https://console.cloud.google.com/auth/scopes>. Click **Add or remove scopes**, tick `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`, and nothing else. Update and save. These cover only name, email and picture, so Google doesn't need to review them.
+5. Open <https://console.cloud.google.com/auth/audience>. Under Publishing status, click **Publish app** and confirm, so it says **In production**.
+
+**3. Make the key**
+
+1. Open <https://console.cloud.google.com/auth/clients/create>. Application type: **Web application**. Name: `LiveBoard`.
+2. Under **Authorized JavaScript origins**, add `https://liveboard-jet.vercel.app` (no slash at the end).
+3. Under **Authorized redirect URIs**, add the Callback URL you copied in step 1, exactly as it is. This is the Supabase address, not LiveBoard's.
+4. Click **Create**. Google shows a **Client ID** and a **Client secret**. The secret is shown only now, so go straight to the next step with this window open.
+
+**4. Turn it on (Supabase)**
+
+1. Back in the Google panel from step 1, paste the **Client ID** and the **Client secret** into their boxes. The secret goes from Google straight into this box: not into Vercel, the code, a file or a chat. (Lost it? In Google's **Clients**, open `LiveBoard` and click **Add secret** for a new one.)
+2. Leave the other switches as they are, turn on the switch that enables Google, and save.
+3. Open <https://supabase.com/dashboard/project/_/auth/url-configuration>. **Site URL** should be `https://liveboard-jet.vercel.app`, and the same address should be under **Redirect URLs**. The emailed link already needs both, so they're probably there.
+
+**5. Check it**
+
+1. Open LiveBoard signed out, then Settings. **Sign in with Google** is there. Tick the box, press it, pick your account. You come back signed in.
+2. On an iPhone and an iPad, add LiveBoard to the home screen, open it from there and do the same. This hasn't been tried on real devices yet. If it ends up in Safari instead of the app, the emailed code still works in the app.
+3. Use an address that already signs in with the emailed code. The same notes should be there, and **Authentication → Users** should show one person, not two.
+
+To turn it off, switch the Google provider off in Supabase. The button goes away and the emailed code still works. Someone who only ever used Google can sign in by email with the same address.
+
+**Good to know**
+
+- **One person, one account.** Supabase links sign-ins that share an email address, so the emailed code and Google open the same account. An address nobody ever confirmed doesn't count, which stops someone claiming yours before you do. A different address at Google is a different account.
+- **What people see at Google.** Until Google has verified the app, its page names `abcdefgh.supabase.co` rather than LiveBoard. To show the name, apply under <https://console.cloud.google.com/auth/verification>; Google says it can take a few business days, and it checks that you own the home page's address, which is easier on a domain of your own.
+- **School accounts.** A school can block outside apps for its Google accounts. Those students can use the emailed code.
+- If you change LiveBoard's address, add the new one in 3.2 and in 4.3.
+
+Sources: [Supabase: Sign in with Google](https://supabase.com/docs/guides/auth/social-login/auth-google), [identity linking](https://supabase.com/docs/guides/auth/auth-identity-linking), [redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls); Google: [getting started](https://support.google.com/cloud/answer/15544987), [branding](https://support.google.com/cloud/answer/15549049), [audience](https://support.google.com/cloud/answer/15549945), [clients](https://support.google.com/cloud/answer/15549257).
+
 ## Before real students use it
 
 - **Privacy notice.** Students' notes are stored in Supabase, and the parts of a note near a marker are sent to the AI provider (Anthropic, or DeepSeek, whose servers are in China) when they use AI. Say so in plain words, and say who to contact to delete data. Settings has "Delete my data from LiveBoard's servers"; you still need to delete the sign-in record yourself in **Authentication → Users**. If the pilot runs through a course, check with the instructor or the university about storing course material and student data.
@@ -50,6 +97,7 @@ Don't give the link to students until each of these is true.
 - [ ] Import a real lecture PDF from the pilot course and place a few markers.
 - [ ] Download a backup, delete a note, restore the backup: the note returns.
 - [ ] Sign in on an iPad from the home-screen app by typing the code from the email.
+- [ ] If Google sign-in is on: sign in with it in a browser, and from the home-screen app on a real iPhone and iPad; then with an address that already uses the emailed code, and see the same notes.
 - [ ] Open the deployed site, then DevTools → Console: no "Content Security Policy" errors while importing, calculating and drawing a diagram.
 - [ ] Delete account data with an unsynced edit on one device and a second device offline: the server stays empty after both reconnect, and the second device says its online copy was deleted.
 - [ ] Before January 16, 2027 (when prices and checkout appear): run `supabase/migrations/20261221_pro_billing.sql`, follow `docs/stripe-setup.md` (live keys, webhook, service role key, customer portal), confirm the refund wording in `public/terms.html#pro`, and bump `TERMS_VERSION` in `src/sync.ts`.

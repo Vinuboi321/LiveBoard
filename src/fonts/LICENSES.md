@@ -25,3 +25,13 @@ Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 http://scripts.sil.org/OFL
+
+## google-sans
+
+Only the letters of "Sign in with Google" (`google-sans-button.woff2`), cut from @fontsource/google-sans 5.3.5, for that button.
+
+Copyright 2025 The Google Sans Project Authors (github.com/googlefonts/googlesans) GoogleSans-Italic[GRAD,opsz,wght].ttf: Copyright 2025 The Google Sans Project Authors (github.com/googlefonts/googlesans)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
