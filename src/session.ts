@@ -329,7 +329,7 @@ function drawSetup() {
         </section>
         <section class="fcin"><h3>While it runs</h3><div class="fcopts">
           <label class="fcopt"><input type="checkbox" id="fQuiet" ${plan.quiet ? "checked" : ""}><span><b>Quiet screen</b><small>Hide everything but your note and the timer</small></span></label>
-          ${student ? `<label class="fcopt"><input type="checkbox" id="fHold" ${plan.hold ? "checked" : ""}><span><b>Hold alerts</b><small>Lesson alerts wait until you're done</small></span></label>` : ""}
+          ${student ? `<label class="fcopt"><input type="checkbox" id="fHold" ${plan.hold ? "checked" : ""}><span><b>Hold alerts</b><small>Challenges and other notices wait until you're done</small></span></label>` : ""}
           <label class="fcopt"><input type="checkbox" id="fChime" ${plan.chime ? "checked" : ""}><span><b>Chime</b><small>When a block or break ends</small></span></label>
           <label class="fcopt"><input type="checkbox" id="fTicket" ${plan.ticket ? "checked" : ""}><span><b>Exit ticket</b><small>Quiz what you marked when you finish</small></span></label>
           ${driftOpt(plan.drift)}</div>

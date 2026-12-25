@@ -111,7 +111,7 @@ export async function seedDemo() {
       ],
       html: ms => `<h3>Slide 3</h3><p>If f has derivatives of every order at x = a, we can build a power series that matches f and all its derivatives there. ${pin(ms["demo-m-taylor"])}. When a = 0 it is a Maclaurin series.</p>
 <h3>Slide 4</h3><p>Worth memorizing: eˣ = Σ xⁿ/n!, sin x = Σ (−1)ⁿ x²ⁿ⁺¹/(2n+1)!, and 1/(1 − x) = Σ xⁿ for |x| &lt; 1.</p>
-<h3>Slide 6</h3><p>Taylor's inequality: if |f⁽ⁿ⁺¹⁾(x)| ≤ M near a, then ${pin(ms["demo-m-rem"])}.</p><p><em>Prof said a remainder question shows up on every exam.</em></p>`
+<h3>Slide 6</h3><p>Taylor's inequality: if |f⁽ⁿ⁺¹⁾(x)| ≤ M near a, then ${pin(ms["demo-m-rem"])}.</p><p><em>A remainder question shows up on every exam.</em></p>`
     },
     {
       id: "demo-n-hash", course: "demo-cs", title: "Lab 7 · Hash tables", kind: "blank", ago: 20 * H,

@@ -8,6 +8,7 @@ import { $, armButton, esc, toast } from "./util";
 import { ic } from "./icons";
 import { legalUrl } from "./legal";
 import { classroomUrl, getRole, rolesOn, setRole, type Role } from "./role";
+import { teachingOn } from "./teaching";
 import { openClassroom } from "./classroom/open";
 import { parentsSectionHTML, wireParentsSection } from "./parents/studentSide";
 
@@ -49,7 +50,7 @@ export async function openSettings(section?: string, onChanged?: () => void) {
   const sides = rolesOn(); // one personal account, unless the other sides are back for development (src/role.ts)
   $("#sBody", panel)!.innerHTML = `
     <section id="account">${sides ? head("users", "--g6", "Account") : ""}
-      ${sides ? `<p class="muted classroom-row">You're using LiveBoard ${{ individual: "for <b>yourself</b>: notes, notebooks and a calendar, with no class features.", student: `as a <b>student</b>. In class, <a class="classroom-link" id="studentDiscussion" href="${esc(classroomUrl("student"))}">join a live lesson</a> with your teacher's code.`, teacher: `as a <b>teacher</b>: <a class="classroom-link" id="teacherPresentation" href="${esc(classroomUrl("teacher"))}">Presentations</a> and live classes, plus <a class="classroom-link" href="#teacher">Worksheets</a> from your PDFs.`, parent: "as a <b>parent</b>: you follow how your student is doing, once they allow it." }[role]}</p>
+      ${sides ? `<p class="muted classroom-row">You're using LiveBoard ${{ individual: "for <b>yourself</b>: notes, notebooks and a calendar, with no class features.", student: `as a <b>student</b>.${teachingOn() ? ` In class, <a class="classroom-link" id="studentDiscussion" href="${esc(classroomUrl("student"))}">join a live lesson</a> with your teacher's code.` : ""}`, teacher: `as a <b>teacher</b>: <a class="classroom-link" id="teacherPresentation" href="${esc(classroomUrl("teacher"))}">Presentations</a> and live classes, plus <a class="classroom-link" href="#teacher">Worksheets</a> from your PDFs.`, parent: "as a <b>parent</b>: you follow how your student is doing, once they allow it." }[role]}</p>
       <div class="seg roleseg" id="sRole" role="radiogroup" aria-label="Use LiveBoard as">${(["individual", "student", "parent", "teacher"] as const).filter(r => !import.meta.env.VITE_SHOWCASE || r === "student" || r === "individual").map(r => `<button role="radio" data-to="${r}" aria-checked="${role === r}">${{ individual: "Just me", student: "Student", teacher: "Teacher", parent: "Parent" }[r]}</button>`).join("")}</div>`
         : `<p class="acctkind"><i aria-hidden="true">${esc((state.meta.displayName || user?.email || "").trim()[0]?.toUpperCase() || "") || ic("users")}</i><b>Personal account</b><span class="muted">${user ? `Signed in as <b>${esc(user.email)}</b>` : "Your notes, courses, classes and crew, in one place."}</span></p>`}
       ${parent ? "" : `<label class="field">Your name${role === "individual" ? "" : sides ? " (shown on class leaderboards and to a parent you connect)" : " (shown on class leaderboards)"}<input id="sName" maxlength="40" value="${esc(state.meta.displayName)}" placeholder="First name"></label>`}
@@ -72,7 +73,7 @@ export async function openSettings(section?: string, onChanged?: () => void) {
         ${role === "individual" ? `<span class="goal" role="group" aria-label="What ${esc(c.name)} is getting ready for"><span>Getting ready for</span><input class="cgoal" value="${esc(c.goal || "")}" maxlength="40" placeholder="e.g. AWS exam" aria-label="What you're getting ready for with ${esc(c.name)}"><input type="date" class="cexam" value="${esc(c.examDate || "")}" aria-label="When it is"></span>`
           : `<label class="exam" title="Exam date, used by “remind me before the exam”"><span>Exam</span><input type="date" class="cexam" value="${esc(c.examDate || "")}" aria-label="Exam date for ${esc(c.name)}"></label>`}
         ${c.classCode ? `<span class="code" title="Class code">${esc(c.classCode)}</span>` : `<button class="btn small" data-share="${c.id}" ${user ? "" : "disabled title='Sign in first'"}>Share as class</button>`}</div>`).join("")}</div>
-      ${school ? `<p class="row pilothide"><a class="btn" id="sJoin" href="#classes">Join a class with a code</a><span class="muted small">Your classes, and any live lesson, are under Classes.</span></p>` : ""}
+      ${school ? `<p class="row pilothide"><a class="btn" id="sJoin" href="#classes">Join a class with a code</a><span class="muted small">Your classes${teachingOn() ? ", and any live lesson," : ""} are under Classes.</span></p>` : ""}
       ${user || !school ? "" : `<p class="muted small pilothide">${syncConfigured() ? "Sign in to share a course as a class." : "Classes need an account."}</p>`}
     </section>`}
     <section>${head("restore", "--g2", "Backup")}

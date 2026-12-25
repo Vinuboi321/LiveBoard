@@ -10,7 +10,7 @@ const OUT = process.env.CLASSROOM_SHOTS || "";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
 const shot = async (p, name) => { if (OUT) { fs.mkdirSync(OUT, { recursive: true }); await p.screenshot({ path: `${OUT}/${name}.png` }); } };
-const setRole = role => { try { localStorage.setItem("lb-roles", "1"); /* the teacher side is kept for later (src/role.ts) */ if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", role); } catch {} };
+const setRole = role => { try { localStorage.setItem("lb-roles", "1"); localStorage.setItem("lb-teaching", "1"); /* the teacher side and live lessons are kept for later (src/role.ts, src/teaching.ts) */ if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", role); } catch {} };
 const tokens = p => p.evaluate(() => { const c = getComputedStyle(document.documentElement); return ["--desk", "--paper", "--ink", "--muted", "--line", "--cobalt", "--mark", "--good"].map(k => c.getPropertyValue(k).trim().toUpperCase()).join(" "); });
 
 (async () => {

@@ -3,6 +3,7 @@ import type { ClassPreview, MyClass } from "../sync";
 import { classes as src } from "../classSource";
 import { isDue, recallable } from "../study";
 import { classroomUrl } from "../role";
+import { teachingOn } from "../teaching";
 import { openClassroom } from "../classroom/open";
 import { onLiveChange } from "./liveNotice";
 import { $, esc, reducedMotion, toast } from "../util";
@@ -15,7 +16,9 @@ import type { Course } from "../types";
    the class's week. The last tab is a blank page for joining, and one code box takes both kinds of code:
      6 characters  a class (from a teacher or a classmate). Joining a teacher's class shares the course you link
                    with that teacher, read-only, so it asks first. Leaving stops it.
-     8 characters  a live lesson, which needs no account at all. */
+     8 characters  a live lesson, which needs no account at all.
+   Live lessons and joining a teacher's class are tucked away for now (src/teaching.ts), which leaves study groups.
+   Someone already in a teacher's class still sees it here, with what it shares and Leave. */
 
 type Handlers = { openNote: (id: string) => void; newBlank: (courseId?: string) => void; openSettings: (section?: string) => void; home: () => void };
 type View = { list: MyClass[] | null; failed: boolean; sel: string; preview: { code: string; info: ClassPreview } | null; leaving: boolean };
@@ -23,6 +26,8 @@ type View = { list: MyClass[] | null; failed: boolean; sel: string; preview: { c
 const PALETTE = ["#E8590C", "#7048E8", "#1C7ED6", "#0CA678", "#D6336C", "#F59F00", "#3B5BDB", "#2B8A3E"];
 const hashColor = (s: string) => PALETTE[[...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETTE.length];
 const JOIN = "join";
+/** What the code box takes. */
+const HINT = () => teachingOn() ? "A <b>6-letter</b> code joins a class. An <b>8-letter</b> code joins a live lesson that's on right now." : "A friend's class has a <b>6-letter</b> code.";
 
 /** Into a live lesson. The single-file preview carries the classroom inside the page, without codes. */
 export function goLive(code: string) {
@@ -37,7 +42,7 @@ const linked = (c: MyClass): Course | undefined => {
   return liveCourses().find(x => x.classId === c.id);
 };
 const colorOf = (c: MyClass) => { const lc = linked(c); return lc ? safeColor(lc.color) : hashColor(c.name); };
-const live = (c: MyClass) => !!c.liveRoom;
+const live = (c: MyClass) => teachingOn() && !!c.liveRoom;
 /** A status the way markers show it: a thin line, half inked, or full. */
 const seal = (s: InkState) => `<li><i class="wsseal" style="--tc:var(--t-note)">${sealSVG("note", s)}</i>`;
 
@@ -134,7 +139,7 @@ export function renderClasses(root: HTMLElement, h: Handlers): () => void {
         <section class="bcard bweek"><h3>This week</h3><div id="bBoard" class="bboard">Loading…</div></section>
       </div>
       <footer class="bfoot">${c.kind === "teacher"
-        ? `<p class="small">${c.shares && lc ? `${c.teacher ? esc(c.teacher) : "Your teacher"} can read your notes and markers in <b>${esc(lc.name)}</b>, not the rest of your notes. Leaving stops it.` : "You're in this class without sharing notes."}</p>`
+        ? `<p class="small">${c.shares && (lc || c.courseId) ? `${c.teacher ? esc(c.teacher) : "Your teacher"} can read your notes and markers in ${lc ? `<b>${esc(lc.name)}</b>` : "the course you linked to this class"}, not the rest of your notes. Leaving stops it.` : "You're in this class without sharing notes."}</p>`
         : `<p class="small muted">A study group shares points on the leaderboard, never notes.</p>`}
         ${v.leaving ? `<span class="bconfirm">Leave ${esc(c.name)}? Your notes stay yours. <button class="btn danger-quiet" id="bLeaveYes">Leave class</button><button class="btn" id="bLeaveNo">Stay</button></span>` : `<button class="linkbtn" id="bLeave">Leave class…</button>`}</footer>`;
   }
@@ -182,18 +187,18 @@ export function renderClasses(root: HTMLElement, h: Handlers): () => void {
           <div class="bacts"><button type="button" class="btn" id="bBack">Back</button><button class="btn primary">Join ${esc(p.info.name)}</button></div>
         </form>`;
     }
-    const can = src.configured(), inn = signedIn();
+    const can = src.configured(), inn = signedIn(), t = teachingOn();
     return `<span class="brings" aria-hidden="true"><i></i><i></i><i></i></span>
       <header class="bhead"><span class="eyebrow">Classes</span><h2>Join with a code</h2></header>
       <form class="bcodeform" id="bCodeForm" autocomplete="off">
-        <input id="bCode" class="bcodein" maxlength="8" spellcheck="false" autocapitalize="characters" aria-label="Class or lesson code" placeholder="CODE" inputmode="text">
+        <input id="bCode" class="bcodein" maxlength="8" spellcheck="false" autocapitalize="characters" aria-label="${t ? "Class or lesson code" : "Class code"}" placeholder="CODE" inputmode="text">
         <button class="btn primary" id="bGo" disabled>Go</button>
       </form>
-      <p class="bhint" id="bHint">A <b>6-letter</b> code joins a class. An <b>8-letter</b> code joins a live lesson that's on right now.</p>
-      ${!can ? `<p class="muted small">Classes need an account. You can still join a live lesson with a code.</p>`
-        : !inn ? `<div class="bsignin"><p class="small">Sign in to join a class. Live lessons work without an account.</p><button class="btn" id="bSignIn">Sign in</button></div>`
+      <p class="bhint" id="bHint">${HINT()}</p>
+      ${!can ? `<p class="muted small">Classes need an account.${t ? " You can still join a live lesson with a code." : ""}</p>`
+        : !inn ? `<div class="bsignin"><p class="small">Sign in to join a class.${t ? " Live lessons work without an account." : ""}</p><button class="btn" id="bSignIn">Sign in</button></div>`
         : v.failed ? `<p class="muted small">Couldn't reach your classes just now. <button class="linkbtn" id="bRetry">Try again</button></p>`
-        : !(v.list || []).length ? `<p class="muted small">You're not in any classes yet. Your teacher, or a classmate who made a study group, has the code.</p>` : ""}
+        : !(v.list || []).length ? `<p class="muted small">You're not in any classes yet. ${t ? "Your teacher, or a classmate who made a study group, has the code." : "Ask a friend for their code, or start one: share a course under Courses and classes in Settings."}</p>` : ""}
       <div class="bhill">${hillsideSVG()}</div>`;
   }
 
@@ -225,23 +230,24 @@ export function renderClasses(root: HTMLElement, h: Handlers): () => void {
     const say = () => {
       const code = input.value.replace(/[^a-z0-9]/gi, "").toUpperCase();
       if (code !== input.value) input.value = code;
-      go.disabled = !(code.length === 6 || code.length === 8);
-      hint.innerHTML = code.length === 8 ? "That's a live lesson code. <b>Go</b> takes you in." : code.length === 6 ? (signedIn() ? "That's a class code. <b>Go</b> shows you the class before you join." : "That's a class code. Sign in first to join a class.") : "A <b>6-letter</b> code joins a class. An <b>8-letter</b> code joins a live lesson that's on right now.";
+      go.disabled = !(code.length === 6 || code.length === 8 && teachingOn());
+      hint.innerHTML = code.length > 6 && !teachingOn() ? "A class code has <b>6</b> letters and numbers." : code.length === 8 ? "That's a live lesson code. <b>Go</b> takes you in." : code.length === 6 ? (signedIn() ? "That's a class code. <b>Go</b> shows you the class before you join." : "That's a class code. Sign in first to join a class.") : HINT();
     };
     input.oninput = say;
     form.onsubmit = async e => {
       e.preventDefault();
       const code = input.value.trim().toUpperCase();
-      if (code.length === 8) { goLive(code); return; }
+      if (code.length === 8 && teachingOn()) { goLive(code); return; }
       if (code.length !== 6) return;
       if (!signedIn()) { h.openSettings("account"); return; }
       go.disabled = true;
       try {
         const info = await src.classPreview(code);
         if (!alive) return;
-        if (!info) { hint.textContent = "No class has that code. Check it with your teacher."; return; }
+        if (!info) { hint.textContent = teachingOn() ? "No class has that code. Check it with your teacher." : "No class has that code. Check it with whoever gave it to you."; return; }
         const already = (v.list || []).find(x => x.code === code);
         if (already) { pick(already.id); return; }
+        if (info.kind === "teacher" && !teachingOn()) { hint.textContent = "Teacher classes aren't available right now."; return; }
         v.preview = { code, info }; paint();
       } catch (err) { hint.textContent = (err as Error).message; }
       finally { if (input.isConnected) go.disabled = false; }

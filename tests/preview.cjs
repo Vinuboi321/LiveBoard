@@ -24,6 +24,12 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
     const got = await p0.evaluate(() => ({ cs: document.characterSet, pro: document.querySelector("#proBtn")?.textContent.trim(), cards: document.querySelectorAll(".fcard").length, welcome: !!document.querySelector(".welcome"), crew: !!document.querySelector("#frBtn") }));
     ok(got.cs === "UTF-8" && /^✦/.test(got.pro || "") && bad.length === 0, `opened from disk, it reads as UTF-8 and the app runs (${got.cs}, "${got.pro}", ${bad[0] || "no errors"})`);
     ok(got.cards > 0 && !got.welcome && got.crew, `and it opens on the sample notes, with Crew (${got.cards} notes on the dial)`);
+    // no made-up teacher, class of theirs or lesson, on a first visit or a later one
+    const teacher = async () => { const out = []; for (const h of ["", "#classes", "#note-demo-n-bio", ""]) {
+      await p0.evaluate(h => { location.hash = h; }, h); await p0.waitForSelector(h === "#classes" ? ".bnotes li" : h ? "#editor .ProseMirror" : ".fcard"); await p0.waitForTimeout(300);
+      out.push(...await p0.evaluate(() => [...document.body.innerText.matchAll(/.{0,20}(rivera|ortiz|live now|lesson|teacher).{0,20}/gi)].map(m => m[0]).concat([...document.querySelectorAll("#liveNotice, .blive")].map(e => e.id || e.className)))); } return out; };
+    const met = await teacher(); await p0.reload(); await p0.waitForSelector(".fcard"); met.push(...await teacher());
+    ok(!met.length, "the sample has no teacher or live lesson in it, fresh or reopened" + (met.length ? ": " + met.join(" | ") : ""));
     // no pop quiz from the sample teacher: not on a first visit, nor on a later one with what the first left saved
     const quiz = () => p0.evaluate(() => { const s = document.querySelector("#recallSlip"); return { state: s?.dataset.state, label: s?.querySelector(".rslip-l").textContent, seen: /pop quiz|required quiz|cell respiration check|take it/i.test(document.body.innerText + (s?.textContent || "")) || !!document.querySelector("#quizNotice, .bquiz, .quizcard, [data-state='quiz']") }; });
     const none = q => q.state === "due" && q.label === "Recall" && !q.seen;
@@ -59,9 +65,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-  // the sides, kept for later; and recall opening by itself (checked in regressions.cjs) would sit over the buttons this
+  // the sides and live lessons, kept for later; and recall opening by itself (checked in regressions.cjs) would sit over the buttons this
   // clicks if a side switch landed on the home screen just as it opened, so it has already opened today
-  await p.addInitScript(() => { try { localStorage.setItem("lb-roles", "1"); const d = new Date(); localStorage.setItem("lb-recall-auto", `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem("lb-roles", "1"); localStorage.setItem("lb-teaching", "1"); const d = new Date(); localStorage.setItem("lb-recall-auto", `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); } catch {} });
   await p.goto(BASE); await p.waitForSelector(".welcome", { timeout: 30000 });
   await p.click('.wopt:has-text("Education")'); await p.click('.wopt:has-text("Education")');
   await p.click('.wopt:has-text("Teacher")'); await p.click('.wopt:has-text("Teacher")');
@@ -79,8 +85,8 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.click('#devSwitch [data-dev="individual"]'); await p.waitForSelector(".fcard");
   ok(!(await p.isVisible("#discussionJoin")) && !(await p.$("#classroom-root")), "and to Just me");
   await p.click('#devSwitch [data-dev="student"]'); await p.waitForSelector("#lbWrap");
-  await p.click("#discussionJoin"); await p.waitForSelector(".btab.live");
-  ok((await p.textContent(".bpage")).includes("AP Biology") && await p.isVisible(".blive"), "Classes opens the binder on the sample class that's live");
+  await p.click("#discussionJoin"); await p.waitForSelector(".bnotes li");
+  ok((await p.textContent(".bpage")).includes("Calc II study group"), "Classes opens the binder on the sample study group");
   await p.click(".btab.bjoin"); await p.fill("#bCode", "AB12CD34"); await p.click("#bGo"); await p.waitForSelector(".join-card");
   await p.click('.lb-top a:has-text("My notes")'); await p.waitForSelector(".fcard");
   ok(true, "a lesson code under Classes opens the join screen in place and My notes comes back");

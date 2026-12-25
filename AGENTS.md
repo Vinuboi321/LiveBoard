@@ -56,6 +56,9 @@ Nothing is split between agents right now. Merged on December 22, 2026; start ne
   has Note review and streak restore; themes moved from Settings to the Themes pop-up, with holidays and "Through the
   year". Everyone has one personal account: Just me, Teacher and Parent are off, and only `localStorage["lb-roles"] = "1"`
   brings them back (`src/role.ts`). Don't add anything that leads to those sides.
+- **Live lessons and teacher classes** are tucked away behind `teachingOn()` (`src/teaching.ts`, off; `lb-teaching` turns
+  it on for tests). Anything new about them asks it. Someone already in a teacher's class keeps seeing what it shares,
+  and Leave.
 - The Pro screen keeps the free launch, Stripe checkout and referrals (`plan.ts`, `billing.ts`, `referral.ts`) inside a
   page per tab (`pro.ts`, `PITCH`). On a phone the offer comes before the preview (`tests/billing.cjs` checks it).
 - Settings → Parents shows only when a parent is already linked or asking, so the student can stop it. Keep that.

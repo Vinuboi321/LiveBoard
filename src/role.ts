@@ -1,4 +1,5 @@
 import { esc } from "./util";
+import { teachingOn } from "./teaching";
 
 /* Who LiveBoard is for. Everyone has one personal account: the notes app with courses, classes, exam countdowns, cram,
    live lessons and a crew (the side called "student" below, which every screen already knows). Nothing asks which
@@ -84,7 +85,7 @@ const TOP: Choice[] = [
   { id: "education", label: "Education", blurb: "For school: a student, a parent, or a teacher.", points: ["Students: lecture notes, recall, exam countdowns", "Parents: see how your student is doing, without grades", "Teachers: presentations and live classes"], color: "var(--g7)", icon: ICON.edu }
 ];
 const EDU: Choice[] = [
-  { id: "student", label: "Student", blurb: "Notes that quiz you on what you marked.", points: ["Import a lecture or start a blank page", "Morning recall, streaks and cram for exams", "Join your teacher's live lessons by code"], color: "var(--g4)", icon: ICON.student },
+  { id: "student", label: "Student", blurb: "Notes that quiz you on what you marked.", points: ["Import a lecture or start a blank page", "Morning recall, streaks and cram for exams", teachingOn() ? "Join your teacher's live lessons by code" : "Study groups with friends"], color: "var(--g4)", icon: ICON.student },
   { id: "parent", label: "Parent", blurb: "See how your student is doing, without grades.", points: ["Recall done each day, and how it went", "Streak, study time and what's mastered, per subject", "Their learning map. Never their notes: they choose to share"], color: "var(--g6)", icon: ICON.parent },
   { id: "teacher", label: "Teacher", blurb: "Teach from slides your students can mark.", points: ["Presentations and a slide editor", "Live classes students join by code", "Worksheets from your PDFs"], color: "var(--g2)", icon: ICON.teacher }
 ];
@@ -124,7 +125,7 @@ export function pickRole(): Promise<Role> {
       hub.innerHTML = c
         ? `<b class="wname">${esc(c.label)}</b><span class="wblurb">${esc(c.blurb)}</span><span class="wagain">${touch ? "Tap" : "Click"} it again to ${c.id === "education" ? "choose" : "open"}</span>`
         : `<b class="wname wask">${set === top ? "Who's it for?" : "Which one?"}</b><span class="wblurb">${touch ? "Tap" : "Click"} one to see it. ${touch ? "Tap" : "Click"} again to go in.</span>
-           ${set === EDU && !import.meta.env.VITE_ARTIFACT ? `<a class="wjoin" href="${esc(classroomUrl("student"))}">Just joining a class? Enter a code →</a>` : ""}`;
+           ${set === EDU && teachingOn() && !import.meta.env.VITE_ARTIFACT ? `<a class="wjoin" href="${esc(classroomUrl("student"))}">Just joining a class? Enter a code →</a>` : ""}`;
     };
     const build = () => {
       ring.innerHTML = set.map((c, i) => `<button class="wopt" data-i="${i}" style="--oc:${c.color}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${c.icon}</svg><span>${esc(c.label)}</span></button>`).join("");

@@ -116,7 +116,7 @@ function build(h: H): Step[] {
       title: "Plan your next session", body: getRole() === "student" ? "Put an exam on the calendar. Its countdown opens a Cram session built from your course notes and markers." : "Pick a day to start a dated note, or set a repeating study block for a project.", actions: [next()] },
     { key: "crew", target: () => document.querySelector("#frBtn"), skip: () => !visible(document.querySelector("#frBtn")),
       title: "Study together", body: "Set a weekly page goal in Crew. Track progress with friends, send kudos and try a practice challenge with Pro.", actions: [next()] },
-    { key: "settings", target: () => document.querySelector("#settingsBtn"), title: "Settings", body: `Sign in to keep your notes on every device, ${getRole() === "student" ? "let a parent follow your progress (<b>Parents</b>), " : ""}change the look, and replay this tour from <b>Help</b>.`,
+    { key: "settings", target: () => document.querySelector("#settingsBtn"), title: "Settings", body: `Sign in to keep your notes on every device, change the look, and replay this tour from <b>Help</b>.`,
       actions: [PILOT ? next() : { id: "tourFinish", label: "Got it", primary: true, run: () => finish(true) }] },
     // the test build ends on the Feedback button
     ...(PILOT ? [{ key: "feedback", target: () => document.querySelector("#feedbackBtn"), title: "Tell us what you think", body: "Use LiveBoard for a few days, then tap <b>Feedback</b> up here. It takes about two minutes, and honest beats nice.",
