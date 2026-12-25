@@ -7,7 +7,8 @@ serves that. `docs/deployment.md` has the deeper checklists; this is the order t
 
 The pilot build (`LIVEBOARD_PILOT=1`) is the whole app as one personal account: notes, markers, PDFs, handwriting,
 recall, Focus, the calendar, classes and the crew. The developer switch is hidden, and so are the teacher, parent and
-Just me sides, which are kept for later (`src/role.ts`), so nobody runs a live lesson. Nothing asks who it's for: the
+Just me sides, which are kept for later (`src/role.ts`), so nobody runs a live lesson, and live lessons and teacher classes are
+tucked away too (`src/teaching.ts`). Nothing asks who it's for: the
 first run opens straight on the notes with a two-minute tour: a marker on a practice note, then the dial, notebook
 wheel, learning map, Focus, Search and Settings. The tour ends on the **Feedback** button in the header. A tester signs
 in to share a course as a class and shares its code; others sign in and join it from Settings or Classes. On your own

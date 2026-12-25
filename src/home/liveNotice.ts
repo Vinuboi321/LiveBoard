@@ -1,6 +1,7 @@
 import type { ClassPing, MyClass } from "../sync";
 import { classes as src } from "../classSource";
 import { getRole } from "../role";
+import { teachingOn } from "../teaching";
 import { esc } from "../util";
 import { watchNotices } from "../notices";
 import { goLive } from "./classes";
@@ -9,7 +10,8 @@ import { goLive } from "./classes";
    button into it. The news is pushed (Supabase Realtime, see subscribeClassPings in src/sync.ts): LiveBoard asks for
    your classes once when you're signed in as a student, then just listens. It asks once more only when you come back
    to LiveBoard after a long while away, in case the connection slept through a ping. Dismissing a card hides that
-   lesson for good on this device; the Classes screen still shows it as live. */
+   lesson for good on this device; the Classes screen still shows it as live.
+   While live lessons are tucked away (src/teaching.ts) none of this runs: nothing is asked for and nothing listened to. */
 
 const SEEN = "lb-live-dismissed";
 const AWAY = 5 * 60_000; // back after this long: ask once, in case a ping was missed while the connection slept
@@ -42,7 +44,7 @@ export function startLiveNotices() {
  *  `again` asks for the classes even when already listening. */
 export async function check(again = false) {
   await src.ready();
-  if (getRole() !== "student" || !src.signedIn()) { unsubscribe?.(); unsubscribe = null; list = []; show(null); return; }
+  if (!teachingOn() || getRole() !== "student" || !src.signedIn()) { unsubscribe?.(); unsubscribe = null; list = []; show(null); return; }
   if (unsubscribe && !again) return;
   if (!unsubscribe) unsubscribe = src.subscribe(ping);
   await refresh();
