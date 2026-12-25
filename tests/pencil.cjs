@@ -345,6 +345,8 @@ function hands() {
       await q.evaluate(({ x, y }) => { hand.down(20, x + 120, y + 90, 60); pen.line(x, y, x + 200, y + 4); hand.up(20); hand.down(20, 6, y, 40); hand.up(20); }, at);
       ok((await ink(q)).length === 1 && await locked(q) && await q.$eval("#paper", e => e.dataset.paper === "ruled"), "on a page opened from a marker, writing is kept, and a hand on its edge doesn't close the page");
       await shot(q, "marker-page");
+      const clear = await q.evaluate(() => { const t = document.querySelector("#toast"); t.classList.add("on"); const a = t.getBoundingClientRect(), b = document.querySelector(".penbar").getBoundingClientRect(); return b.height > 0 && a.bottom <= b.top; });
+      ok(clear, "a message shows above the pen bar, not over it");
       await q.context().close();
     },
     /* ----- the recorder ----- */
