@@ -1,6 +1,6 @@
 /* The learning map's logic (src/home/mapModel.ts), without a browser: which marker to look at next, the order of courses,
    notes and markers, the sky's layout (stars inside it and apart, no name or label run into, nothing moves when markers
-   change, no cap on how many, fast at 600), a note opened up, the curves for links and what a tap lands on.
+   change, no cap on how many, fast at 600), no strand crosses itself or another, a note opened up and what a tap lands on.
    Part of `npm test`. */
 const assert = require("node:assert/strict");
 const Module = require("node:module");
@@ -47,18 +47,23 @@ const SETS = {
   "seven courses": make(7, c => 1 + c % 3, (c, j) => 1 + (c * j) % 9), "540 markers": make(3, () => 15, () => 12), "a note with 30": make(2, () => 3, (c, j) => c + j ? 4 : 30), "40 notes in one course": make(1, () => 40, (c, j) => 1 + j % 7)
 };
 const wide = [[922, 632], [1130, 700], [622, 520]].map(([w, h]) => ({ w, h })), touch = { min: M.TAP, max: 70 };
-const SCREENS = [...wide, { w: 794, h: 300, ...touch }, { w: 360, h: 300, patch: 360, ...touch }, { w: 290, h: 300, patch: 290, ...touch }];
+const mini = { w: 922, h: 296, min: 26, max: 54, air: 32, fold: 4, name: 12, patch: 118 };
+const SCREENS = [...wide, mini, { w: 794, h: 300, ...touch }, { w: 360, h: 300, patch: 360, ...touch }, { w: 290, h: 300, patch: 290, ...touch }];
 const cross = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
+const side = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x), over = ([a, b], [c, d]) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+/** The first two stretches of line that cross, in one strand or two. */
+const crossing = cons => { const segs = cons.flatMap(c => c.stars.slice(1).map((b, i) => [c.stars[i], b])); for (let i = 0; i < segs.length; i++) for (let j = 0; j < i; j++) if (over(segs[i], segs[j])) return `${segs[i][0].id} and ${segs[j][0].id}`; return ""; };
 for (const [label, { ms, notes }] of Object.entries(SETS)) for (const o of SCREENS) {
   const s = M.sky(ms, notes, o), cons = M.consOf(s), stars = cons.flatMap(c => c.stars), at = `${label} at ${o.w}×${o.h}`;
   assert(stars.length === ms.length && cons.length === notes.size, `${at}: every marker is a star, however many`);
   for (const q of stars) assert(q.x >= 10 && q.x <= o.w - 10 && q.y >= 10 && q.y <= s.h - 10, `${at}: ${q.id} is inside the sky (${q.x.toFixed(0)}, ${q.y.toFixed(0)})`);
   let near = Infinity;
   stars.forEach((a, i) => { for (let j = 0; j < i; j++) near = Math.min(near, Math.hypot(a.x - stars[j].x, a.y - stars[j].y)); });
-  assert(near >= (o.min ? 40 : 24), `${at}: stars keep apart (${near.toFixed(1)}px)`);
+  assert(!crossing(cons), `${at}: no strand crosses itself or another (${crossing(cons)})`);
+  assert(near >= (o.min === M.TAP ? 40 : 24), `${at}: stars keep apart (${near.toFixed(1)}px)`);
   cons.forEach((c, i) => {
     assert(c.name.x >= 0 && c.name.x + c.name.w <= o.w && c.name.y + c.name.h <= s.h, `${at}: ${c.id}'s name is inside`);
-    for (let j = 0; j < i; j++) assert(!cross(c.name, cons[j].name) && !cross(c.box, cons[j].box), `${at}: ${c.id} and ${cons[j].id} keep apart`);
+    for (let j = 0; j < i; j++) assert(!cross(c.name, cons[j].name), `${at}: ${c.id} and ${cons[j].id} keep apart`);
     for (const q of stars) assert(!cross({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }, c.name), `${at}: ${q.id} isn't on ${c.id}'s name`);
     for (const p of s.patches) assert(!cross({ x: p.label.x - 40, y: p.label.y - 7, w: 80, h: 14 }, c.name), `${at}: ${c.id}'s name clears ${p.id}'s label`);
   });
@@ -73,8 +78,13 @@ for (const o of SCREENS) {
   ok(place(M.sky(ms.map((m, i) => ({ ...m, mastery: (m.mastery + 1) % 3, closed: i % 5 === 0, due: !m.due })), notes, o)) === was && place(M.sky([...ms].reverse(), new Map([...notes].reverse()), o)) === was, `${o.w}px: learning, closing out or a new order from the database moves nothing`);
 }
 {
-  const a = M.shape("n1", 5, 6, true).pts, b = M.shape("n1", 6, 6, true).pts, off = a.map((p, i) => [p.x - b[i].x, p.y - b[i].y].map(v => v.toFixed(6)).join());
-  ok(new Set(off).size === 1, "marking something at the end of a note adds a star and keeps the shape of the rest");
+  const a = M.strand("n1", 5), b = M.strand("n1", 6);
+  ok(a.every((p, i) => p.x === b[i].x && p.y === b[i].y), "marking something at the end of a note adds a star and keeps the shape of the rest");
+  const ways = [...Array(40)].map((_, i) => M.strand("n" + i, 12));
+  ok(ways.every(w => w.every((p, i) => !i || p.x > w[i - 1].x)), "a strand drifts one way and never doubles back");
+  ok(new Set(ways.map(w => w.map(p => p.y.toFixed(1)).join())).size === 40, "and every note's bends its own way");
+  const lean = c => Math.round(Math.atan2(c.stars.at(-1).y - c.stars[0].y, c.stars.at(-1).x - c.stars[0].x) * 9), leans = M.consOf(M.sky(SETS["three courses"].ms, SETS["three courses"].notes, wide[1])).map(lean);
+  ok(new Set(leans).size >= 5, `notes lean different ways (${leans})`);
   const big = make(5, () => 24, () => 5), t0 = process.hrtime.bigint(); M.sky(big.ms, big.notes, wide[0]); const t = Number(process.hrtime.bigint() - t0) / 1e6;
   ok(t < 400, `laying out ${big.ms.length} markers in ${big.notes.size} notes is quick (${t.toFixed(0)} ms)`);
 }
@@ -87,16 +97,13 @@ for (const count of [1, 2, 5, 7, 12, 30, 60]) for (const [w, h] of [[922, 632], 
     assert(a.x >= 22 && a.x <= w - 22 && a.y >= 22 && a.y <= g.h - 22 && a.box.x >= 0 && a.box.x + a.box.w <= w && a.box.y + a.box.h <= g.h, `${at}: ${a.id} and its words are inside`);
     for (let j = 0; j < i; j++) { const b = g.stars[j]; assert(Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) >= 44, `${at}: ${a.id} and ${b.id} are a fingertip apart`); assert(!cross(a.box, b.box), `${at}: the words of ${a.id} and ${b.id} keep apart`); }
   });
+  assert(!crossing([g]), `${at}: its strand doesn't cross itself`);
   n++;
 }
 
-// links and taps
+// taps
 {
-  const { ms, notes } = SETS["three courses"], s = M.sky(ms, notes, wide[0]), cons = M.consOf(s), a = cons[0].stars[0], b = cons[5].stars[1];
-  const d = M.arc(a, b, cons.flatMap(c => c.stars), cons.map(c => c.name), s.w, s.h);
-  ok(/^M[\d. ]+Q[-\d. ]+$/.test(d) && d.startsWith(`M${a.x.toFixed(1)} ${a.y.toFixed(1)}`) && d.endsWith(`${b.x.toFixed(1)} ${b.y.toFixed(1)}`), "a link is a curve from star to star");
-  ok(M.arc(a, b, [], [], s.w, s.h) === M.arc(a, b, [], [], s.w, s.h), "and always the same one");
-  const e = M.nameEnd({ x: 0, y: 0 }, cons[5]); ok(e.x < cons[5].name.x && e.y > cons[5].name.y, "a link to a whole note arrives at its name");
+  const { ms, notes } = SETS["three courses"], s = M.sky(ms, notes, wide[0]), cons = M.consOf(s), a = cons[0].stars[0];
   ok(M.hit(s, a.x + 9, a.y + 5).marker === a.id && M.hit(s, a.x + 9, a.y + 5).note === cons[0].id, "a tap near a star finds it and its note");
   ok(M.hit(s, cons[0].name.x + 4, cons[0].name.y + 4, 4).note === cons[0].id && !M.hit(s, cons[0].name.x + 4, cons[0].name.y + 4, 4).marker, "a tap on a name finds the note");
   ok(!M.hit(s, 1e5, 1e5).note, "a tap on empty sky lands on nothing");

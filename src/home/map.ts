@@ -8,8 +8,9 @@ import { clip, doing, gather, noteHTML, plural, skyHTML, ties, words } from "./m
 
 /* The learning map: the small sky chart from the home page, opened up (docs/markers-map-plan.md). Every marker is a star,
    each note a constellation, each course a patch of night sky, with one quiet column beside it that says how it's going
-   overall. Point at a star, or tap it, and its links light up while the rest dims; tap a note to read its markers. The
-   layout is in mapModel.ts and the drawing in mapSky.ts.
+   overall. Point at a star, or tap it, and its card says what it's linked to,
+   those stars stay bright and the rest dims; tap a note to read its markers. The layout is in mapModel.ts and the drawing
+   in mapSky.ts.
 
    #mapView.mapview[data-level="all" | "note"][data-narrow]   the whole view, over the home page
      .maphead       .mapname (title and summary), .mapback once a note is open, .mapclose
@@ -17,10 +18,10 @@ import { clip, doing, gather, noteHTML, plural, skyHTML, ties, words } from "./m
      .mapbody
        .mapsky#mapCanvas    the night sky, dark in every theme; scrolls when there's a lot in it
          .mapworld[data-lit][data-pick]
-           .mapground > .mapcon > .mapline(.lit), .maplink(.page)
+           .mapground > .mapcon > .mapline(.lit)
            .mapcourse > .maplabel, .mapnote > .mapnote-hit, .mapnote-name, .mapmark[data-m][data-mastery][data-next]
            with a note open: .mapnote.on > .mapmark > .wsseal, .mapwords
-       .maptip#mapTip       the words of the star pointed at or tapped
+       .maptip#mapTip       the words of the star pointed at or tapped, and its links as buttons
        aside.mapside        .mapnext, .mring, .mlegend, .mcourses, .mdone, .mstats
      .mapdock       on a narrow screen: what to look at next, or the star that was tapped */
 
@@ -126,7 +127,7 @@ export function openMap(opts: { from: HTMLElement | null; openMarker: (id: strin
         const v = noteHTML(open, ofNote.get(open)!, data, w, narrow() ? 0 : h);
         world.style.height = v.h + "px"; world.innerHTML = v.html;
       } else {
-        g = sky(ms, notes, { w, h: narrow() ? 300 : h, name: 13, ...(touch ? { min: TAP, max: Math.max(TAP, 70) } : {}), ...(phone() ? { patch: w } : {}) });
+        g = sky(ms, notes, { w, h: phone() ? 300 : narrow() ? Math.round(innerHeight * .55) : h, name: 13, ...(touch ? { min: TAP, max: Math.max(TAP, 70) } : {}), ...(phone() ? { patch: w } : {}) });
         world.style.height = g.h + "px"; world.innerHTML = skyHTML(g, data, true);
         tag();
       }
@@ -137,7 +138,7 @@ export function openMap(opts: { from: HTMLElement | null; openMarker: (id: strin
     const tag = () => {
       const cons = consOf(g), all = cons.flatMap(c => c.stars), q = all.find(x => x.id === next);
       if (!q) return;
-      const at = [[0, -25], [0, 25], [38, 0], [-38, 0]].map(([x, y]) => ({ x: q.x + x, y: q.y + y })).map(p => ({ ...p, bad: (p.x < 24 || p.x > g.w - 24 || p.y < 12 ? 9 : 0) + all.filter(s => s !== q && Math.abs(s.x - p.x) < 31 && Math.abs(s.y - p.y) < 20).length * 3 + cons.filter(c => p.x + 22 > c.name.x && p.x - 22 < c.name.x + c.name.w && p.y + 11 > c.name.y && p.y - 11 < c.name.y + c.name.h).length * 3 }));
+      const at = [[0, -25], [0, 25], [38, 0], [-38, 0]].map(([x, y]) => ({ x: q.x + x, y: q.y + y })).map(p => ({ ...p, bad: (p.x < 24 || p.x > g.w - 24 || p.y < 12 ? 9 : 0) + g.patches.filter(c => Math.abs(c.label.x - p.x) < 80 && Math.abs(c.label.y - p.y) < 20).length * 6 + all.filter(s => s !== q && Math.abs(s.x - p.x) < 31 && Math.abs(s.y - p.y) < 20).length * 3 + cons.filter(c => p.x + 22 > c.name.x && p.x - 22 < c.name.x + c.name.w && p.y + 11 > c.name.y && p.y - 11 < c.name.y + c.name.h).length * 3 }));
       const p = at.reduce((a, b) => (b.bad < a.bad ? b : a));
       world.insertAdjacentHTML("beforeend", `<span class="maptag" aria-hidden="true" style="left:${p.x.toFixed(1)}px;top:${p.y.toFixed(1)}px">Next</span>`);
     };
@@ -149,7 +150,7 @@ export function openMap(opts: { from: HTMLElement | null; openMarker: (id: strin
       world.querySelectorAll<HTMLElement>(".mapcourse, .mapcon").forEach(x => x.classList.toggle("picked", on !== null && (x.dataset.course ?? notes.get(x.dataset.note!)?.course) === on));
     };
 
-    // ---- a star's links, lit
+    // ---- what a star is linked to
     /** Lights a star with everything it's linked to, or a whole constellation; the rest dims. */
     const light = (t: { marker?: string; note?: string } | null) => {
       world.querySelectorAll(".on:not(.mapnote.on)").forEach(x => x.classList.remove("on"));
@@ -158,16 +159,15 @@ export function openMap(opts: { from: HTMLElement | null; openMarker: (id: strin
       if (!t) return;
       if (t.marker) {
         markEl(t.marker)?.classList.add("on", "hot");
-        world.querySelectorAll<HTMLElement>(".maplink").forEach(l => { if (l.dataset.a === t.marker || l.dataset.b === t.marker) l.classList.add("on"); });
         for (const x of ties(data, t.marker)) { if (x.marker) markEl(x.marker)?.classList.add("on"); else if (!open) world.querySelectorAll(`[data-note="${CSS.escape(x.note)}"]`).forEach(n => n.classList.add("hot")); }
         if (!open) noteEl(byId.get(t.marker)!.note)?.querySelector(".mapnote-name")?.classList.add("on");
       } else if (t.note) world.querySelectorAll(`[data-note="${CSS.escape(t.note)}"]`).forEach(n => n.classList.add("hot"));
     };
-    /** The words of a star. `full` adds its links as buttons and the way into its note, for a finger. */
+    /** The words of a star and what it's linked to, each a way there. `full` adds the way into its note, for a finger. */
     const says = (id: string, full: boolean) => {
       const m = byId.get(id)!, t = ties(data, id), most = full ? 4 : 3;
       return `<div data-type="${esc(m.type)}"><small>${doing(m)}${open ? "" : ` · ${esc(clip(notes.get(m.note)!.title, 60))}`}</small><b>${esc(clip(words(m), 140))}</b>
-        ${t.length ? `<ul aria-label="Linked to">${full ? "" : `<li class="mapto"><small>Linked to</small></li>`}${t.slice(0, most).map(x => { const say = `<span>${esc(clip(x.text, 60))}</span><small>${esc(clip(x.how, 44))}</small>`; return `<li>${full ? `<button type="button" ${x.marker ? `data-go="${esc(x.marker)}"` : `data-note-go="${esc(x.note)}"`}>${say}</button>` : say}</li>`; }).join("")}${t.length > most ? `<li><small>and ${t.length - most} more</small></li>` : ""}</ul>` : ""}
+        ${t.length ? `<ul aria-label="Linked to">${full ? "" : `<li class="mapto"><small>Linked to</small></li>`}${t.slice(0, most).map(x => { const say = `<span>${esc(clip(x.text, 60))}</span><small>${esc(clip(x.how, 44))}</small>`; return `<li><button type="button" ${x.marker ? `data-go="${esc(x.marker)}"` : `data-note-go="${esc(x.note)}"`}>${say}</button></li>`; }).join("")}${t.length > most ? `<li><small>and ${t.length - most} more</small></li>` : ""}</ul>` : ""}
         ${full ? `<button class="btn primary small" type="button" data-open="${esc(id)}">Open in note</button>` : ""}</div>`;
     };
     /** Puts the tip by its star, inside the sky. */
@@ -244,8 +244,10 @@ export function openMap(opts: { from: HTMLElement | null; openMarker: (id: strin
       const t = (e.target as Element).closest<HTMLElement>("[data-open], [data-go], [data-note-go], .mcourse, .mapchips button");
       if (!t) return;
       if (t.dataset.open) pick(t.dataset.open);
-      else if (t.dataset.go) go(t.dataset.go);
-      else if (t.dataset.noteGo) walkTo(t.dataset.noteGo);
+      else if (t.dataset.go) {
+        const id = t.dataset.go, n = byId.get(id)!.note, keys = !e.detail && !!open && tip.contains(t);
+        if (keys && n !== open) walkTo(n, true, id); else if (keys) rove(markEl(id)); else go(id);
+      } else if (t.dataset.noteGo) walkTo(t.dataset.noteGo, !e.detail);
       else {
         const c = t.dataset.c!, same = course === c && !open;
         held = null; open = null; course = same && !phone() ? null : c;
@@ -282,29 +284,35 @@ export function openMap(opts: { from: HTMLElement | null; openMarker: (id: strin
     box.addEventListener("focusin", e => {
       const t = e.target as HTMLElement;
       if (held || !t.matches(":focus-visible")) return;
-      if (t.dataset.m && open) light({ marker: t.dataset.m }); else if (t.classList.contains("mapnote-hit")) light({ note: t.closest<HTMLElement>(".mapnote")!.dataset.note });
+      if (t.dataset.m && open) { light({ marker: t.dataset.m }); if (!narrow() && ties(data, t.dataset.m).length) showTip(t.dataset.m, false); } else if (t.classList.contains("mapnote-hit")) light({ note: t.closest<HTMLElement>(".mapnote")!.dataset.note });
     });
-    box.addEventListener("focusout", () => { if (!held) light(null); });
+    // Tab goes on from a marker into its card, where its links are
+    box.addEventListener("focusout", e => { if (!held && !tip.contains(e.relatedTarget as Node | null)) { light(null); hideTip(); } });
 
     // ---- mouse, finger and pen. Where a tap lands is worked out here, so one near a star still finds it.
-    let kind = "mouse", over = "";
+    let kind = "mouse", over = "", wait = 0;
     const local = (e: MouseEvent) => { const r = world.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     const at = (e: MouseEvent) => {
       if (open) { const m = (e.target as Element).closest<HTMLElement>(".mapmark"); return m ? { marker: m.dataset.m!, note: open } : {}; }
       const p = local(e); return hit(g, p.x, p.y, kind === "mouse" ? 18 : 26);
     };
-    box.addEventListener("pointerdown", e => { kind = e.pointerType || "mouse"; });
+    box.addEventListener("pointerdown", e => { clearTimeout(wait); kind = e.pointerType || "mouse"; });
     box.addEventListener("pointermove", e => {
-      if (e.pointerType !== "mouse" || held || tip.contains(e.target as Element)) return;
+      if (e.pointerType !== "mouse" || held) return;
+      if (tip.contains(e.target as Element)) { clearTimeout(wait); return; }
       kind = "mouse";
       const t = at(e), key = t.marker || t.note || "";
-      if (key === over) return;
-      over = key; box.style.cursor = key ? "pointer" : "";
-      if (open) { light(t.marker ? { marker: t.marker } : null); if (t.marker && ties(data, t.marker).length) showTip(t.marker, false); else hideTip(); return; }
-      light(t.marker ? { marker: t.marker } : t.note ? { note: t.note } : null);
-      if (t.marker) showTip(t.marker, false); else hideTip();
+      if (key === over) { clearTimeout(wait); return; }
+      const show = () => {
+        over = key; box.style.cursor = key ? "pointer" : "";
+        light(t.marker ? { marker: t.marker } : t.note && !open ? { note: t.note } : null);
+        if (t.marker && (!open || ties(data, t.marker).length)) showTip(t.marker, false); else hideTip();
+      };
+      clearTimeout(wait);
+      // a card with links in it waits a moment, so the pointer can get across to them
+      if (!tip.hidden && tip.querySelector("button")) wait = window.setTimeout(show, 280); else show();
     });
-    box.addEventListener("pointerleave", () => { over = ""; box.style.cursor = ""; if (!held) { light(null); hideTip(); } });
+    box.addEventListener("pointerleave", () => { clearTimeout(wait); over = ""; box.style.cursor = ""; if (!held) { light(null); hideTip(); } });
     box.addEventListener("click", e => {
       const el = e.target as Element;
       if (tip.contains(el)) return;

@@ -2,11 +2,11 @@
    and the quiet column beside it. The sky is dark in every theme, light ones too, as it always was; the page around it
    follows the theme. Layout is worked out in mapModel.ts. The hooks are listed at the top of map.ts.
 
-   Two kinds of line. A constellation's are straight, thin and in its course's colour, and turn bright and thick between
-   two learned stars, so it completes as the note is learned. A link the student made is a white curve. */
+   The only lines are the constellations': one strand to a note, thin and in its course's colour, bright and thick between
+   two learned stars, so it completes as the note is learned. */
 
 .mapsky, .mapmini {
-  --night: #100C28; --veil: .5;
+  --night: #100C28;
   position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 22px;
   background: radial-gradient(110% 150% at 15% 0%, rgb(131 56 236 / .26), transparent 60%), radial-gradient(110% 150% at 92% 100%, rgb(46 196 182 / .18), transparent 60%), var(--night);
 }
@@ -23,9 +23,7 @@
 @supports (color: oklch(from red max(l, .5) c h)) { .mapcon, .mapcourse { --hue: oklch(from var(--c) max(l, .68) c h); } }
 .mapline { fill: none; stroke: var(--hue); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
 .mapline.lit { stroke-width: 2.6; opacity: 1; }
-.maplink { fill: none; stroke: #fff; stroke-width: 1.3; stroke-linecap: round; opacity: var(--veil); }
-.maplink.page { stroke-dasharray: .1 5; stroke-width: 2; }
-.mapcon, .maplink, .mapmark, .mapnote-name, .maplabel, .maptag { transition: opacity .18s; }
+.mapcon, .mapmark, .mapnote-name, .maplabel, .maptag { transition: opacity .18s; }
 
 /* ---------- stars ---------- */
 /* How well it's known is how much of it is lit: an outline, half, whole, and a tick in a ring once it's closed out. */
@@ -52,15 +50,14 @@
 .maplabel b { font-weight: inherit; overflow: hidden; text-overflow: ellipsis; }
 .maplabel i, .mapchips i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--hue, var(--c)); }
 
-/* ---------- a star or a note pointed at: its own lines light up, the rest dims ---------- */
-.mapworld[data-lit] :is(.mapcon, .mapmark, .maplink, .maptag) { opacity: .24; }
+/* ---------- a star or a note pointed at: it and what it's linked to stay bright, the rest dims ---------- */
+.mapworld[data-lit] :is(.mapcon, .mapmark, .maptag) { opacity: .24; }
 .mapworld[data-lit] .mapnote-name { opacity: .45; }
 [data-level="note"] .mapworld[data-lit] :is(.mapmark, .mapcon) { opacity: .7; }
-.mapworld[data-lit] :is(.mapmark.on, .mapmark.on[data-m], .mapnote.hot .mapmark, .mapcon.hot, .mapnote.hot .mapnote-name, .mapnote-name.on, .maplink.on) { opacity: 1; }
-.maplink.on { stroke-width: 2.2; }
-.maplink.page.on { stroke-width: 3; }
-.mapmark.hot:not(button) { box-shadow: 0 0 0 3px rgb(255 255 255 / .3); }
-.mapworld[data-pick] :is(.mapcourse, .mapcon):not(.picked), .mapworld[data-pick] :is(.maplink, .maptag) { opacity: .16; }
+.mapworld[data-lit] :is(.mapmark.on, .mapmark.on[data-m], .mapnote.hot .mapmark, .mapcon.hot, .mapnote.hot .mapnote-name, .mapnote-name.on) { opacity: 1; }
+.mapmark.on:not(button) { box-shadow: 0 0 0 3px rgb(255 255 255 / .22); }
+.mapmark.hot:not(button) { box-shadow: 0 0 0 2px var(--night), 0 0 0 4px #fff; }
+.mapworld[data-pick] :is(.mapcourse, .mapcon):not(.picked), .mapworld[data-pick] .maptag { opacity: .16; }
 .mapcourse { transition: opacity .18s; }
 
 /* ---------- a note, opened up ---------- */
@@ -74,20 +71,23 @@
 .mapwords b, .mapwords small { padding: 0 4px 2px; text-shadow: 0 0 3px var(--night), 0 0 6px var(--night), 0 0 10px var(--night); }
 .mapwords::before { content: ""; position: absolute; z-index: -1; inset: 0 8px 14px; background: radial-gradient(closest-side, rgb(16 12 40 / .8) 45%, transparent); }
 .mapwords[data-side="right"]::before { display: none; }
+.mapwords[data-side="above"] { justify-content: flex-end; }
 .mapwords small { max-width: 100%; font: 500 11.5px/1.45 var(--display); color: rgb(255 255 255 / .74); }
 .mapwords[data-side="right"] { justify-content: center; align-items: flex-start; text-align: left; }
 .mapwords[data-side="right"] b { font-size: 16px; text-wrap: wrap; }
 @media (hover: hover) { .mapnote.on .mapmark:hover .mapwords b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; } }
 
 /* ---------- the words of one star ---------- */
-.maptip { position: absolute; z-index: 3; width: max-content; max-width: min(280px, 100% - 20px); box-sizing: border-box; padding: 9px 13px 10px; border-radius: 14px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); pointer-events: none; }
-.maptip[data-full] { pointer-events: auto; width: 300px; max-width: calc(100% - 20px); }
+.maptip { position: absolute; z-index: 3; width: max-content; max-width: min(280px, 100% - 20px); box-sizing: border-box; padding: 9px 13px 10px; border-radius: 14px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); cursor: default; }
+.maptip[data-full] { width: 300px; max-width: calc(100% - 20px); }
 :is(.maptip, .mapdock) b { display: block; margin: 1px 0 0; font: 500 15px/1.3 var(--serif); overflow-wrap: anywhere; }
 :is(.maptip, .mapdock) small { font: 500 12px/1.35 var(--display); color: var(--muted); }
 :is(.maptip, .mapdock) ul { list-style: none; margin: 7px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line); display: grid; gap: 4px; }
 :is(.maptip, .mapdock) li { font: 550 13px/1.3 var(--display); }
 :is(.maptip, .mapdock) li small { display: block; font-size: 11.5px; }
-:is(.maptip, .mapdock) li button { width: 100%; min-height: var(--tap); padding: 5px 10px; border: 1px solid var(--line); border-radius: 10px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+:is(.maptip, .mapdock) li button { width: 100%; padding: 5px 10px; border: 1px solid var(--line); border-radius: 10px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+:is(.maptip[data-full], .mapdock) li button { min-height: var(--tap); }
+@media (hover: hover) { .maptip li button:hover { border-color: var(--cobalt); } }
 :is(.maptip, .mapdock) .btn { margin-top: 9px; min-height: var(--tap); width: 100%; }
 
 /* ---------- the frame ---------- */
@@ -155,7 +155,6 @@
 
 /* ---------- opening ---------- */
 .growing .mapnote, .growing .mapcon { animation: star-in .5s calc(min(var(--i, 0), 20) * 35ms + .2s) backwards; }
-.growing .maplink { animation: star-in .5s .8s backwards; }
 @keyframes star-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mapview *, .mapmini * { animation: none !important; transition: none !important; } }
 

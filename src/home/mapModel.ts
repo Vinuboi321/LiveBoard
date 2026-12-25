@@ -1,10 +1,10 @@
 /* The learning map's logic, kept free of the DOM and the store so it can be tested on its own (tests/map-model.cjs):
    what to look at next, where every star, constellation and course stands in the sky, how a note is laid out once it's
-   opened, the lines for the links, and what a tap lands on.
+   opened, and what a tap lands on.
 
-   Positions mean something and stay put. Courses stand in the order they were first marked, notes in a course the same
-   way, and a constellation runs left to right in the order its markers stand on the page. A constellation's bends come
-   from its note's id, so it looks the same every time and marking something at the end of a note only adds a star to it. */
+   A note is one strand through its markers, left to right in the order they stand on the page. Which way it leans and
+   bends comes from the note's id, and every strand is put where it has the most empty sky around it. Nothing about how a
+   marker is going is used, so nothing moves when one is learned, and the same notes always give the same sky. */
 
 /** One marker, with only what the map needs. `place` is where it stands in its note, first to last. `weight` is how much
     has been written on it and linked to it: a marker with more in it is a slightly bigger star. */
@@ -21,7 +21,7 @@ export type MapLink = { a: string; b?: string; note?: string; page?: boolean };
 export type Pt = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
 export type Star = Pt & { id: string };
-/** A note's constellation: its stars in order, its name's box, and the plot of sky it has to itself. */
+/** A note's constellation: its stars in order, its name's box, and the box around both. */
 export type Con = { id: string; course: string; title: string; box: Box; name: Box; stars: Star[] };
 export type Patch = { id: string; box: Box; label: Pt; cons: Con[] };
 /** `step` is the distance between neighbouring stars. `tall`: the sky is taller than the screen and scrolls. */
@@ -74,104 +74,197 @@ export function seeded(key: string) {
   return () => { h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
 }
 
-const BAND = 1.55;
-/** `n` stars in steps, `cols` to a row: across, then back the other way below. No line crosses another, and neighbours
-    are never closer than about 0.8 of a step. The whole thing leans a little, each note its own way. */
-export function shape(id: string, n: number, cols: number, level = false): { pts: Pt[]; w: number; h: number } {
-  const r = seeded(id), lean = (level ? 0 : (r() - 0.5) * 0.62) * Math.min(1, cols / (Math.ceil(n / cols) * BAND)), shift = level ? 0 : (r() - 0.5) * 0.9, phase = r() * 6.3, turn = 1.5 + r() * 1.1, tall = n <= cols ? 1.5 : 0.66, pts: Pt[] = [];
+/** `n` stars in steps, as one loose strand that drifts to the right and never doubles back on itself. Each note bends its
+    own way. A note with more stars than `most` folds: back under itself, a good way below. */
+export function strand(id: string, n: number, most = n): Pt[] {
+  const r = seeded(id), phase = r() * 6.3, turn = 0.65 + r() * 0.75, sway = 0.42 + r() * 0.26, pts: Pt[] = [];
+  let x = 0, y = 0;
   for (let k = 0; k < n; k++) {
-    const row = Math.floor(k / cols), i = k % cols, wave = 0.5 + 0.38 * Math.sin(phase + k * turn) + 0.24 * (r() - 0.5);
-    const x = (row % 2 ? cols - 1 - i + shift : i) + 0.18 * (r() - 0.5), y = row * BAND + tall * wave;
-    pts.push({ x: x * Math.cos(lean) - y * Math.sin(lean), y: x * Math.sin(lean) + y * Math.cos(lean) });
+    const row = Math.floor(k / most), i = k % most, back = row % 2 ? -1 : 1;
+    if (most < n) { pts.push({ x: (back > 0 ? i : most - 1 - i) + 0.24 * (r() - 0.5), y: row * 1.9 + 0.34 * Math.sin(phase + k * turn) }); continue; }
+    pts.push({ x, y });
+    const a = sway * Math.sin(phase + k * turn) + 0.3 * (r() - 0.5), d = 0.88 + 0.3 * r();
+    x += d * Math.cos(a); y += d * Math.sin(a);
   }
-  const x0 = Math.min(...pts.map(p => p.x)), y0 = Math.min(...pts.map(p => p.y));
-  for (const p of pts) { p.x -= x0; p.y -= y0; }
-  return { pts, w: Math.max(...pts.map(p => p.x)), h: Math.max(...pts.map(p => p.y)) };
+  return pts;
 }
 
-/** How many lines a name takes in `w` pixels (two at most), and how wide it comes out, guessing on the safe side. */
+/** How many lines a name takes in `w` pixels (two at most), and how wide it comes out, guessing on the safe side and
+    leaving room for its tick. */
 export function nameSize(title: string, w: number, size: number) {
-  const one = title.length * size * 0.56;
+  const one = title.length * size * 0.56 + 18;
   return one <= w ? { lines: 1, w: one } : { lines: 2, w };
 }
 
 /* ---------- the whole sky ---------- */
-const EDGE = 24, GAP = 26, NAME_GAP = 17, LABEL = 40;
+const NAME_GAP = 16, LABEL = 42;
+/** The margin inside a patch: slimmer in a slim one, so names keep their words whole. */
+const edge = (w: number) => Math.max(8, Math.min(24, w * 0.08));
 export type SkyOptions = {
   w: number; h: number;
   /** Steps to try, closest and widest. Fingers need at least TAP between stars. */
   min?: number; max?: number;
-  /** The size of a note's name, and the narrowest plot that still holds one. */
-  name?: number; plot?: number;
+  /** The empty sky wanted around every strand. */
+  air?: number;
+  /** Only a note with more stars than this may fold back under itself; the sky grows taller for the rest. */
+  fold?: number;
+  /** The size of a note's name. */
+  name?: number;
   /** The narrowest patch of sky a course gets before courses go on a second row. */
   patch?: number;
 };
 export const TAP = 54;
+/** How far a strand leans, from climbing steeply to falling steeply, always reading left to right. */
+const LEANS = [-80, -66, -52, -38, -24, -12, 0, 12, 24, 38, 52, 66, 80].map(a => a * Math.PI / 180);
+
+type Item = { id: string; title: string; ids: string[] };
+type Look = { pts: Pt[]; name: Box; marks: Pt[]; w: number; h: number; lean: number };
+type Put = Look & { x: number; y: number };
+
+/** The ways one note can lie: every lean, and folded when it's too long to stretch out. Each fits in w × h. */
+function looks(it: Item, step: number, size: number, w: number, h: number, fold: number): Look[] {
+  const out: Look[] = [], n = it.ids.length, label = nameSize(it.title, Math.min(170, w), size), nw = label.w, nh = label.lines * size * 1.25, own = (seeded(it.id + "lean")() - 0.5) * 0.2;
+  for (let most = n; !out.length && (most === n || (n > fold && most > 2)); most = most === n ? Math.min(n - 1, Math.ceil(n / 2)) : most - 1) {
+    const base = strand(it.id, n, most), folded = most < n;
+    for (const l of folded ? LEANS.slice(4, 9) : LEANS) {
+      const a = (folded ? l * 0.6 : l) + own, c = Math.cos(a) * step, s = Math.sin(a) * step, pts = base.map(p => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c }));
+      const low = pts.reduce((a, b) => (b.y > a.y ? b : a)), sx0 = Math.min(...pts.map(p => p.x)), sx1 = Math.max(...pts.map(p => p.x));
+      // the name goes under the lowest star, nudged in so it doesn't stick out past the strand
+      let nx = Math.min(Math.max(low.x - nw / 2, sx0 - 14), Math.max(sx0 - 14, sx1 + 14 - nw));
+      if (sx1 - sx0 + 28 < nw) nx = (sx0 + sx1 - nw) / 2;
+      const under = pts.filter(p => p.x > nx - 16 && p.x < nx + nw + 16), name = { x: nx, y: Math.max(low.y, ...under.map(p => p.y)) + NAME_GAP, w: nw, h: nh };
+      const x0 = Math.min(sx0 - 9, nx), x1 = Math.max(sx1 + 9, nx + nw), y0 = Math.min(...pts.map(p => p.y)) - 9, y1 = name.y + nh;
+      if (x1 - x0 > w || y1 - y0 > h) continue;
+      for (const p of pts) { p.x -= x0; p.y -= y0; }
+      name.x -= x0; name.y -= y0;
+      // what has to keep clear of other notes: points all along the strand, and around the name
+      const marks: Pt[] = [];
+      pts.forEach((p, i) => { marks.push(p); const q = pts[i + 1]; if (q) for (let k = 1, m = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 16); k < m; k++) marks.push({ x: p.x + (q.x - p.x) * k / m, y: p.y + (q.y - p.y) * k / m }); });
+      for (let k = 0, m = Math.max(1, Math.ceil(nw / 16)); k <= m; k++) marks.push({ x: name.x + nw * k / m, y: name.y + 2 }, { x: name.x + nw * k / m, y: name.y + nh - 2 });
+      out.push({ pts, name, marks, w: x1 - x0, h: y1 - y0, lean: a });
+    }
+  }
+  return out;
+}
+
+/** How far every spot in a patch of sky is from the notes already in it, up to FAR, on a grid of small squares. */
+const CELL = 8, FAR = 96;
+function space(w: number, h: number) {
+  const cols = Math.ceil(w / CELL) + 1, rows = Math.ceil(h / CELL) + 1, far = new Float32Array(cols * rows).fill(FAR), reach = FAR / CELL;
+  return {
+    /** The least room around a look put at (x, y); stops counting once it's under `enough`. */
+    room(l: Look, x: number, y: number, enough: number) {
+      let d = FAR;
+      for (const m of l.marks) { const v = far[Math.round((m.y + y) / CELL) * cols + Math.round((m.x + x) / CELL)]; if (v < d) { d = v; if (d < enough) break; } }
+      return d;
+    },
+    add(p: Put) {
+      for (const m of p.marks) {
+        const cx = (m.x + p.x) / CELL, cy = (m.y + p.y) / CELL;
+        for (let r = Math.max(0, Math.ceil(cy - reach)); r <= Math.min(rows - 1, cy + reach); r++) for (let c = Math.max(0, Math.ceil(cx - reach)); c <= Math.min(cols - 1, cx + reach); c++) {
+          const d = Math.hypot(c - cx, r - cy) * CELL, k = r * cols + c;
+          if (d < far[k]) far[k] = d;
+        }
+      }
+    }
+  };
+}
+const favourite = (id: string) => LEANS[Math.floor(seeded(id + "at")() * LEANS.length)];
+
+/** Puts a course's notes in its patch of sky, each where it has the most room. Null when they can't all have `air`.
+    Only the notes themselves decide it, so it always comes out the same. */
+function settle(items: Item[], w: number, h: number, step: number, size: number, air: number, fold: number): Put[] | null {
+  const ways = items.map(it => looks(it, step, size, w, h, fold));
+  if (ways.some(x => !x.length)) return null;
+  const put: (Put | null)[] = items.map(() => null), turn = items.map((_, i) => i).sort((a, b) => items[b].ids.length - items[a].ids.length || a - b);
+  const cols = Math.max(1, Math.floor(w / 260)), rows = Math.ceil(items.length / cols);
+  const place = (i: number) => {
+    const sky = space(w, h), like = favourite(items[i].id), aim = (Math.floor(i / cols) + 0.5) / rows * h;
+    put.forEach((p, j) => { if (p && j !== i) sky.add(p); });
+    let top: Put | null = null, most = -Infinity, clear = 0;
+    for (const l of ways[i]) {
+      const fx = w - l.w, fy = h - l.h, nx = Math.max(1, Math.min(10, Math.ceil(fx / 20))), ny = Math.max(1, Math.min(30, Math.ceil(fy / 20)));
+      for (let a = 0; a <= nx; a++) for (let b = 0; b <= ny; b++) {
+        // earlier notes stand higher up, each has a favourite lean, and none sits hard against an edge
+        const x = fx * a / nx, y = fy * b / ny, taste = -Math.abs(y + l.h / 2 - aim) * 0.09 - Math.abs(l.lean - like) * 7 + (Math.min(18, x, fx - x) + Math.min(18, y, fy - y)) * 0.5;
+        const near = sky.room(l, x, y, most - taste), score = near + taste - Math.max(0, air - near) * 6;
+        if (score > most) { most = score; clear = near; top = { ...l, x, y }; }
+      }
+    }
+    put[i] = top; return clear;
+  };
+  // once they're all up, each looks again for a better place among the rest
+  let least = 0;
+  for (let k = 0; k < 5; k++) { least = Infinity; for (const i of turn) least = Math.min(least, place(i)); if (k && least < air * 0.5) return null; }
+  return least >= air ? (put as Put[]) : null;
+}
+
+/** For more notes than one screen holds: each in turn goes in the first gap with `air` around it, down a sky as tall as
+    it takes. */
+function pour(items: Item[], w: number, step: number, size: number, air: number, fold: number): { put: Put[]; h: number } {
+  const lie = (it: Item, folds: number) => looks(it, step, size, w, Math.max(320, it.ids.length * step * 1.3 + 80), folds);
+  const ways = items.map(it => { const l = lie(it, fold); return l.length ? l : lie(it, 0); }), put: Put[] = [];
+  const sky = space(w, ways.reduce((t, ls) => t + Math.max(...ls.map(l => l.h)) + air * 2, 0));
+  let h = 0, from = 0;
+  items.forEach((it, i) => {
+    const like = favourite(it.id);
+    let top: Put | null = null, least = Infinity;
+    for (const l of ways[i]) {
+      const fx = w - l.w, nx = Math.max(1, Math.min(8, Math.ceil(fx / 24)));
+      for (let a = 0; a <= nx; a++) {
+        const x = fx * a / nx, extra = l.h + Math.abs(l.lean - like) * 60;
+        for (let y = from; y + extra < least; y += 12) if (sky.room(l, x, y, air) >= air) { least = y + extra; top = { ...l, x, y }; break; }
+      }
+    }
+    sky.add(top!); put.push(top!); h = Math.max(h, top!.y + top!.h);
+    from = Math.max(from, top!.y - 160); // later notes never go far above earlier ones
+  });
+  return { put, h };
+}
 
 export function sky(all: MapMarker[], notes: Map<string, MapNote>, o: SkyOptions): Sky {
-  const { w, h, min = 34, max = 88, name = 13, plot = 148, patch = 215 } = o;
-  const courses = group(all, notes), shapes = new Map<string, ReturnType<typeof shape>>();
-  const shaped = (id: string, n: number, cols: number) => { const k = `${id} ${n} ${cols}`; let s = shapes.get(k); if (!s) shapes.set(k, s = shape(id, n, cols)); return s; };
+  const { w, h, min = 38, max = 92, air = 44, fold = 20, name = 13, patch = 215 } = o, courses = group(all, notes);
   if (!courses.length) return { w, h, step: max, size: name, tall: false, labelTop: false, patches: [] };
 
-  // courses side by side, on as many rows as they need
-  const perRow = Math.max(1, Math.min(courses.length, Math.floor(w / patch))), rowCount = Math.ceil(courses.length / perRow), rows: (typeof courses)[] = [];
-  for (let i = 0, at = 0; i < rowCount; i++) { const n = Math.ceil((courses.length - at) / (rowCount - i)); rows.push(courses.slice(at, at += n)); }
-
-  type Put = { note: MapNote; markers: MapMarker[]; s: ReturnType<typeof shape>; h: number; label: ReturnType<typeof nameSize> };
-  const lay = (step: number) => rows.map(row => {
-    const want = row.map(c => Math.sqrt(c.notes.reduce((t, x) => t + x.markers.length + 4, 0))), sum = want.reduce((a, b) => a + b, 0), least = Math.min(patch, w / row.length);
-    const spare = w - least * row.length, patches = row.map((c, i) => {
-      const pw = least + spare * want[i] / sum;
-      let best: { cols: Put[][]; h: number } | null = null;
-      for (let k = 1; k <= Math.max(1, Math.min(c.notes.length, Math.floor(pw / plot))); k++) {
-        const cw = pw / k, wide = Math.max(2, Math.min(7, Math.floor((cw - 2 * EDGE) / step) + 1)), cols: Put[][] = [...Array(k)].map(() => []), hs: number[] = cols.map((_, j) => (j % 2 ? 30 : 0));
-        for (const x of c.notes) {
-          let across = wide, s = shaped(x.note.id, x.markers.length, across);
-          while (across > 2 && s.w * step > cw - 2 * EDGE) s = shaped(x.note.id, x.markers.length, --across);
-          const label = nameSize(x.note.title, cw - 16, name), j = hs.indexOf(Math.min(...hs));
-          const ph = s.h * step + NAME_GAP + label.lines * name * 1.25 + GAP + 14;
-          cols[j].push({ ...x, s, h: ph, label }); hs[j] += ph;
-        }
-        const ch = Math.max(...hs);
-        if (!best || ch < best.h - 1) best = { cols, h: ch };
-      }
-      return { c, pw, ...best! };
-    });
-    return { patches, h: Math.max(...patches.map(p => p.h)) + LABEL };
-  });
-
-  let step = max, plan = lay(step), fits = false;
-  for (; step >= min; step -= 2) { plan = lay(step); if (plan.reduce((t, r) => t + r.h, 0) <= h) { fits = true; break; } }
-  if (!fits) { step = Math.min(max, Math.max(min, 42)); plan = lay(step); }
-  const need = plan.reduce((t, r) => t + r.h, 0), tall = need > h, extra = tall ? 0 : (h - need) / plan.length, labelTop = tall || plan.length > 1;
-
-  const patches: Patch[] = [];
-  let y = 0;
-  for (const row of plan) {
-    const rh = row.h + extra;
-    let x = 0;
-    for (const p of row.patches) {
-      const cw = p.pw / p.cols.length, cons: Con[] = [], top = y + (labelTop ? LABEL : 14);
-      p.cols.forEach((col, j) => {
-        // what's left of the column goes between its notes, so a few notes still fill their patch of sky
-        const used = col.reduce((t, q) => t + q.h, 0) + (j % 2 ? 30 : 0), air = Math.min(150, Math.max(0, rh - LABEL - used) / (col.length + 1));
-        let cy = top + (j % 2 ? 30 : 0) + (air * (col.length + 1) < rh - LABEL - used ? (rh - LABEL - used - air * (col.length - 1)) / 2 : air);
-        for (const q of col) {
-          const r = seeded(q.note.id + "at"), sw = q.s.w * step, room = cw - 2 * EDGE - sw, sx = x + j * cw + EDGE + room * (room > 60 ? 0.18 + 0.64 * r() : 0.5), sy = cy + 14;
-          const nw = Math.min(cw - 16, q.label.w), nx = Math.min(x + (j + 1) * cw - 8 - nw / 2, Math.max(x + j * cw + 8 + nw / 2, sx + sw / 2));
-          cons.push({ id: q.note.id, course: p.c.id, title: q.note.title, box: { x: x + j * cw, y: cy, w: cw, h: q.h }, stars: q.markers.map((m, i) => ({ id: m.id, x: sx + q.s.pts[i].x * step, y: sy + q.s.pts[i].y * step })),
-            name: { x: nx - nw / 2, y: sy + q.s.h * step + NAME_GAP, w: nw, h: q.label.lines * name * 1.25 } });
-          cy += q.h + air;
-        }
-      });
-      const order = new Map(p.c.notes.map((n, i) => [n.note.id, i]));
-      cons.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
-      patches.push({ id: p.c.id, box: { x, y, w: p.pw, h: rh }, label: { x: x + p.pw / 2, y: labelTop ? y + 20 : y + rh - 20 }, cons });
-      x += p.pw;
-    }
-    y += rh;
+  // courses side by side, on as many rows as they need, wider for the ones with more in them
+  const perRow = Math.max(1, Math.min(courses.length, Math.floor(w / patch))), rowCount = Math.ceil(courses.length / perRow), rows: { c: (typeof courses)[number]; items: Item[]; w: number; load: number }[][] = [];
+  for (let i = 0, at = 0; i < rowCount; i++) {
+    const n = Math.ceil((courses.length - at) / (rowCount - i)), row = courses.slice(at, at += n), load = row.map(c => c.notes.reduce((t, x) => t + x.markers.length + 5, 0)), sum = load.reduce((t, v) => t + Math.sqrt(v), 0), least = Math.min(patch, w / n);
+    rows.push(row.map((c, j) => ({ c, load: load[j], w: least + (w - least * n) * Math.sqrt(load[j]) / sum, items: c.notes.map(x => ({ id: x.note.id, title: x.note.title, ids: x.markers.map(m => m.id) })) })));
   }
+  const busy = rows.map(r => Math.max(...r.map(p => p.load / p.w))), all1 = busy.reduce((a, b) => a + b, 0);
+  const fill = (step: number, gap: number, hs: number[]) => {
+    const out: Put[][][] = [];
+    for (let i = 0; i < rows.length; i++) { const row: Put[][] = []; for (const p of rows[i]) { const s = settle(p.items, p.w - 2 * edge(p.w), hs[i] - LABEL - 22, step, name, gap, fold); if (!s) return null; row.push(s); } out.push(row); }
+    return out;
+  };
+  // as loose as the screen allows; past that, the sky grows taller instead of tighter
+  let hs = busy.map(b => h * (0.5 / rows.length + 0.5 * b / all1)), step = max, plan: Put[][][] | null = null;
+  const full = rows.some((r, i) => r.some(p => p.items.length > 10 || p.items.reduce((s, it) => s + (it.ids.length * min + 60) * air, 0) > p.w * hs[i]));
+  if (!full && !(plan = fill(max, air, hs)) && (plan = fill(step = min, air, hs) || fill(min, air * 0.75, hs)))
+    for (let lo = min, hi = max, k = 0; k < 4; k++) { const mid = (lo + hi) / 2, p = fill(mid, air, hs); if (p) { plan = p; step = lo = mid; } else hi = mid; }
+  const tall = !plan;
+  if (!plan) {
+    step = Math.min(max, Math.max(min, 46));
+    const poured = rows.map(row => row.map(p => pour(p.items, p.w - 2 * edge(p.w), step, name, air, fold)));
+    plan = poured.map(row => row.map(p => p.put));
+    hs = poured.map(row => Math.max(rows.length > 1 ? 200 : h, ...row.map(p => p.h + LABEL + 30)));
+  }
+
+  const labelTop = tall || rows.length > 1, patches: Patch[] = [];
+  let y = 0;
+  rows.forEach((row, i) => {
+    let x = 0;
+    row.forEach((p, j) => {
+      const ox = x + edge(p.w), oy = y + (labelTop ? LABEL : 14);
+      patches.push({ id: p.c.id, box: { x, y, w: p.w, h: hs[i] }, label: { x: x + p.w / 2, y: labelTop ? y + 20 : y + hs[i] - 20 }, cons: plan![i][j].map((q, k): Con => {
+        const it = p.items[k], dx = ox + q.x, dy = oy + q.y;
+        return { id: it.id, course: p.c.id, title: it.title, box: { x: dx - 8, y: dy - 6, w: q.w + 16, h: q.h + 12 }, stars: it.ids.map((id, n) => ({ id, x: dx + q.pts[n].x, y: dy + q.pts[n].y })), name: { x: dx + q.name.x, y: dy + q.name.y, w: q.name.w, h: q.name.h } };
+      }) });
+      x += p.w;
+    });
+    y += hs[i];
+  });
   return { w, h: Math.max(h, y), step, size: name, tall, labelTop, patches };
 }
 
@@ -180,59 +273,42 @@ export const consOf = (s: Sky) => s.patches.flatMap(p => p.cons);
 /* ---------- a note, opened up ---------- */
 /** A star with its words: `side` is where they stand. */
 export type Word = Star & { box: Box; side: "below" | "above" | "right" };
-/** The same constellation with room for every marker's words, still in page order. A narrow screen runs it down the page. */
+/** The same strand with room for every marker's words, still in page order. A narrow screen runs it down the page. */
 export function openNote(id: string, ids: string[], w: number, h: number): { h: number; stars: Word[] } {
-  const n = ids.length, r = seeded(id);
+  const n = ids.length, r = seeded(id), phase = r() * 6.3, turn = 0.65 + r() * 0.75;
   if (w < 560) {
-    const row = Math.max(76, Math.min(104, (h - 40) / n)), top = Math.max(16, (h - row * n) / 2);
-    const phase = r() * 6.3, turn = 1.3 + r();
+    const row = Math.max(90, Math.min(110, (h - 40) / n)), top = Math.max(16, (h - row * n) / 2);
     const stars = ids.map((m, i): Word => { const x = 34 + 34 * (0.5 + 0.5 * Math.sin(phase + i * turn)), y = top + row * (i + 0.5); return { id: m, x, y, side: "right", box: { x: 102, y: y - row / 2 + 4, w: w - 116, h: row - 8 } }; });
     return { h: Math.max(h, top + row * n + 16), stars };
   }
-  const cols = Math.max(2, Math.min(n < 5 ? n : 6, Math.floor((w - 24) / 160))), s = shape(id, n, cols, true), rows = Math.ceil(n / cols), WORDS = 82;
-  const across = Math.min(cols, n), sx = Math.min(210, (w - 40) / across), pitch = Math.max(126, Math.min(230, (h - 30) / rows)), sway = pitch - 118;
-  const x0 = (w - sx * (across - 1)) / 2, need = pitch * rows + 30, top = Math.max(15, (h - pitch * rows) / 2);
-  const inRow = s.pts.map((p, i) => p.y - Math.floor(i / cols) * BAND), lo = Math.min(...inRow), hi = Math.max(...inRow);
+  // where the strand turns to go down, the words stand above the star, so the line doesn't run through them
+  const cols = Math.max(2, Math.min(n < 5 ? n : 6, Math.floor((w - 24) / 160))), rows = Math.ceil(n / cols), WORDS = 78, over = rows > 1 ? WORDS : 0;
+  const across = Math.min(cols, n), sx = Math.min(210, (w - 40) / across), least = rows > 2 ? 212 : 134, pitch = Math.max(least, Math.min(230, (h - 30 - over) / rows)), sway = Math.min(104, pitch - least + 8);
+  const x0 = (w - sx * (across - 1)) / 2, need = over + pitch * rows + 30, top = Math.max(15, (h - over - pitch * rows) / 2) + over;
   const stars = ids.map((m, i): Word => {
-    const k = Math.floor(i / cols), j = i % cols, x = x0 + (k % 2 ? cols - 1 - j : j) * sx, y = top + k * pitch + 24 + sway * (hi > lo ? (inRow[i] - lo) / (hi - lo) : 0.5);
-    return { id: m, x, y, side: "below", box: { x: x - sx / 2 + 7, y: y + 23, w: sx - 14, h: WORDS - 12 } };
+    const k = Math.floor(i / cols), j = i % cols, x = x0 + (k % 2 ? cols - 1 - j : j) * sx, y = top + k * pitch + 24 + sway * (0.5 + 0.5 * Math.sin(phase + i * turn));
+    const side = j === cols - 1 && i < n - 1 ? "above" : "below";
+    return { id: m, x, y, side, box: { x: x - sx / 2 + 7, y: side === "above" ? y - 23 - WORDS : y + 23, w: sx - 14, h: WORDS } };
   });
   return { h: Math.max(h, need), stars };
 }
 
-/* ---------- links ---------- */
-const inside = (p: Pt, b: Box, g: number) => p.x > b.x - g && p.x < b.x + b.w + g && p.y > b.y - g && p.y < b.y + b.h + g;
-/** A curve from one star to another: of a few bends, the one that runs over the fewest stars and names. The lines of a
-    constellation are straight, so a curve is always a link. */
-export function arc(a: Pt, b: Pt, stars: Pt[], names: Box[], w: number, h: number): string {
-  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
-  let best = "", least = Infinity;
-  const near = stars.filter(s => (s.x - a.x) ** 2 + (s.y - a.y) ** 2 > 9 && (s.x - b.x) ** 2 + (s.y - b.y) ** 2 > 9);
-  for (const bend of [0.18, -0.18, 0.32, -0.32, 0.5, -0.5]) {
-    const c = { x: Math.min(w - 6, Math.max(6, (a.x + b.x) / 2 - dy * bend)), y: Math.min(h - 6, Math.max(6, (a.y + b.y) / 2 + dx * bend)) };
-    let bad = Math.abs(bend) * (1 + d / 400);
-    for (let i = 1, n = Math.min(24, Math.ceil(d / 14)); i < n; i++) {
-      const t = i / n, p = { x: (1 - t) ** 2 * a.x + 2 * t * (1 - t) * c.x + t * t * b.x, y: (1 - t) ** 2 * a.y + 2 * t * (1 - t) * c.y + t * t * b.y };
-      for (const s of near) if (Math.abs(s.x - p.x) < 12 && Math.abs(s.y - p.y) < 12) bad += 1;
-      for (const q of names) if (inside(p, q, 2)) bad += 0.8;
-    }
-    if (bad < least) { least = bad; best = `M${a.x.toFixed(1)} ${a.y.toFixed(1)}Q${c.x.toFixed(1)} ${c.y.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`; }
-  }
-  return best;
+/** How far a point is from a stretch of line. */
+function off(p: Pt, a: Pt, b: Pt) {
+  const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
-/** Where a link to a whole note arrives: the nearer end of its name. */
-export function nameEnd(from: Pt, c: Con): Pt {
-  const y = c.name.y + c.name.h / 2;
-  return from.x < c.name.x + c.name.w / 2 ? { x: c.name.x - 5, y } : { x: c.name.x + c.name.w + 5, y };
-}
-
-/** What a tap at (x, y) lands on: the nearest star within `reach`, else the constellation whose plot holds the point. */
+/** What a tap at (x, y) lands on: the nearest star within `reach`, else the note whose strand or name is nearest. */
 export function hit(s: Sky, x: number, y: number, reach = 22): { marker?: string; note?: string } {
-  let best: Star | null = null, on: Con | null = null, d = reach;
+  let best: { marker: string; note: string } | null = null, d = reach, on = "", near = 34;
   for (const c of consOf(s)) {
-    if (inside({ x, y }, c.box, 0)) on = c;
-    for (const q of c.stars) { const e = Math.hypot(q.x - x, q.y - y); if (e <= d) { d = e; best = q; } }
+    const n = c.name, side = Math.hypot(Math.max(n.x - x, 0, x - n.x - n.w), Math.max(n.y - y, 0, y - n.y - n.h));
+    if (side < near) { near = side; on = c.id; }
+    c.stars.forEach((q, i) => {
+      const e = Math.hypot(q.x - x, q.y - y), l = off({ x, y }, q, c.stars[i + 1] || q);
+      if (e <= d) { d = e; best = { marker: q.id, note: c.id }; }
+      if (l < near) { near = l; on = c.id; }
+    });
   }
-  if (best) return { marker: best.id, note: consOf(s).find(c => c.stars.includes(best!))!.id };
-  return on ? { note: on.id } : {};
+  return best || (on ? { note: on } : {});
 }

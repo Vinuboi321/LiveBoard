@@ -3,7 +3,7 @@ import { courseColor, courseName, liveMarkers, note, state } from "../store";
 import { isDue, recallable } from "../study";
 import type { MarkerType, Note } from "../types";
 import { esc } from "../util";
-import { type Con, type MapLink, type MapMarker, type MapNote, type Sky, arc, consOf, isLearned, nameEnd, nextUp, openNote, seeded, sky } from "./mapModel";
+import { type Con, type MapLink, type MapMarker, type MapNote, type Sky, consOf, isLearned, nextUp, openNote, seeded, sky } from "./mapModel";
 
 /* The learning map's sky as markup, shared by the full map (map.ts) and the small chart on the home page. Every marker is
    a star, a note's stars are joined into its constellation, and each course has its own patch of night sky. Where
@@ -70,7 +70,7 @@ const spoken = (s: Stars, m: MapMarker) => { const t = ties(s, m.id); return `${
 const TICK = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.8 6.3 5 8.5 9.3 3.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const dataOf = (m: MapMarker, next: string | null) => `data-m="${esc(m.id)}" data-type="${esc(m.type)}" data-mastery="${inkOf(m)}"${m.closed ? " data-closed" : ""}${m.id === next ? " data-next" : ""}`;
 
-/** The lines of a constellation: a thin one all along, and a bright one over every stretch between two learned stars. */
+/** The only line in the sky, a note's own strand: a thin one all along, and a bright one over every stretch between two learned stars. */
 function lines(id: string, course: string, stars: { x: number; y: number; id: string }[], byId: Map<string, MapMarker>) {
   const lit = stars.slice(1).map((q, i) => (isLearned(byId.get(q.id)!) && isLearned(byId.get(stars[i].id)!) ? `M${f(stars[i].x)} ${f(stars[i].y)}L${f(q.x)} ${f(q.y)}` : "")).join("");
   return `<g class="mapcon" data-note="${esc(id)}" style="--c:${courseColor(course)}"><path class="mapline" d="M${stars.map(q => `${f(q.x)} ${f(q.y)}`).join("L")}"/>${lit ? `<path class="mapline lit" d="${lit}"/>` : ""}</g>`;
@@ -81,18 +81,14 @@ function dust(w: number, h: number) {
   for (let i = 0, n = Math.min(160, Math.round(w * h / 9000)); i < n; i++) s += `<circle cx="${f(r() * w)}" cy="${f(r() * h)}" r="${f(0.4 + r() * 0.6)}" opacity="${(0.12 + r() * 0.3).toFixed(2)}"/>`;
   return `<g class="mapdust">${s}</g>`;
 }
-/** Where a link to a whole note ends, by its name. */
-const RING = "m-2.6 0a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0";
 const learnedAll = (c: Con, s: Stars) => c.stars.every(q => isLearned(s.byId.get(q.id)!));
 
 /** The whole sky. `live` makes the notes buttons; the stars themselves are found by where a tap lands (mapModel hit). */
 export function skyHTML(g: Sky, s: Stars, live: boolean) {
-  const cons = consOf(g), at = new Map(cons.flatMap(c => c.stars.map(q => [q.id, q] as const))), of = new Map(cons.map(c => [c.id, c])), all = [...at.values()], names = cons.map(c => c.name);
-  const shown = s.links.filter(l => at.has(l.a) && (l.b ? at.has(l.b) : of.has(l.note!)));
-  const threads = shown.map(l => { const a = at.get(l.a)!, b = l.b ? at.get(l.b)! : l.page ? of.get(l.note!)!.stars[0] : nameEnd(a, of.get(l.note!)!); return `<path class="maplink${l.page ? " page" : ""}" data-a="${esc(l.a)}" data-b="${esc(l.b || "")}" d="${arc(a, b, all, names, g.w, g.h)}${l.note && !l.page ? RING : ""}"/>`; }).join("");
+  const cons = consOf(g);
   const big = Math.min(17, Math.max(9.5, g.step * 0.3));
   let i = 0;
-  return `<svg class="mapground" aria-hidden="true" width="${f(g.w)}" height="${f(g.h)}" style="--veil:${(shown.length > 60 ? 0.16 : shown.length > 25 ? 0.34 : 0.5)}">${dust(g.w, g.h)}${cons.map(c => lines(c.id, c.course, c.stars, s.byId)).join("")}${threads}</svg>` + g.patches.map(p => {
+  return `<svg class="mapground" aria-hidden="true" width="${f(g.w)}" height="${f(g.h)}">${dust(g.w, g.h)}${cons.map(c => lines(c.id, c.course, c.stars, s.byId)).join("")}</svg>` + g.patches.map(p => {
     const name = courseName(p.id);
     return `<div class="mapcourse" data-course="${esc(p.id)}" style="--c:${courseColor(p.id)}"${live ? ` role="group" aria-label="${esc(`${name}, ${plural(p.cons.length, "note")}`)}"` : ""}>
       <span class="maplabel" aria-hidden="true" style="left:${f(p.label.x)}px;top:${f(p.label.y)}px;max-width:${f(p.box.w - 16)}px"><i></i><b>${esc(name)}</b></span>${p.cons.map(c => {
@@ -104,11 +100,10 @@ export function skyHTML(g: Sky, s: Stars, live: boolean) {
   }).join("");
 }
 
-/** One note, opened up: its constellation with every marker's words, and the links between them. */
+/** One note, opened up: its constellation with every marker's words. */
 export function noteHTML(id: string, ids: string[], s: Stars, w: number, h: number) {
-  const g = openNote(id, ids, w, h), at = new Map(g.stars.map(q => [q.id, q])), course = s.notes.get(id)!.course;
-  const links = s.links.filter(l => at.has(l.a) && l.b && at.has(l.b)).map(l => `<path class="maplink" data-a="${esc(l.a)}" data-b="${esc(l.b)}" d="${arc(at.get(l.a)!, at.get(l.b!)!, g.stars, g.stars.map(q => q.box), w, g.h)}"/>`).join("");
-  return { h: g.h, html: `<svg class="mapground" aria-hidden="true" width="${f(w)}" height="${f(g.h)}" style="--veil:.6">${dust(w, g.h)}${lines(id, course, g.stars, s.byId)}${links}</svg>
+  const g = openNote(id, ids, w, h), course = s.notes.get(id)!.course;
+  return { h: g.h, html: `<svg class="mapground" aria-hidden="true" width="${f(w)}" height="${f(g.h)}">${dust(w, g.h)}${lines(id, course, g.stars, s.byId)}</svg>
     <div class="mapnote on" data-note="${esc(id)}" style="--c:${courseColor(course)}">${g.stars.map((q, i) => {
       const m = s.byId.get(q.id)!, n = ties(s, q.id).length;
       return `<button class="mapmark" type="button" tabindex="-1" ${dataOf(m, s.next)} aria-label="${esc(spoken(s, m))}" style="left:${f(q.x)}px;top:${f(q.y)}px;--i:${i}"><i class="wsseal">${sealSVG(m.type as MarkerType, inkOf(m))}</i>
@@ -131,8 +126,8 @@ export function renderMapPreview(el: HTMLElement) {
     if (!w || Math.abs(w - w0) < 4) return;
     w0 = w;
     const first = all.next ? [all.byId.get(all.next)!.note] : [], fresh = [...all.notes.keys()].sort((a, b) => (note(b)?.updatedAt || 0) - (note(a)?.updatedAt || 0)), order = [...new Set([...first, ...fresh])];
-    const at = (n: number) => { const show = new Set(order.slice(0, n)); return sky(all.marks.filter(m => show.has(m.note)), all.notes, { w, h, min: 22, max: 60, name: 12, plot: 118, patch: 118 }); };
-    let n = Math.min(order.length, Math.max(1, Math.floor(w / 118) * 2)), g = at(n);
+    const at = (n: number) => { const show = new Set(order.slice(0, n)); return sky(all.marks.filter(m => show.has(m.note)), all.notes, { w, h, min: 26, max: 54, air: 32, fold: 4, name: 12, patch: 118 }); };
+    let n = Math.min(order.length, Math.max(2, Math.floor(w / 118))), g = at(n);
     while (n > 1 && (g.tall || g.patches.some(p => p.box.h < h))) g = at(--n);
     el.innerHTML = `<div class="mapworld" role="img" aria-label="${esc(`Your learning map: ${plural(all.marks.length, "marker")} in ${plural(all.notes.size, "note")}.`)}"><div aria-hidden="true">${skyHTML(g, all, false)}</div></div>`;
   };

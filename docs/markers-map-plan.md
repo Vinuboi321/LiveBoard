@@ -109,14 +109,17 @@ The small sky on the home page grows into it.
 
 **Changed**
 - **Where a star stands means something.** Courses and notes stand in the order they were first marked, and a
-  constellation runs left to right, row by row, in the order its markers stand on the page (read from the note's own
-  text, or the page and height on a PDF). Its bends come from the note's id. Nothing is saved: the same notes always give
+  constellation runs left to right in the order its markers stand on the page (read from the note's own text, or the
+  page and height on a PDF). Its bends come from the note's id. Nothing is saved: the same notes always give
   the same sky. Learning, closing out or falling due moves nothing. A new marker or note can make its neighbours shift
   over, since the sky shares out its room again.
-- **Nothing collides.** Every note has a plot of its own, so stars, names and labels never overlap or pile up at an edge.
-- **Two kinds of line.** Straight, thin and coloured is a constellation; a white curve is a link the student made. Dotted
-  is a page grown from a marker; a small ring by a name is a link to that whole note. Links are drawn over notes and
-  courses alike, fainter when there are a great many. Pointing at a star or tapping it lights its own and dims the rest.
+- **Nothing collides.** Every note keeps clear of the others, so stars, names and labels never overlap or pile up at an edge.
+- **One strand to a note, and no other lines.** The first version also drew every link as a white curve. Vinayak found it
+  too busy ("the original one was much simpler and spread out, and one strand was connected"), so links are not drawn at
+  all. Pointing at a star or tapping it opens its card, which lists what it's linked to, each one a way there; the linked
+  stars stay bright and the rest dims. With a keyboard, Tab goes from a marker in an open note to those links.
+- **Loose and spread out.** A strand drifts one way, leaning and bending differently for each note, and is put where it has
+  the most empty sky around it. No strand crosses itself or another. Only a very long note (over 20 markers) may fold back.
 - **Progress without relying on colour.** Outline, half, whole, ring with a tick. The line between two learned stars is
   thick and bright, and a constellation that's all learned gets a tick by its name.
 - **Words.** Names are always shown, two lines at most. A star's words come up on hover, focus or tap, and a note opened up
@@ -129,7 +132,7 @@ The small sky on the home page grows into it.
   corner is gone too; the column's counts show the same marks.
 
 How it's built
-- `src/home/mapModel.ts`: what's next, the order of things, the sky's layout, a note opened up, the curves, tap hits. No
+- `src/home/mapModel.ts`: what's next, the order of things, the sky's layout, a note opened up, tap hits. No
   DOM. `tests/map-model.cjs`.
 - `src/home/mapSky.ts`: gathers markers, notes and links, and draws the sky for the full map and the home page.
 - `src/home/map.ts`: the view: column, card, zooming into a note, pointer, touch and keys. Style hooks are listed at the

@@ -1,6 +1,7 @@
 /* The learning map (a night sky: a star for each marker, a constellation for each note, a patch of sky for each course) in
    the real app, headless. With 540 markers it opens quickly and draws them all; a note opens up with every marker's words
-   and a star opens its marker in its note (mouse, touch and Pencil); pointing at a star or tapping it lights its links; how
+   and a star opens its marker in its note (mouse, touch and Pencil); pointing at a star or tapping it lists what it's linked to, each a
+   way there, and no line ever joins two notes; how
    a star, a constellation and the column show progress; one thing to look at next; the keyboard goes through courses, notes
    and markers in page order from one tab stop. Nothing is clipped, covered or overlapping from 1280px to a phone on its
    side; stars keep their places when markers change; the empty sky, reduced motion, contrast in several themes with
@@ -92,6 +93,28 @@ const axeRun = async (p, label) => {
   ok(!v.length, `${label}: no WCAG A/AA problems on the map${v.length ? "\n      " + v.join("\n      ") : ""}`);
 };
 
+/** What's wrong with the lines: the only ones are each note's own strand, straight, from star to star in page order, and
+    no two of them cross. */
+const lineFaults = p => p.evaluate(() => {
+  const out = [], segs = [], strands = new Set(document.querySelectorAll("#mapWorld .mapcon[data-note] .mapline"));
+  for (const e of document.querySelectorAll("#mapWorld :is(path, line, polyline)")) if (!strands.has(e) && !e.closest(".mapmark, .mapnote")) out.push(`a stray line: ${e.outerHTML.slice(0, 90)}`);
+  for (const con of document.querySelectorAll("#mapWorld .mapcon[data-note]")) {
+    const id = con.dataset.note, stars = [...document.querySelectorAll(`#mapWorld .mapnote[data-note="${id}"] .mapmark`)].map(m => [parseFloat(m.style.left), parseFloat(m.style.top)]);
+    for (const l of con.querySelectorAll(".mapline")) {
+      const d = l.getAttribute("d"); if (/[^ML\d.,\s-]/.test(d)) { out.push(`${id} has a curve`); continue; }
+      for (const run of d.split("M").slice(1)) {
+        const at = run.split("L").map(q => { const [x, y] = q.trim().split(/[\s,]+/).map(Number); return stars.findIndex(s => Math.hypot(s[0] - x, s[1] - y) < 0.2); });
+        if (at.some((k, i) => k < 0 || (i && k !== at[i - 1] + 1))) out.push(`${id}'s line leaves its own stars`);
+      }
+    }
+    stars.slice(1).forEach((b, i) => segs.push([id, stars[i], b]));
+  }
+  const side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  segs.forEach(([m, a, b], i) => { for (let j = 0; j < i; j++) { const [n, c, d] = segs[j]; if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) out.push(`${m} crosses ${n}`); } });
+  return [...new Set(out)];
+});
+const strands = async (p, label) => { const f = await lineFaults(p); ok(!f.length, `${label}: the only lines are each note's own strand, and none cross${f.length ? "\n      " + f.slice(0, 6).join("\n      ") : ""}`); };
+
 const plant = id => `#mapView .mapnote[data-note="${id}"] .mapnote-hit`;
 const star = id => `#mapView .mapmark[data-m="${id}"]`;
 /** Opens a note by clicking its name. */
@@ -119,22 +142,29 @@ const clean = async (p, label) => { const f = await layoutFaults(p); ok(!f.lengt
 const checks = {
   async "desktop, mouse, 540 markers"(b) {
     const { ctx, p } = await seeded(b, { viewport: { width: 1280, height: 800 }, colorScheme: "light" });
-    ok(await p.evaluate(() => { const m = document.querySelector(".mapmini"), r = m.getBoundingClientRect(); return m.querySelectorAll(".mapnote").length >= 8 && !m.querySelector("button") && [...m.querySelectorAll(".mapmark, .mapnote-name, .maplabel")].every(e => { const q = e.getBoundingClientRect(); return q.left >= r.left && q.right <= r.right && q.top >= r.top && q.bottom <= r.bottom; }); }), "the home page shows a small sky, all of it inside");
+    ok(await p.evaluate(() => { const m = document.querySelector(".mapmini"), r = m.getBoundingClientRect(); return m.querySelectorAll(".mapnote").length >= 4 && !m.querySelector(".maplink") && !m.querySelector("button") && [...m.querySelectorAll(".mapmark, .mapnote-name, .maplabel")].every(e => { const q = e.getBoundingClientRect(); return q.left >= r.left && q.right <= r.right && q.top >= r.top && q.bottom <= r.bottom; }); }), "the home page shows a small sky, all of it inside");
     const ms = await openMap(p);
     ok(ms < 1500, `the map opens with 540 markers in ${ms.toFixed(0)} ms`);
     ok((await p.$$("#mapView .mapmark")).length === 540 && (await p.$$("#mapView .mapnote")).length === 45 && (await p.$$("#mapView .mapcourse")).length === 3, "every marker is a star, every note a constellation, every course a patch of sky");
     ok(/540 markers in 45 notes · \d+ due for recall/.test(await p.textContent("#mapSum")), "the summary counts them");
     ok(await p.evaluate(() => { const n = [...document.querySelectorAll("#mapView .mapmark[data-next]")], c = document.querySelector("#mapCanvas").getBoundingClientRect(), r = n[0].getBoundingClientRect(); return n.length === 1 && n[0].dataset.m === document.querySelector(".mapside .mapnext [data-open]").dataset.open && !!document.querySelector(".maptag") && r.top >= c.top && r.bottom <= c.bottom; }), "one star to look at next, marked, on screen, and in the column");
-    await clean(p, "1280px, 45 notes");
+    await clean(p, "1280px, 45 notes"); await strands(p, "1280px, 45 notes");
     await p.screenshot({ path: "/tmp/map-1280-light.png" });
     await axeRun(p, "1280px light");
 
-    // pointing says what's there and lights its links
+    // pointing says what's there and what it's linked to
     await into(p, star("m-c0n1-0")); const s0 = await centre(p, star("m-c0n1-0"));
+    const drawn = () => p.evaluate(() => document.querySelectorAll("#mapWorld path").length), calm = await drawn();
     await p.mouse.move(s0.x, s0.y);
-    ok(await p.evaluate(() => { const t = document.querySelector("#mapTip"), links = [...document.querySelectorAll(".maplink.on")]; return !t.hidden && /Idea 1 of Biology topic 2/.test(t.textContent) && /Idea 1 of Biology topic 1/.test(t.textContent) && links.length === 2 && links.every(l => l.dataset.a === "m-c0n1-0" || l.dataset.b === "m-c0n1-0") && document.querySelectorAll(".mapmark.on").length === 3; }), "pointing at a star says its words and what it's linked to, and lights just those");
+    ok(await p.evaluate(() => { const t = document.querySelector("#mapTip"); return !t.hidden && /Idea 1 of Biology topic 2/.test(t.textContent) && /Idea 1 of Biology topic 1/.test(t.textContent) && t.querySelectorAll("button[data-go]").length === 2 && document.querySelectorAll(".mapmark.on").length === 3; }), "pointing at a star says its words and what it's linked to, and brightens just those");
+    ok(await drawn() === calm, "without drawing a line"); await strands(p, "pointing at a star");
     ok(await p.evaluate(() => { const op = e => +getComputedStyle(e).opacity; return op(document.querySelector(".mapmark.on")) === 1 && op(document.querySelector("#mapWorld .mapmark:not(.on)")) < 0.4; }), "and the rest dims");
-    ok(await p.evaluate(() => { const l = [...document.querySelectorAll("#mapWorld .mapline")], k = [...document.querySelectorAll("#mapWorld .maplink")]; return l.every(x => !/[QC]/.test(x.getAttribute("d"))) && k.every(x => /Q/.test(x.getAttribute("d"))) && getComputedStyle(k[0]).stroke !== getComputedStyle(l[0]).stroke; }), "a constellation's lines are straight and in its colour, a link is a white curve");
+    const link = await centre(p, '#mapTip [data-go="m-c0n0-0"]');
+    await p.mouse.move((s0.x + link.x) / 2, (s0.y + link.y) / 2, { steps: 4 }); await p.mouse.move(link.x, link.y, { steps: 4 }); await p.waitForTimeout(400);
+    ok(await p.isVisible('#mapTip [data-go="m-c0n0-0"]'), "the card stays while the pointer crosses to it");
+    await p.mouse.click(link.x, link.y);
+    ok(await p.evaluate(() => document.querySelector(".mapmark.hot")?.dataset.m === "m-c0n0-0" && /Idea 1 of Biology topic 1|Cell membrane/.test(document.querySelector("#mapTip").textContent)), "and a click on a link goes to that star");
+    await p.keyboard.press("Escape");
     await p.mouse.move(1200, 120); await p.mouse.move(1210, 125);
 
     // a click on a note opens it up, then a click on a marker opens it in its note
@@ -142,7 +172,7 @@ const checks = {
     ok(await p.textContent("#mapTitle") === "Cell membrane" && (await p.$$(".mapnote.on .mapwords")).length === 12 && /12 markers, \d+ learned/.test(await p.textContent("#mapSum")), "a click on a note opens it up, and every marker in it can be read");
     ok(await p.evaluate(() => [...document.querySelectorAll(".mapnote.on .mapmark")].map(m => m.dataset.m).join()) === [...Array(12)].map((_, i) => `m-c0n0-${i}`).join(), "in the order they stand on the page");
     await p.waitForTimeout(100);
-    await clean(p, "1280px, inside a note");
+    await clean(p, "1280px, inside a note"); await strands(p, "1280px, inside a note");
     await axeRun(p, "1280px light, inside a note");
     await p.click("#mapBack");
     ok(!(await p.$(".mapnote.on")) && (await p.$$("#mapView .mapnote")).length === 45, "Whole map goes back");
@@ -181,12 +211,18 @@ const checks = {
     const { ctx, p } = await seeded(b, { viewport: { width: 1280, height: 800 }, colorScheme: "light" }, { courses: [{ id: "x", name: "Biology", color: "#2EC4B6", updatedAt: now }], notes, markers });
     await openMap(p);
     const see = await p.evaluate(() => ({ order: [...document.querySelectorAll('#mapWorld .mapnote[data-note="part"] .mapmark')].map(m => m.dataset.m).join(), state: [...document.querySelectorAll("#mapWorld .mapmark")].map(m => m.dataset.m + m.dataset.mastery).sort().join(), full: [...document.querySelectorAll("#mapWorld .mapnote.full")].map(n => n.dataset.note).join(),
-      lit: ["done", "part", "grown"].map(n => (document.querySelector(`#mapWorld .mapcon[data-note="${n}"] .lit`)?.getAttribute("d").match(/L/g) || []).length).join(), links: [...document.querySelectorAll("#mapWorld .maplink")].map(l => [l.dataset.a, l.dataset.b || "note", l.classList.contains("page") ? "page" : ""].join(">")).sort().join(" "),
+      lit: ["done", "part", "grown"].map(n => (document.querySelector(`#mapWorld .mapcon[data-note="${n}"] .lit`)?.getAttribute("d").match(/L/g) || []).length).join(), 
       looks: ["p1", "p4", "p3", "d2"].map(id => { const e = document.querySelector(`#mapWorld .mapmark[data-m="${id}"]`), c = getComputedStyle(e); return c.backgroundImage.slice(0, 6) + c.backgroundColor + !!e.querySelector("svg"); }), pct: document.querySelector(".mringin b").textContent, legend: [...document.querySelectorAll(".mlegend b")].map(x => x.textContent).join(), bar: document.querySelector(".mbar").getAttribute("aria-label"), stats: [...document.querySelectorAll(".mstats b")].map(x => x.textContent).join() }));
     ok(see.order === "p1,p2,p3,p4", `a constellation runs in the order its markers stand on the page, whenever they were made (${see.order})`);
     ok(see.state === "d12,d2done,d32,g10,p10,p22,p32,p41" && new Set(see.looks).size === 4, `unsure, getting it, mastered and closed out each look different, without going by colour (${see.state})`);
     ok(see.full === "done" && see.lit === "2,1,0", `a constellation lights up stretch by stretch, and is ticked once it's all learned (${see.full}; ${see.lit})`);
-    ok(see.links === "p1>note>page p2>d1> p2>note>" || see.links === "d1>p2> p1>note>page p2>note>", `links between markers, to a whole note and to a page grown from one, each drawn once (${see.links})`);
+    await strands(p, "links across notes");
+    const card = async id => { const c = await centre(p, star(id)); await p.mouse.move(c.x, c.y); await p.waitForTimeout(350); return p.evaluate(() => [...document.querySelectorAll("#mapTip li button")].map(b => `${b.dataset.go || "note " + b.dataset.noteGo}: ${b.querySelector("small").textContent}`).join("; ")); };
+    const p1 = await card("p1"), p2 = await card("p2");
+    ok(/^note grown: A page from this/.test(p1) && /d1: In All learned/.test(p2) && /note grown: /.test(p2) && p2.split("; ").length === 2, `a star's card lists its links: a marker, a whole note, a page grown from it (${p1} | ${p2})`);
+    ok(await p.evaluate(() => { const op = s => +getComputedStyle(document.querySelector(s)).opacity; return op('#mapWorld .mapmark[data-m="d1"]') === 1 && op('#mapWorld .mapmark[data-m="g1"]') === 1 && op('#mapWorld .mapmark[data-m="d2"]') < 0.4; }), "the linked star and the linked note stay bright, the rest dims");
+    await p.click('#mapTip [data-note-go="grown"]');
+    ok(await p.textContent("#mapTitle") === "A page", "and a linked note is one click away");
     ok(see.pct === "63%" && see.legend === "2,2,4" && see.bar === "2 unsure, 2 getting it, 4 mastered" && see.stats.split(",")[1] === "1", `the column counts what's really there (${see.pct}, ${see.legend}, ${see.stats})`);
     await ctx.close();
   },
@@ -212,6 +248,10 @@ const checks = {
     ok(/12 markers/.test(await p.textContent("#mapLive")), "and says so");
     ok(await p.evaluate(() => [...document.querySelectorAll("#mapView .mapmark")].every(m => /^(Writing|Question|Explanation|Math|Visual|Link|Reminder): .+(unsure|getting it|mastered|closed out)/.test(m.getAttribute("aria-label"))) && /Linked to Idea 1 of \w+ topic \d+; Idea 1 of \w+ topic \d+\./.test(document.activeElement.getAttribute("aria-label"))), `every marker says what it is, how it's going and what it's linked to (${await p.evaluate(() => document.activeElement.getAttribute("aria-label"))})`);
     ok(await key("ArrowDown") === `m-${nid}-1` && await key("ArrowRight") === `m-${nid}-2` && await key("ArrowUp") === `m-${nid}-1` && await key("End") === `m-${nid}-11`, "arrows go through its markers in order");
+    await key("Home"); await p.keyboard.press("Tab");
+    const via = await p.evaluate(() => document.activeElement.dataset.go);
+    ok(!!via && await key("Enter") === via && !!(await p.$(`.mapnote.on ${star(via).replace("#mapView ", "")}`)), `Tab goes on to a marker's links, and Enter follows one (${via})`);
+    await key("Escape"); await p.evaluate(sel => document.querySelector(sel).focus(), plant(nid)); await key("Enter");
     await axeRun(p, "1280px dark, inside a note");
     ok(await key("Escape") === order[0][1] && !(await p.$(".mapnote.on")), "Escape goes back to the note in the sky");
     await key("Enter"); await p.keyboard.press("Enter"); await p.waitForSelector(".mws");
@@ -227,7 +267,7 @@ const checks = {
   async "phone, touch and Pencil"(b) {
     const { ctx, p } = await seeded(b, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: "light" });
     await openMap(p);
-    await clean(p, "390px, 45 notes");
+    await clean(p, "390px, 45 notes"); await strands(p, "390px");
     ok((await p.$$("#mapView .mapnote")).length === 15 && (await p.$$(".mapchips [aria-pressed='true']")).length === 1, "a phone shows one course at a time");
     const small = () => p.evaluate(() => [...document.querySelectorAll("#mapView button")].filter(b => { const r = b.getBoundingClientRect(); return r.width && (r.height < 43.5 || r.width < 43.5); }).map(b => b.className || b.textContent));
     let little = await small(); ok(!little.length, `390px: everything to tap is at least 44px${little.length ? " (" + little + ")" : ""}`);
@@ -237,7 +277,7 @@ const checks = {
     const id = "m-c0n1-0"; if (!await p.$(star(id))) await p.tap('.mapchips [data-c="bio"]');
     await into(p, star(id)); let c = await centre(p, star(id));
     await p.touchscreen.tap(c.x + 6, c.y + 6);
-    ok(await p.evaluate(() => /Idea 1 of Biology topic 2/.test(document.querySelector("#mapDock").textContent) && document.querySelectorAll("#mapDock [data-go]").length === 2 && document.querySelectorAll(".maplink.on").length === 2), "a tap by a star shows its words and links under the thumb, and lights them");
+    ok(await p.evaluate(() => /Idea 1 of Biology topic 2/.test(document.querySelector("#mapDock").textContent) && document.querySelectorAll("#mapDock [data-go]").length === 2 && document.querySelectorAll(".mapmark.on").length >= 1), "a tap by a star shows its words and links under the thumb"); await strands(p, "390px, a star tapped");
     little = await small(); ok(!little.length, `and those are big enough to tap${little.length ? " (" + little + ")" : ""}`);
     await axeRun(p, "390px, a star tapped");
     await p.tap('#mapDock [data-go="m-c0n0-0"]');
@@ -264,7 +304,7 @@ const checks = {
     const { ctx, p } = await seeded(b, { viewport: { width: 1280, height: 800 }, colorScheme: "light" }, smallData());
     for (const [w, h] of [[1280, 800], [1032, 1376], [901, 700], [834, 1194], [640, 900], [390, 844], [320, 568], [667, 375], [932, 430]]) {
       await p.setViewportSize({ width: w, height: h }); await openMap(p);
-      await clean(p, `${w}×${h}`);
+      await clean(p, `${w}×${h}`); await strands(p, `${w}×${h}`);
       if (w === 1280) ok(await p.evaluate(() => { const names = [...document.querySelectorAll("#mapWorld .mapnote-name")].map(n => n.textContent); return names.includes("Untitled note") && names.filter(n => n === "Notes").length === 2 && !!document.querySelector('#mapWorld .mapcourse[data-course=""]') && document.querySelectorAll("#mapWorld .mapcourse").length === 5; }), "missing and repeated titles, five courses, and notes with no course all have their place");
       for (const id of ["s0", "s9"]) {
         if (!await p.$(plant(id))) await p.evaluate(id => document.querySelector(`.mapchips [data-c="${id === "s0" ? "a" : ""}"]`).click(), id);
