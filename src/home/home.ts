@@ -51,8 +51,6 @@ const fcOf = (f: Item): [string, string] => f.add ? ["var(--muted)", "#fff"] : f
 /** Where the oldest folder ends, in degrees clockwise from the pointer: about 3/4 of the way round, leaving the
  *  last quarter empty so the start and end of time never sit next to each other. */
 const ARC_END = 258;
-/** The most extra room a gap between two time bands gets when the dial has space to spare. */
-const MAX_SPREAD = 16;
 
 interface Item { b: Band; label: string; ns: Note[]; w: number; loose?: boolean; more?: boolean; custom?: Course; add?: boolean; span: number; ang: number; W: number; x: number; y: number; near: number; tilt: number }
 /** One recall session. `typed` is what the student wrote from memory for the current question; `missed` collects the ones answered "Again". */
@@ -127,6 +125,13 @@ function placePin() {
   pin.style.setProperty("--lx", (left - flag.cx - Math.sin(a) * pinFoot).toFixed(1) + "px");
   pin.style.setProperty("--ly", (top - flag.cy + Math.cos(a) * pinFoot).toFixed(1) + "px");
 }
+/** Where the dial's middle is on the screen with the page at the top; offsets, so the opening swing doesn't count. */
+function middle(dial: HTMLElement, st: HTMLElement) {
+  let x = 0, y = 0;
+  for (let n: HTMLElement | null = dial; n && n !== st && st.contains(n); n = n.offsetParent as HTMLElement | null) { x += n.offsetLeft; y += n.offsetTop; }
+  const at = getComputedStyle(st).position === "static" ? { left: 0, top: 0 } : st.getBoundingClientRect();
+  return { cx: at.left + x + G.c, cy: at.top + y + G.c };
+}
 /** Everything the flag needs to know about the screen, read once per layout so turning the dial never measures. */
 let flag: { w: number; h: number; len: number; cx: number; cy: number; beside: boolean; lift: number; tab: { top: number; bottom: number; right: number } } | null = null;
 function measureFlag() {
@@ -135,20 +140,14 @@ function measureFlag() {
   if (!el || !dial || !st || !G) return;
   const slip = document.querySelector<HTMLElement>("#recallSlip"), sh = slip?.offsetHeight ?? 0, sw = innerWidth <= 640 ? 36 : 50; // the tab's resting width (home.css), so nothing moves when it arrives
   const len = parseFloat($("#mPin")!.style.getPropertyValue("--len")) || 110, rest = PIN_DEG * Math.PI / 180, reach = pinFoot + len - 22;
-  const middle = () => { // where the dial's middle is with the page at the top; offsets, so the opening swing doesn't count
-    let x = 0, y = 0;
-    for (let n: HTMLElement | null = dial; n && n !== st && st.contains(n); n = n.offsetParent as HTMLElement | null) { x += n.offsetLeft; y += n.offsetTop; }
-    const at = getComputedStyle(st).position === "static" ? { left: 0, top: 0 } : st.getBoundingClientRect();
-    return { cx: at.left + x + G.c, cy: at.top + y + G.c };
-  };
   el.style.maxWidth = "";
-  const { cx } = middle(), beside = cx + Math.sin(rest) * reach - 26 - el.offsetWidth > sw + 8, W = items[0]?.W ?? 0;
+  const { cx } = middle(dial, st), beside = cx + Math.sin(rest) * reach - 26 - el.offsetWidth > sw + 8, W = items[0]?.W ?? 0;
   if (!beside) el.style.maxWidth = Math.max(126, Math.min(190, cx - W * 0.55 - 14)) + "px";
   const w = el.offsetWidth, h = el.offsetHeight;
   // above the seal, it also stays above the top of the newest note, and the dial makes room so it stays under the top line
   const lift = beside ? 0 : Math.max(0, radiusAt(W, 0, false) + W * 0.4 + 14 - Math.cos(rest) * reach - 28);
   if (!beside) dial.style.marginTop = Math.max(parseFloat(dial.style.marginTop) || 0, Math.cos(rest) * reach + 28 + lift + h - G.c) + "px";
-  flag = { w, h, len, ...middle(), beside, lift, tab: { top: innerHeight / 2 - sh / 2, bottom: innerHeight / 2 + sh / 2, right: sw } };
+  flag = { w, h, len, ...middle(dial, st), beside, lift, tab: { top: innerHeight / 2 - sh / 2, bottom: innerHeight / 2 + sh / 2, right: sw } };
 }
 function latestMarker() {
   return liveMarkers().filter(m => !m.closedAt && !m.detachedAt && note(m.noteId) && !note(m.noteId)!.deleted).sort((a, b) => b.createdAt - a.createdAt)[0] || null;
@@ -426,18 +425,21 @@ function layout() {
   const notes = liveNotes().sort((a, b) => b.openedAt - a.openedAt);
   const mine = yourFolders(), inMine = new Set(mine.map(c => c.id));
   const out: Omit<Item, "span" | "ang" | "W" | "x" | "y" | "near" | "tilt">[] = [];
+  // The newest notes are out on the dial as cards of their own, however long ago they were opened and whichever folder
+  // they're in. Only what's left goes into folders, so after a month away home still opens on your notes.
+  const now = Date.now(), cards = notes.slice(0, LOOSE), rest = notes.slice(LOOSE).filter(n => !inMine.has(n.courseId)); // a note in a folder of yours lives there
+  cards.forEach(n => out.push({ b: BANDS[0], label: BANDS[0].l, ns: [n], w: BANDS[0].w, loose: true }));
   BANDS.forEach((b, bi) => {
     const lo = bi ? BANDS[bi - 1].max : -Infinity;
-    // a note in one of your folders lives there; it only also shows as one of the three loose recent cards
-    const ns = notes.filter(n => { const age = Date.now() - n.openedAt; return age >= lo && age < b.max; }).filter((n, k) => !inMine.has(n.courseId) || (bi === 0 && k < LOOSE));
+    const ns = rest.filter(n => { const age = now - n.openedAt; return age >= lo && age < b.max; });
     if (!ns.length) return;
-    if (bi === 0) {
-      ns.slice(0, LOOSE).forEach(n => out.push({ b, label: b.l, ns: [n], w: b.w, loose: true }));
-      if (ns.length > LOOSE) out.push({ b, label: b.l, ns: ns.slice(LOOSE), w: 1.25, more: true });
-    } else out.push({ b, label: b.max === Infinity ? pastLabel(ns) : b.l, ns, w: b.w });
+    if (bi === 0) out.push({ b, label: b.l, ns, w: 1.25, more: true });
+    else out.push({ b, label: b.max === Infinity ? pastLabel(ns) : b.l, ns, w: b.w });
   });
+  const yours = mine.map(c => ({ b: MINE, label: c.name, ns: notes.filter(n => n.courseId === c.id), w: MINE.w, custom: c }));
+  if (!notes.length) out.push(...yours.splice(0).reverse()); // nothing else is out: your newest folder is in front
   if (!isFresh()) out.push({ b: ADD, label: ADD.l, ns: [], w: ADD.w, add: true }); // packs after "In the past", the end of time
-  for (const c of mine) out.push({ b: MINE, label: c.name, ns: notes.filter(n => n.courseId === c.id), w: MINE.w, custom: c });
+  out.push(...yours);
   // Angles depend on the dial's size, so sizeDial() places them.
   items = out.map(f => ({ ...f, span: 0, ang: 0, W: 0, x: 0, y: 0, near: 0, tilt: 0 }));
 }
@@ -462,66 +464,109 @@ function radiusAt(W: number, deg: number, folder: boolean) {
   return G.hub / 2 + inward + peek - tuck;
 }
 
-/** Packs items clockwise from the pointer by their real size: neighbours in the same band touch, and any room
- *  left before ARC_END goes into the gaps between bands, so recent notes stay bunched near the top and older
- *  folders step down the right side and round the bottom. Shrinks everything if it would run past ARC_END. */
+type Box = { l: number; t: number; r: number; b: number };
+/** What an item covers while it rests at `deg`, measured from the dial's middle, with the files that stand out of a folder's top. */
+function boxAt(f: Item, deg: number, files = true): Box {
+  const d = wrapDeg(deg), t = d * Math.PI / 180, r = radiusAt(f.W, d, !f.loose), x = r * Math.sin(t), y = -r * Math.cos(t);
+  const w = f.W * (0.92 + 0.08 * Math.max(0, 1 - Math.abs(d) / 90)) / 2;
+  const up = f.loose || !files ? 0 : Math.max(0.02, 0.0923 * (Math.min(f.ns.length, MAXFILES) - 1) - 0.163) * 2 * w;
+  return { l: x - w, r: x + w, t: y - 0.74 * w - up, b: y + 0.74 * w };
+}
+/** The clear space between two boxes, in pixels; below zero they overlap. */
+const between = (a: Box, b: Box) => Math.max(a.l - b.r, b.l - a.r, a.t - b.b, b.t - a.b);
+
+/** What a card at rest should stay clear of: the sides of the screen, the tabs that stand on them and the latest marker's
+ *  seal. Measured where they rest, from the dial's middle. */
+function obstacles() {
+  const { cx, cy } = middle($("#dial")!, $("#stage")!), at = (id: string) => { const e = document.querySelector<HTMLElement>(id); return e?.offsetWidth ? e : null; };
+  const boxes: Box[] = [], crew = at("#frBtn"), slip = at("#recallSlip"), wheel = at("#rotunda"), pin = at("#mPin");
+  const add = (l: number, t: number, w: number, h: number) => boxes.push({ l: l - cx + 4, t: t - cy + 4, r: l - cx + w - 4, b: t - cy + h - 4 }); // a hair of overlap doesn't show
+  if (crew) add(crew.offsetLeft, crew.offsetTop, crew.offsetWidth, crew.offsetHeight);
+  if (slip) add(slip.offsetLeft, slip.offsetTop - slip.offsetHeight / 2, slip.offsetWidth, slip.offsetHeight); // centred on its top, as the wheel is
+  if (pin) { const a = PIN_DEG * Math.PI / 180, reach = pinFoot + (parseFloat(pin.style.getPropertyValue("--len")) || 110) - 22; boxes.push({ l: Math.sin(a) * reach - 16, r: Math.sin(a) * reach + 16, t: -Math.cos(a) * reach - 16, b: -Math.cos(a) * reach + 16 }); }
+  const size = wheel ? wheel.offsetWidth * (parseFloat(getComputedStyle(wheel).scale) || 1) : 0; // smaller on a phone, held by its right side
+  const round = wheel && { x: wheel.offsetLeft + wheel.offsetWidth - size / 2 - cx, y: wheel.offsetTop - cy, r: size / 2 - 8 };
+  const onScreen = (b: Box) => b.l >= 4 - cx && b.r <= innerWidth - 4 - cx;
+  const open = (b: Box) => onScreen(b) && boxes.every(o => between(o, b) >= 0)
+    && (!round || Math.hypot(Math.max(b.l - round.x, 0, round.x - b.r), Math.max(b.t - round.y, 0, round.y - b.b)) >= round.r);
+  return { onScreen, open };
+}
+
+/** Lays items out one after another from the pointer (`dir` 1 is clockwise, back in time) with the same clear space
+ *  between each and the next, stepping past anything in the way. Returns the angle it ends at, or null past `limit`. */
+function lay(list: Item[], dir: 1 | -1, front: Item | null, gap: number, limit: number, clear: (b: Box) => boolean, files: boolean) {
+  let a = 0, prev = front && boxAt({ ...front, W: front.W * 1.06 }, 0);
+  for (const [i, f] of list.entries()) {
+    let b = boxAt(f, dir * a, files);
+    while (prev && (between(prev, b) < gap || !clear(b))) {
+      if (++a > limit || (dir > 0 && !i && a > 75)) return null; // the second note always stays beside the first
+      b = boxAt(f, dir * a, files);
+    }
+    f.ang = dir > 0 ? a : 360 - a; prev = b;
+  }
+  return a;
+}
+
+/** Places everything round the ring by its real size. The run of time goes clockwise from the newest note, evenly
+ *  spaced, as open as the ring has room for; your own folders go the other way from the same note, into what's left.
+ *  Both keep off the sides of the screen and the tabs there when they can. A ring too full for that is packed tight. */
 function placeItems(maxW: number) {
   const half = (f: Item, deg: number) => {
     const t = deg * Math.PI / 180, foot = f.W * Math.abs(Math.cos(t)) + f.W * 0.74 * Math.abs(Math.sin(t));
     return Math.asin(Math.min(1, foot / 2 / radiusAt(f.W, deg, !f.loose))) * 180 / Math.PI;
   };
-  const time = items.filter(f => !f.custom), mine = items.filter(f => f.custom);
-  // Your folders first: packed backwards from just left of the pointer, shrinking until they fit in their quarter.
-  let arcEnd = ARC_END;
-  if (mine.length) {
-    const head = time.length ? half({ ...time[0], W: Math.max(64, maxW * sizeOf(time[0])) } as Item, 0) : 0;
-    let k = 1, start = 0;
-    for (;;) {
-      mine.forEach(f => { f.W = Math.max(56, maxW * sizeOf(f) * k); });
-      let a = 360 - head - GAPDEG;
-      for (let m = mine.length - 1; m >= 0; m--) {
-        const f = mine[m], h = half(f, a - half(f, a));
-        f.ang = a - h; f.span = 2 * h; a = f.ang - h - SAMEGAP;
-      }
-      start = mine[0].ang - mine[0].span / 2;
-      if (start >= YOURS_FROM || k <= 0.62) break;
-      k *= 0.92;
+  // With no notes yet, your folders are what's out, so they start at the pointer
+  const notes = items.some(f => f.loose), time = items.filter(f => !f.custom || !notes), mine = notes ? items.filter(f => f.custom).reverse() : [];
+  if (!time.length) return;
+  const run = time.slice(1).filter(f => !f.add), add = time.find(f => f.add), { onScreen, open } = obstacles();
+  const size = (list: Item[], scale: number) => list.forEach(f => { f.W = Math.max(56, maxW * sizeOf(f) * scale); });
+  const spare = mine.length ? 0 : 24; // keeping clear of the tabs may carry the oldest folder a little further round
+  /** The largest size, then the widest spacing, that fits: clear of the tabs if any does, then with the files standing
+   *  out of a folder allowed behind the one before it. */
+  const fit = (list: Item[], sized: Item[], dir: 1 | -1, scales: number[], limit: () => number) => {
+    for (const [clear, more] of [[open, 0], [open, spare], [onScreen, 0]] as const) for (const files of [true, false]) for (const scale of scales) for (const g of [0.3, 0.24, 0.18, 0.12, 0.08, 0.04, 0.01]) {
+      size(sized, scale);
+      const end = lay(list, dir, time[0], g * maxW, limit() + (dir > 0 ? more : 0), clear, files);
+      if (end != null) return end;
     }
-    if (start < YOURS_FROM) { const top = mine[mine.length - 1].ang, s2 = (top - YOURS_FROM - mine[0].span / 2) / (top - mine[0].ang || 1); mine.forEach(f => { f.ang = top - (top - f.ang) * s2; }); start = YOURS_FROM; }
-    arcEnd = Math.min(ARC_END, start - 3 * GAPDEG);
+    return null;
+  };
+  const arcEnd = mine.length ? YOURS_FROM - 3 * GAPDEG : ARC_END, tail = () => add ? half(add, 180) * 1.3 : 0; // New folder tucks in behind the last one
+  time[0].ang = 0;
+  let end = fit(run, time, 1, [1, 0.95, 0.9, 0.86, 0.84], () => arcEnd - tail() - (run.length ? half(run[run.length - 1], 180) : 0));
+  if (end == null) end = packTight(time, maxW, arcEnd, half);
+  time.forEach(f => { f.span = 2 * half(f, f.ang); });
+  if (!mine.length) return;
+  const last = run[run.length - 1] ?? time[0], from = Math.min(YOURS_FROM, last.ang + last.span / 2 + tail() + GAPDEG);
+  if (fit(mine, mine, -1, [1, 0.92, 0.85, 0.78], () => 360 - from - half(mine[mine.length - 1], 270)) == null) {
+    // too many to stand apart: fanned like a hand of cards, evenly, each name still showing
+    size(mine, 0.78);
+    const top = 360 - half({ ...time[0] }, 0) - GAPDEG - half(mine[0], 315), low = from + half(mine[mine.length - 1], 270);
+    mine.forEach((f, i) => { f.ang = mine.length > 1 ? top - (top - low) * i / (mine.length - 1) : top; });
   }
-  const pack = () => {
+  mine.forEach(f => { f.span = 2 * half(f, f.ang); });
+}
+
+/** A full ring: neighbours in the same band touch, and everything shrinks a little, but never so much that recent notes
+ *  stop being readable; past that, neighbours overlap slightly (the one under the pointer always comes to the front). */
+function packTight(time: Item[], maxW: number, arcEnd: number, half: (f: Item, deg: number) => number) {
+  let scale = 1, end = 0;
+  for (;;) {
     let a = 0;
-    const ends: number[] = [];
     time.forEach((f, i) => {
+      f.W = Math.max(64, maxW * sizeOf(f) * scale);
       if (i) {
         const p = time[i - 1], gap = p.b === f.b ? SAMEGAP : GAPDEG;
         const h1 = half(p, p.ang), guess = p.ang + h1 + gap + half(f, p.ang + h1);
         a = p.ang + h1 + gap + half(f, guess);
       }
-      f.ang = a; f.span = 2 * half(f, a);
-      ends.push(a + f.span / 2);
+      f.ang = a; end = a + half(f, a);
     });
-    return ends.length ? ends[ends.length - 1] : 0;
-  };
-  // Shrink a little if the ring is full, but never so much that recent notes stop being readable;
-  // past that, neighbours overlap slightly instead (the one under the pointer always comes to the front).
-  let scale = 1, end = 0;
-  for (;;) {
-    time.forEach(f => { f.W = Math.max(64, maxW * sizeOf(f) * scale); });
-    end = pack();
     if (end <= arcEnd || scale <= 0.86) break;
     scale *= 0.95;
   }
-  if (time.length < 2) return;
-  if (end > arcEnd) { const k = arcEnd / end; time.forEach(f => { f.ang *= k; }); return; }
-  // Spare room widens the gaps between time bands a little, never so much that a short dial is strung out round the
-  // whole ring. New folder takes no share: it always sits right behind the last folder, wherever that ends.
-  const breaks = time.reduce((t, f, i) => t + (i && time[i - 1].b !== f.b && !f.add ? 1 : 0), 0);
-  if (!breaks) return;
-  const each = Math.min(MAX_SPREAD, (arcEnd - end) / breaks);
-  let shift = 0;
-  time.forEach((f, i) => { if (i && time[i - 1].b !== f.b && !f.add) shift += each; f.ang += shift; });
+  if (end > arcEnd) time.forEach(f => { f.ang *= arcEnd / end; });
+  return Math.min(end, arcEnd);
 }
 
 /** Nothing on the dial yet: a new student's first screen, with the two buttons in the middle and nothing to turn. */
@@ -571,6 +616,7 @@ export const replayIntro = () => { introduced = false; };
 addEventListener("lb-role-switched", replayIntro);
 onPro(() => { if (alive && $("#morning")) void renderMorning(); }); // starting Pro turns the streak's "See Pro" into Restore
 addEventListener("lb-crew", () => { if (alive && $("#morning")) renderCrewTab(); }); // a challenge arrived or was played (src/friends) // the developer side switch (src/devSwitch.ts)
+let drawnOn = ""; // the day the dial was last drawn, so one left open overnight is sorted again when you come back to it
 let enteringUntil = 0, redrawLater: ReturnType<typeof setTimeout> | null = null;
 
 /** `keep` re-renders in place (same rotation). `still` skips the spin-in, for when the dial is morphing back from a note. */
@@ -584,6 +630,9 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
   if (redrawLater) { clearTimeout(redrawLater); redrawLater = null; }
   handlers = h;
   alive = true;
+  drawnOn = dayKey(Date.now());
+  const turnedTo = items[nearest(target)]; // what's in front, or on its way there
+  const was = turnedTo && turnedTo !== items[0] ? turnedTo : null;
   layout();
   const prevRot = rot, prevTarget = target;
   stage.innerHTML = `<div class="dialwrap${bare() ? " bare" : ""}${isFresh() ? " fresh" : ""}"><div class="morning" id="morning"></div>
@@ -616,7 +665,12 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
     const dialEl = $("#dial")!, hubNow = $("#hub")!;
     startBezel(dialEl, () => rot, () => (G ? { size: G.c * 2, rF: G.rF, hubR: (hubNow.offsetWidth || G.hub) / 2 } : { size: 0, rF: 0, hubR: 0 }));
   }
-  if (keep) { rot = prevRot; target = prevTarget; }
+  if (keep) {
+    // the same thing stays in front, wherever the redraw put it; with the newest in front, that's whatever is newest now
+    rot = prevRot; target = prevTarget;
+    if (was) turnTo(items.findIndex(f => was.custom ? f.custom?.id === was.custom.id : was.loose ? f.ns.some(n => n.id === was.ns[0].id) : f.b === was.b && !f.loose));
+    else turnTo(0);
+  }
   else {
     let k = items.findIndex(f => f.ns.some(n => n.id === focusNote));
     if (k < 0) k = 0;
@@ -728,12 +782,6 @@ function sizeDial() {
   ring.style.width = ring.style.height = 2 * rF + "px";
   // notes away from the pointer sit a little outside the ring, so they don't crowd the hub or the selected note
   G = { c, rF, hub, push: Math.max(14, Math.min(46, size * 0.06)), els: [...document.querySelectorAll<HTMLElement>("#folders .folder")], turn: [$("#hubring")!, $("#hubticks")!] };
-  placeItems(maxW);
-  // New folder tucks in behind whatever folder is last in time, half hidden, so it follows the dial as it grows
-  const ai = items.findIndex(f => f.add), prev = ai > 0 ? items[ai - 1] : null;
-  if (prev && !prev.custom) items[ai].ang = prev.ang + prev.span * 0.5 + items[ai].span * 0.12;
-  if (bare() && ai >= 0) items[ai].ang = 215; // down to the left, clear of the hub and of both edge tabs
-  paintRing();
   // the latest-marker pin stands just outside the ring, up and to the left of the newest note (see markerPin)
   const pin = $("#mPin");
   if (pin) {
@@ -741,6 +789,14 @@ function sizeDial() {
     pinFoot = hub / 2 - 4;
     pin.style.setProperty("--len", Math.round(Math.max(110, (rF - hub / 2) + maxW * 0.34)) + "px");
   }
+  placeItems(maxW);
+  measureFlag(); // may move the dial down a little to make room for the flag, so what's beside it is placed again
+  placeItems(maxW);
+  // New folder tucks in behind whatever folder is last in time, half hidden, so it follows the dial as it grows
+  const ai = items.findIndex(f => f.add), prev = ai > 0 ? items[ai - 1] : null;
+  if (prev && !bare()) items[ai].ang = prev.ang + prev.span * 0.5 + items[ai].span * 0.12;
+  if (bare() && ai >= 0) items[ai].ang = 215; // down to the left, clear of the hub and of both edge tabs
+  paintRing();
   items.forEach((f, i) => {
     const el = G.els[i];
     el.style.setProperty("--W", f.W + "px");
@@ -819,13 +875,15 @@ function loop() {
   if (rot !== lastDrawn) { draw(); lastDrawn = rot; }
   raf = requestAnimationFrame(loop);
 }
+/** Which item is at the pointer, or nearest it, with the dial turned to `r`. */
+const nearest = (r: number) => { let bk = 0, bd = 999; items.forEach((f, k) => { const d = Math.abs(wrapDeg(f.ang + r)); if (d < bd) { bd = d; bk = k; } }); return bk; };
 const snapFrom = (r: number) => {
   if (!items.length) return r;
   if (bare()) return Math.round(r / 360) * 360; // nothing to turn to, so it swings back
-  let bk = 0, bd = 999;
-  items.forEach((f, k) => { const d = Math.abs(wrapDeg(f.ang + r)); if (d < bd) { bd = d; bk = k; } });
-  return r - wrapDeg(items[bk].ang + r);
+  return r - wrapDeg(items[nearest(r)].ang + r);
 };
+/** Lines item `k` up with the pointer after a redraw or a new size moved it, or whatever is nearest if it's gone. */
+const turnTo = (k: number) => { if (dragging || !items.length || bare()) return; target = k < 0 ? snapFrom(target) : target - wrapDeg(items[k].ang + target); };
 const goTo = (k: number) => { if (!items.length || bare()) return; k = ((k % items.length) + items.length) % items.length; target = rot - wrapDeg(items[k].ang + rot); };
 
 
@@ -1371,10 +1429,11 @@ export function installHomeListeners() {
   installed = true;
   // the Review menu's "N due in Recall": the same as tapping the slip
   addEventListener("lb-recall-now", () => { if (alive && $("#dial") && !R) startRecall(); });
-  addEventListener("resize", () => { if (alive && $("#dial")) { sizeDial(); lastDrawn = null; } });
+  addEventListener("resize", () => { if (alive && $("#dial")) { const k = nearest(target); sizeDial(); turnTo(k); lastDrawn = null; } });
   // Dial-first home: the top line and what's under the dial stay tucked away, and come up to full size when you go to
   // them. Hover and keyboard focus are handled in CSS; this covers scrolling toward them and touch.
   const stage = $("#stage")!;
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && alive && !R && handlers && $("#dial") && drawnOn !== dayKey(Date.now())) renderHome(stage, handlers, true); });
   let sleep = 0;
   const wake = (top: boolean) => { const w = $(".dialwrap"); if (!w) return; w.classList.toggle("wake-top", top); clearTimeout(sleep); if (top) sleep = window.setTimeout(() => $(".dialwrap")?.classList.remove("wake-top"), 6000); };
   stage.addEventListener("wheel", e => {
