@@ -56,15 +56,47 @@ const away = (base, days) => { const back = days * DAY, mv = n => ({ ...n, creat
 const look = p => p.evaluate(() => {
   const box = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
   const D = document.querySelector("#dial").getBoundingClientRect(), cx = D.left + D.width / 2, cy = D.top + D.height / 2;
-  const cut = e => e && getComputedStyle(e).display !== "none" && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 3);
+  /** How a folder's name reads: "" in full, "short" when it ends in … on its last line, "cut" when it breaks off inside a word or
+   *  a line. Every word's own box, with the folder laid flat, has to be inside the name's box: a clamped name in Safari and
+   *  Chrome alike reports no overflow of its own. */
+  const name = f => {
+    const e = f.querySelector(".ffront b"), t = e?.firstChild; if (!t) return "";
+    const was = [f.style.transition, f.style.transform]; f.style.transition = "none"; f.style.transform = "none";
+    const b = box(e), r = document.createRange(), st = getComputedStyle(e);
+    const words = [...t.data.matchAll(/\S+/g)].map(w => { r.setStart(t, w.index); r.setEnd(t, w.index + w[0].length); return [...r.getClientRects()]; });
+    const top = Math.min(...words.flat().map(q => q.top)), out = words.filter(q => q.length && (q.length > 1 || q[0].left < b.l - 1 || q[0].right > b.r + 1)), wide = out.length > 0, low = words.some(q => !q.length || q.some(c => (c.top + c.bottom) / 2 > b.b)), small = parseFloat(st.fontSize) < 11.5;
+    [f.style.transition, f.style.transform] = was;
+    return small ? "cut" : low && out.every(q => q[0].top > top + 4) ? "short" : wide ? (st.whiteSpace === "nowrap" ? "short" : "cut") : low ? "short" : "";
+  };
   return [...document.querySelectorAll("#folders .folder")].map(f => {
-    const kind = f.classList.contains("loose") ? "card" : f.classList.contains("addf") ? "new" : f.classList.contains("mine") ? "mine" : "time";
+    const kind = f.classList.contains("loose") ? "card" : f.classList.contains("others") ? "others" : f.classList.contains("addf") ? "new" : f.classList.contains("mine") ? "mine" : "time";
     // offsets, so a tilt or an open folder's lift doesn't count: the item's own paper, as it lies on the ring
     const m = new DOMMatrix(getComputedStyle(f).transform), w = f.offsetWidth * Math.hypot(m.a, m.b), h = f.offsetHeight * Math.hypot(m.a, m.b);
     const r = box(f), x = (r.l + r.r) / 2, y = (r.t + r.b) / 2;
     const all = f.querySelector(".seeall")?.textContent.match(/([\d.]+)/), front = [...f.querySelectorAll(".ffront b, .ffront span")].map(x => x.textContent).join(" · "), count = all ? +all[1] : +(front.match(/(\d+) note/)?.[1] || front.match(/\+(\d+) more/)?.[1] || (kind === "card" ? 1 : 0));
     const label = f.querySelector(".ffront b")?.textContent || f.querySelector(".ft")?.textContent || "New folder";
-    return { kind, label, count, open: f.classList.contains("open"), notes: [...f.querySelectorAll(".file")].map(x => x.dataset.n), deg: Math.round((Math.atan2(x - cx, cy - y) * 180 / Math.PI + 360) % 360), box: { l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2 }, cut: kind !== "new" && kind !== "card" && !!cut(f.querySelector(".ffront b")) };
+    return { kind, label, count, open: f.classList.contains("open"), notes: [...f.querySelectorAll(".file")].map(x => x.dataset.n), deg: Math.round((Math.atan2(x - cx, cy - y) * 180 / Math.PI + 360) % 360), box: { l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2 }, name: kind === "new" || kind === "card" ? "" : name(f), inside: kind === "others" ? f.getAttribute("aria-label").split(": ")[1].split(", ") : [] };
   });
 });
-module.exports = { H, DAY, NOW, BASE, open, sample, put, home, aged, away, look };
+/** What lies over something it shouldn't, as the screen shows it: over a card (a tab on the edge), a card's title or a
+ *  folder's name (anything), the latest marker's seal or its label (anything). Below the fold isn't covered. */
+const covered = p => p.evaluate(() => {
+  const tabs = [...document.querySelectorAll("#frBtn, #recallSlip, #rotunda .rtab")].map(e => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width); // as drawn: the area they can be tapped in is larger
+  const at = (x, y) => document.elementsFromPoint(x, y).find(e => !e.closest(".devdot, .bezel") && !(e.matches("#frBtn, #rotunda") && !tabs.some(([, q]) => x >= q.left && x <= q.right && y >= q.top && y <= q.bottom))), what = e => (e.closest(".folder")?.querySelector(".ffront b, .ft")?.textContent || e.closest("[id]")?.id || e.className), out = new Set();
+  const seen = (r, of, mine, inset = 1) => { for (const fx of [0, .25, .5, .75, 1]) for (const fy of [0, .5, 1]) {
+    const x = r.left + inset + (r.width - 2 * inset) * fx, y = r.top + inset + (r.height - 2 * inset) * fy; if (y >= innerHeight - 2 || y < 0) continue;
+    const e = at(x, y); if (!e || !mine(e)) out.add(`${of} is under ${e ? what(e) : "the edge"}`);
+  } };
+  for (const f of document.querySelectorAll("#folders .folder:not(.addf)")) {
+    const card = f.classList.contains("loose"), t = f.querySelector(card ? ".ft" : ".ffront b"), r = document.createRange(); r.selectNodeContents(t);
+    const b = t.getBoundingClientRect();
+    for (const q of r.getClientRects()) if (q.width > 4 && (q.top + q.bottom) / 2 < b.bottom) seen({ left: Math.max(q.left, b.left), top: q.top, width: Math.min(q.right, b.right) - Math.max(q.left, b.left), height: q.height }, t.textContent, e => e.closest(".folder") === f, 3);
+    const c = f.getBoundingClientRect(), under = card && tabs.find(([, q]) => c.left + 8 < q.right && c.right - 8 > q.left && c.top + 8 < q.bottom && c.bottom - 8 > q.top); // the corners of a leaning card are empty
+    if (under) out.add(`the card ${t.textContent} is under ${what(under[0])}`);
+  }
+  const seal = document.querySelector("#mPin .mphead"), label = document.querySelector("#mPin .mplabel");
+  if (seal) { const r = seal.getBoundingClientRect(); seen(r, "the latest marker's seal", e => !e.closest(".folder"), r.width * .2); }
+  if (label) seen(label.getBoundingClientRect(), "the latest marker's label", e => !e.closest(".folder, #recallSlip"), 2);
+  return [...out];
+});
+module.exports = { H, DAY, NOW, BASE, open, sample, put, home, aged, away, look, covered };

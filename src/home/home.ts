@@ -18,7 +18,7 @@ import { calendarChip, closeCalendar, wireCalendar } from "./calendar";
 import { getRole } from "../role";
 import { cleanFolder } from "./folderLook";
 import { inkOn as folderInk, openFolderEditor } from "./folders";
-import { removeRotunda, renderRotunda } from "./rotunda";
+import { openFolders, removeRotunda, renderRotunda } from "./rotunda";
 import { crewPreview, openFriends, waitingChallenges } from "../friends/friends";
 import { brokenStreak, restoresBack, restoresLeft, restoreStreak } from "../pro/streak";
 import { isPro, onPro } from "../pro/plan";
@@ -47,16 +47,18 @@ const YOURS_FROM = 262, MAX_YOURS = 6;
 /** The last thing on the ring, just past the oldest folder: an empty folder that makes a new one of your own. */
 const ADD: Band = { l: "New folder", s: "make your own", max: -2, w: 0.8 };
 /** A folder's colour and the ink on it: its own colour for one you made, the band's colour for a time folder. */
-const fcOf = (f: Item): [string, string] => f.add ? ["var(--muted)", "#fff"] : f.custom ? [courseColor(f.custom.id), folderInk(courseColor(f.custom.id))] : (([v, ink]) => [`var(${v})`, ink])(FOLDC[BANDS.indexOf(f.b) % FOLDC.length]);
+const fcOf = (f: Item): [string, string] => f.others ? ["var(--muted)", "var(--paper)"] : f.add ? ["var(--muted)", "#fff"] : f.custom ? [courseColor(f.custom.id), folderInk(courseColor(f.custom.id))] : (([v, ink]) => [`var(${v})`, ink])(FOLDC[BANDS.indexOf(f.b) % FOLDC.length]);
 /** Where the oldest folder ends, in degrees clockwise from the pointer: about 3/4 of the way round, leaving the
  *  last quarter empty so the start and end of time never sit next to each other. */
 const ARC_END = 258;
 
-interface Item { b: Band; label: string; ns: Note[]; w: number; loose?: boolean; more?: boolean; custom?: Course; add?: boolean; span: number; ang: number; W: number; x: number; y: number; near: number; tilt: number }
+interface Item { b: Band; label: string; ns: Note[]; w: number; loose?: boolean; more?: boolean; custom?: Course; others?: Course[]; add?: boolean; span: number; ang: number; W: number; x: number; y: number; near: number; tilt: number }
 /** One recall session. `typed` is what the student wrote from memory for the current question; `missed` collects the ones answered "Again". */
 interface Recall { grading?: boolean; queue: string[]; i: number; revealed: boolean; got: number; done: boolean; k: number; typed: string; missed: string[]; cram: string | null; ai: string | null; checking: boolean; flipped?: boolean; results: boolean[]; spoke?: boolean; card?: { id: string; t: Asked } | null; improving?: boolean }
 
 let items: Item[] = [];
+/** Everything there is to put out. What's on the dial (`items`) is this, or less of it on a ring too small to hold it all. */
+let everything: Item[] = [];
 let rot = 0, target = 0, sel = -1, hoverF = -1, hoverNote: string | null = null, dragging = false, lastDrawn: number | null = null, raf = 0;
 let G: { c: number; rF: number; hub: number; push: number; els: HTMLElement[]; turn: HTMLElement[] } = { c: 0, rF: 0, hub: 0, push: 0, els: [], turn: [] };
 let R: Recall | null = null;
@@ -116,14 +118,20 @@ function placePin() {
   pin.style.setProperty("--px", (Math.sin(a) * pinFoot).toFixed(1) + "px");
   pin.style.setProperty("--py", (-Math.cos(a) * pinFoot).toFixed(1) + "px");
   if (!flag) return;
+  const at = flagAt(a)!;
+  pin.style.setProperty("--lx", (at.left - flag.cx - Math.sin(a) * pinFoot).toFixed(1) + "px");
+  pin.style.setProperty("--ly", (at.top - flag.cy + Math.cos(a) * pinFoot).toFixed(1) + "px");
+}
+/** Where the flag's corner goes on the screen with its marker leaning at `a` radians. */
+function flagAt(a: number) {
+  if (!flag) return null;
   // The flag sits beside the seal, or above it where there's no room beside (phones, tablets), and never leaves the screen
   // or goes under the Recall tab.
   const reach = pinFoot + flag.len - 22, hx = flag.cx + Math.sin(a) * reach, hy = flag.cy - Math.cos(a) * reach;
   const top = flag.beside ? hy - flag.h / 2 : hy - 28 - flag.lift - flag.h;
   const lo = top < flag.tab.bottom + 6 && top + flag.h > flag.tab.top - 6 ? flag.tab.right + 8 : 8;
   const left = Math.max(lo, Math.min(innerWidth - flag.w - 8, flag.beside ? hx - 26 - flag.w : hx + 20 - flag.w));
-  pin.style.setProperty("--lx", (left - flag.cx - Math.sin(a) * pinFoot).toFixed(1) + "px");
-  pin.style.setProperty("--ly", (top - flag.cy + Math.cos(a) * pinFoot).toFixed(1) + "px");
+  return { left, top };
 }
 /** Where the dial's middle is on the screen with the page at the top; offsets, so the opening swing doesn't count. */
 function middle(dial: HTMLElement, st: HTMLElement) {
@@ -441,7 +449,7 @@ function layout() {
   if (!isFresh()) out.push({ b: ADD, label: ADD.l, ns: [], w: ADD.w, add: true }); // packs after "In the past", the end of time
   out.push(...yours);
   // Angles depend on the dial's size, so sizeDial() places them.
-  items = out.map(f => ({ ...f, span: 0, ang: 0, W: 0, x: 0, y: 0, near: 0, tilt: 0 }));
+  items = everything = out.map(f => ({ ...f, span: 0, ang: 0, W: 0, x: 0, y: 0, near: 0, tilt: 0 }));
 }
 
 /** How big each item is next to the newest note: recent work is drawn largest and every step back in time shrinks. */
@@ -469,7 +477,9 @@ type Box = { l: number; t: number; r: number; b: number };
 function boxAt(f: Item, deg: number, files = true): Box {
   const d = wrapDeg(deg), t = d * Math.PI / 180, r = radiusAt(f.W, d, !f.loose), x = r * Math.sin(t), y = -r * Math.cos(t);
   const w = f.W * (0.92 + 0.08 * Math.max(0, 1 - Math.abs(d) / 90)) / 2;
-  const up = f.loose || !files ? 0 : Math.max(0.02, 0.0923 * (Math.min(f.ns.length, MAXFILES) - 1) - 0.163) * 2 * w;
+  const n = Math.min(f.others?.length ?? f.ns.length, MAXFILES) - 1;
+  const up = f.loose || !files ? 0 : f.custom || f.others ? Math.max(13.2 - 0.074 * f.W, 14.4 * n - 0.163 * f.W) // a small folder's files keep a 12px step (.small)
+    : Math.max(0.02, 0.0923 * n - 0.163) * 2 * w;
   return { l: x - w, r: x + w, t: y - 0.74 * w - up, b: y + 0.74 * w };
 }
 /** The clear space between two boxes, in pixels; below zero they overlap. */
@@ -479,10 +489,12 @@ const between = (a: Box, b: Box) => Math.max(a.l - b.r, b.l - a.r, a.t - b.b, b.
  *  seal. Measured where they rest, from the dial's middle. */
 function obstacles() {
   const { cx, cy } = middle($("#dial")!, $("#stage")!), at = (id: string) => { const e = document.querySelector<HTMLElement>(id); return e?.offsetWidth ? e : null; };
-  const boxes: Box[] = [], crew = at("#frBtn"), slip = at("#recallSlip"), wheel = at("#rotunda"), pin = at("#mPin");
+  const boxes: Box[] = [], crew = at("#frBtn"), slip = at("#recallSlip"), wheel = at("#rotunda"), pin = document.querySelector<HTMLElement>("#mPin"); // the pin itself has no size, only its seal and label do
   const add = (l: number, t: number, w: number, h: number) => boxes.push({ l: l - cx + 4, t: t - cy + 4, r: l - cx + w - 4, b: t - cy + h - 4 }); // a hair of overlap doesn't show
   if (crew) add(crew.offsetLeft, crew.offsetTop, crew.offsetWidth, crew.offsetHeight);
-  if (slip) add(slip.offsetLeft, slip.offsetTop - slip.offsetHeight / 2, slip.offsetWidth, slip.offsetHeight); // centred on its top, as the wheel is
+  if (slip) add(slip.offsetLeft, slip.offsetTop - slip.offsetHeight / 2, slip.offsetWidth + 6, slip.offsetHeight); // centred on its top, as the wheel is
+  const flagged = flagAt(PIN_DEG * Math.PI / 180);
+  if (pin && flag && flagged) add(flagged.left - 8, flagged.top - 8, flag.w + 16, flag.h + 16);
   if (pin) { const a = PIN_DEG * Math.PI / 180, reach = pinFoot + (parseFloat(pin.style.getPropertyValue("--len")) || 110) - 22; boxes.push({ l: Math.sin(a) * reach - 16, r: Math.sin(a) * reach + 16, t: -Math.cos(a) * reach - 16, b: -Math.cos(a) * reach + 16 }); }
   const size = wheel ? wheel.offsetWidth * (parseFloat(getComputedStyle(wheel).scale) || 1) : 0; // smaller on a phone, held by its right side
   const round = wheel && { x: wheel.offsetLeft + wheel.offsetWidth - size / 2 - cx, y: wheel.offsetTop - cy, r: size / 2 - 8 };
@@ -493,13 +505,14 @@ function obstacles() {
 }
 
 /** Lays items out one after another from the pointer (`dir` 1 is clockwise, back in time) with the same clear space
- *  between each and the next, stepping past anything in the way. Returns the angle it ends at, or null past `limit`. */
-function lay(list: Item[], dir: 1 | -1, front: Item | null, gap: number, limit: number, clear: (b: Box) => boolean, files: boolean) {
+ *  between each and the next, stepping past anything in the way. Without `files`, the files standing out of a folder may go behind the one above it.
+ *  With `beside`, the first stays in the top right quarter. Returns the angle it ends at, or null past `limit`. */
+function lay(list: Item[], dir: 1 | -1, front: Item | null, gap: number, limit: number, clear: (b: Box) => boolean, files: boolean, beside: boolean) {
   let a = 0, prev = front && boxAt({ ...front, W: front.W * 1.06 }, 0);
   for (const [i, f] of list.entries()) {
     let b = boxAt(f, dir * a, files);
-    while (prev && (between(prev, b) < gap || !clear(b))) {
-      if (++a > limit || (dir > 0 && !i && a > 75)) return null; // the second note always stays beside the first
+    while (prev && (between(prev, b) < gap || !clear(boxAt(f, dir * a)))) {
+      if (++a > limit || (beside && !i && a > 75)) return null;
       b = boxAt(f, dir * a, files);
     }
     f.ang = dir > 0 ? a : 360 - a; prev = b;
@@ -507,44 +520,92 @@ function lay(list: Item[], dir: 1 | -1, front: Item | null, gap: number, limit: 
   return a;
 }
 
+/** The oldest `n` time folders as one, for a ring that can't hold them all apart. */
+function mergeOldest(folders: Item[], n: number): Item[] {
+  if (n < 2) return folders;
+  const old = folders.slice(-n);
+  return [...folders.slice(0, -n), { ...old[old.length - 1], label: "Earlier", ns: old.flatMap(f => f.ns), more: false }];
+}
+/** Your newest `n` folders, and the rest behind one that opens them all. */
+function gather(mine: Item[], n: number): Item[] {
+  if (n >= mine.length) return mine;
+  const rest = mine.slice(n);
+  return [...mine.slice(0, n), { ...rest[0], label: `+${rest.length} more`, custom: undefined, others: rest.map(f => f.custom!), ns: rest.flatMap(f => f.ns) }];
+}
+
 /** Places everything round the ring by its real size. The run of time goes clockwise from the newest note, evenly
  *  spaced, as open as the ring has room for; your own folders go the other way from the same note, into what's left.
- *  Both keep off the sides of the screen and the tabs there when they can. A ring too full for that is packed tight. */
+ *  All of it keeps off the sides of the screen, the tabs there and the latest marker. A ring too small for that first
+ *  puts the oldest time folders together, and then your older folders behind one that opens them. */
 function placeItems(maxW: number) {
   const half = (f: Item, deg: number) => {
     const t = deg * Math.PI / 180, foot = f.W * Math.abs(Math.cos(t)) + f.W * 0.74 * Math.abs(Math.sin(t));
     return Math.asin(Math.min(1, foot / 2 / radiusAt(f.W, deg, !f.loose))) * 180 / Math.PI;
   };
-  // With no notes yet, your folders are what's out, so they start at the pointer
-  const notes = items.some(f => f.loose), time = items.filter(f => !f.custom || !notes), mine = notes ? items.filter(f => f.custom).reverse() : [];
-  if (!time.length) return;
-  const run = time.slice(1).filter(f => !f.add), add = time.find(f => f.add), { onScreen, open } = obstacles();
-  const size = (list: Item[], scale: number) => list.forEach(f => { f.W = Math.max(56, maxW * sizeOf(f) * scale); });
-  const spare = mine.length ? 0 : 24; // keeping clear of the tabs may carry the oldest folder a little further round
-  /** The largest size, then the widest spacing, that fits: clear of the tabs if any does, then with the files standing
-   *  out of a folder allowed behind the one before it. */
-  const fit = (list: Item[], sized: Item[], dir: 1 | -1, scales: number[], limit: () => number) => {
-    for (const [clear, more] of [[open, 0], [open, spare], [onScreen, 0]] as const) for (const files of [true, false]) for (const scale of scales) for (const g of [0.3, 0.24, 0.18, 0.12, 0.08, 0.04, 0.01]) {
-      size(sized, scale);
-      const end = lay(list, dir, time[0], g * maxW, limit() + (dir > 0 ? more : 0), clear, files);
-      if (end != null) return end;
+  const cards = everything.filter(f => f.loose), folders = everything.filter(f => !f.loose && !f.add && !f.custom), add = everything.filter(f => f.add);
+  // Your folders, the newest first. With no notes yet they're what's out, so they start at the pointer
+  const yours = everything.filter(f => f.custom), mine = cards.length ? yours.reverse() : [], first = cards.length ? cards : yours;
+  if (!first.length) { items = everything; items.forEach(f => { f.W = Math.max(56, maxW * sizeOf(f)); f.ang = 0; f.span = 2 * half(f, 0); }); return; }
+  const { onScreen, open } = obstacles(), GAPS = [0.3, 0.24, 0.18, 0.12, 0.08, 0.04, 0.01];
+  const size = (list: Item[], scale: number, least = 56) => list.forEach(f => { f.W = Math.max(least, maxW * sizeOf(f) * scale); });
+  type Fit = { end: number; scale: number; g: number; set: () => void };
+  /** Every size and spacing at which `list` fits, the largest and widest first, then with the files standing out of a
+   *  folder allowed behind the one above it. `end` is how far round it reaches. */
+  const fits = (list: Item[], dir: 1 | -1, scales: number[][], clear: (b: Box) => boolean, limit: number, beside = false) => {
+    const out: Fit[] = [], front = first[0];
+    for (const some of scales) for (const files of [true, false]) for (const scale of some) for (const g of GAPS) {
+      const set = () => { if (dir > 0) { size([front, ...list, ...add], scale); front.ang = 0; } else { size([front], 1); size(list, scale, 60); } return lay(list, dir, front, g * maxW, limit, clear, files, beside); };
+      const a = set(), last = list[list.length - 1];
+      if (a != null) out.push({ end: a + (last ? half(last, dir > 0 ? 180 : 270) : 0) + (dir > 0 && add.length ? half(add[0], 180) * 1.3 : 0), scale, g, set }); // New folder tucks in behind the last one
     }
-    return null;
+    return out;
   };
-  const arcEnd = mine.length ? YOURS_FROM - 3 * GAPDEG : ARC_END, tail = () => add ? half(add, 180) * 1.3 : 0; // New folder tucks in behind the last one
-  time[0].ang = 0;
-  let end = fit(run, time, 1, [1, 0.95, 0.9, 0.86, 0.84], () => arcEnd - tail() - (run.length ? half(run[run.length - 1], 180) : 0));
-  if (end == null) end = packTight(time, maxW, arcEnd, half);
-  time.forEach(f => { f.span = 2 * half(f, f.ang); });
-  if (!mine.length) return;
-  const last = run[run.length - 1] ?? time[0], from = Math.min(YOURS_FROM, last.ang + last.span / 2 + tail() + GAPDEG);
-  if (fit(mine, mine, -1, [1, 0.92, 0.85, 0.78], () => 360 - from - half(mine[mine.length - 1], 270)) == null) {
-    // too many to stand apart: fanned like a hand of cards, evenly, each name still showing
-    size(mine, 0.78);
-    const top = 360 - half({ ...time[0] }, 0) - GAPDEG - half(mine[0], 315), low = from + half(mine[mine.length - 1], 270);
-    mine.forEach((f, i) => { f.ang = mine.length > 1 ? top - (top - low) * i / (mine.length - 1) : top; });
+  // big screens can go a little smaller before anything is put together; a phone's cards are as small as they read
+  const TIME = [[1, 0.95, 0.9, 0.86, 0.84], [0.8, 0.76, 0.72].filter(s => s * maxW > 101)], MINE = [[1, 0.92, 0.85, 0.78], [0.7, 0.62, 0.55, 0.48]];
+  const show = (time: Item[], own: Item[]) => {
+    items = [...cards, ...time, ...add, ...own.slice().reverse()];
+    items.forEach(f => { f.span = 2 * half(f, f.ang); });
+  };
+  const run = (own: Item[], time: Item[]) => cards.length ? [...cards.slice(1), ...time] : own.slice(1);
+  // the second note goes beside the first, or on a phone too short for that, below the tabs
+  for (const [clear, beside] of [[open, true], [open, false], [onScreen, true]] as const) {
+    const timeFits = new Map<number, { time: Item[]; ts: Fit[] }>(), least = Math.max(1, folders.length);
+    for (let kept = first === yours || mine.length ? yours.length : 0; kept >= 0; kept--) {
+      if (kept && kept === yours.length - 1) continue; // one folder behind another saves nothing
+      const own = gather(cards.length ? mine : yours, kept), mineFits = mine.length ? fits(own, -1, MINE, clear, 200) : [];
+      if (mine.length && !mineFits.length) continue;
+      for (let n = 1; n <= least; n++) {
+        if (!cards.length) first[0] = own[0];
+        let was = cards.length ? timeFits.get(n) : undefined;
+        if (!was) { const time = mergeOldest(folders, n); was = { time, ts: fits(run(own, time), 1, TIME, clear, ARC_END + 40, beside && cards.length > 1) }; timeFits.set(n, was); }
+        const { time, ts } = was;
+        if (!mine.length) {
+          const t = [ARC_END, ARC_END + 24, ARC_END + 40].map(arc => ts.find(f => f.end <= arc)).find(Boolean); // the fuller ring may go a little further round
+          if (!t) continue;
+          t.set();
+          if (cards.length) show(time, []); else { items = [...own, ...add]; items.forEach(f => { f.span = 2 * half(f, f.ang); }); }
+          return;
+        }
+        // as roomy as time alone would have it if your folders still fit at a good size, or else the best shared out
+        const roomy = ts.find(f => f.end <= YOURS_FROM - 3 * GAPDEG), near = (m: Fit) => m.scale + 0.5 * m.g - m.end / 500;
+        const good = roomy && mineFits.filter(m => m.scale >= 0.78 && m.end + roomy.end + GAPDEG <= 360).sort((a, b) => near(b) - near(a))[0]; // big, but not far from the pointer
+        let best: [Fit, Fit] | null = roomy && good ? [roomy, good] : null, most = 0;
+        if (!best) for (const t of ts) for (const m of mineFits) {
+          const worth = 2 * t.scale + m.scale + 0.5 * (t.g + m.g);
+          if (worth > most && t.end + m.end + GAPDEG <= 360) { best = [t, m]; most = worth; }
+        }
+        if (!best) continue;
+        best[1].set(); best[0].set();
+        show(time, own);
+        return;
+      }
+    }
   }
-  mine.forEach(f => { f.span = 2 * half(f, f.ang); });
+  // not even that: everything touches, and your folders are fanned
+  const time = [...cards, ...mergeOldest(folders, folders.length), ...add], own = gather(cards.length ? mine : yours, 2);
+  const end = packTight(cards.length ? time : [...own, ...add], maxW, mine.length ? YOURS_FROM - 3 * GAPDEG : ARC_END, half);
+  if (mine.length) { size(own, 0.78); own.forEach((f, i) => { f.ang = 360 - half(cards[0], 0) - GAPDEG - half(f, 315) - i * Math.min(30, (270 - end) / own.length); }); }
+  if (cards.length) show(time.filter(f => !f.loose && !f.add), mine.length ? own : []); else { items = [...own, ...add]; items.forEach(f => { f.span = 2 * half(f, f.ang); }); }
 }
 
 /** A full ring: neighbours in the same band touch, and everything shrinks a little, but never so much that recent notes
@@ -572,7 +633,19 @@ function packTight(time: Item[], maxW: number, arcEnd: number, half: (f: Item, d
 /** Nothing on the dial yet: a new student's first screen, with the two buttons in the middle and nothing to turn. */
 const bare = () => !items.some(f => !f.add);
 
+/** Draws the cards and folders that are out, if they aren't the ones already drawn. */
+function drawItems() {
+  const el = $("#folders")!, key = items.map(f => f.custom?.id ?? `${f.label}/${f.ns.map(n => n.id)}`).join("|");
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.innerHTML = items.map(itemHTML).join("");
+  sel = -1; hoverF = -1; hoverNote = null;
+}
+/** The same thing on a dial that has been laid out again, or -1. */
+const again = (was: Item) => items.findIndex(f => was.custom ? f.custom?.id === was.custom.id || f.others?.some(c => c.id === was.custom!.id) : was.others ? !!f.others : was.loose ? f.ns.some(n => n.id === was.ns[0].id) : was.add ? !!f.add : !f.loose && !f.custom && !f.others && f.ns.some(n => was.ns.includes(n) || was.ns.some(x => x.id === n.id)));
+
 function itemHTML(f: Item, i: number) {
+  if (f.others) return othersHTML(f, i);
   if (f.custom) return mineHTML(f, i);
   if (f.add) return `<div class="folder addf" data-f="${i}" style="--i:${i}"><button class="addbtn" tabindex="-1" aria-label="New folder: make a folder of your own" title="New folder"><svg viewBox="0 0 64 52" aria-hidden="true"><path class="addshape" d="M4 10a5 5 0 0 1 5-5h14l5 6h27a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path class="addplus" d="M32 20v16M24 28h16"/></svg><span>New folder</span></button></div>`;
   const fc = FOLDC[BANDS.indexOf(f.b) % FOLDC.length];
@@ -596,7 +669,7 @@ function editFolder(courseId: string | null) {
   openFolderEditor(courseId, id => {
     if (!alive || !handlers || !$("#dial")) return;
     renderHome($("#stage")!, handlers, true, true);
-    const k = id ? items.findIndex(f => f.custom?.id === id) : -1;
+    const k = id ? items.findIndex(f => f.custom?.id === id || f.others?.some(c => c.id === id)) : -1;
     if (k >= 0) goTo(k);
   });
 }
@@ -608,6 +681,14 @@ function mineHTML(f: Item, i: number) {
     <div class="fback"><span class="ftab">${look.icon ? `<i>${esc(look.icon)}</i>` : ""}</span></div>
     ${show.map((n, k) => `<button class="file" data-n="${n.id}" tabindex="-1" style="--c:${courseColor(n.courseId)};--k:${k};z-index:${10 + m - k}" aria-label="${esc(f.label + ", " + n.title)}"><span class="ft">${esc(n.title)}</span><span class="fm">${agoLong(n.openedAt)}</span>${hasDue(n.id) ? '<span class="md"></span>' : ""}</button>`).join("")}
     <div class="ffront"><b>${esc(titleCase(f.label))}</b>${big ? `<span class="seeall" data-all="${i}" title="See all ${f.ns.length} notes">See all ${compact(f.ns.length)}</span>` : `<span>${f.ns.length ? `${f.ns.length} note${f.ns.length > 1 ? "s" : ""}` : "Empty"}</span>`}</div></div>`;
+}
+/** Your older folders behind the newest, where the ring can't hold them all: each shows as a sheet in its own colour. */
+function othersHTML(f: Item, i: number) {
+  const [col, ink] = fcOf(f), show = f.others!.slice(0, MAXFILES);
+  return `<div class="folder mine others" data-f="${i}" style="--fc:${col};--ft:${ink};--i:${i};--lz:${(0.55 + (i % 4) * 0.17).toFixed(2)}" role="button" aria-label="${f.others!.length} more of your folders: ${esc(f.others!.map(c => titleCase(c.name)).join(", "))}">
+    <div class="fback"><span class="ftab"></span></div>
+    ${show.map((c, k) => `<span class="file" style="--c:${courseColor(c.id)};--k:${k};z-index:${10 + show.length - k}"><span class="ft">${esc(titleCase(c.name))}</span></span>`).join("")}
+    <div class="ffront"><b>${f.label}</b><span>your folders</span></div></div>`;
 }
 const titleCase = (t: string) => t.toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase());
 
@@ -646,7 +727,6 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
     <div class="spinrow"><button class="spinbtn" id="spinPrev" aria-label="Spin toward newer notes">←</button><div class="spinmid"><div class="info" id="info" aria-live="polite"></div><span class="spinhint"><span class="hov">Drag or scroll to move through time · tap the card in front to open it</span><span class="tch">Drag the dial to move through time · tap the card in front to open it</span></span></div><button class="spinbtn" id="spinNext" aria-label="Spin toward older notes">→</button></div>
     ${isFresh() ? `<button class="showall" id="showAll" title="Calendar, Crew, Review, Focus and the rest">Show everything</button>` : ""}
     <section class="follow" id="follow"></section></div>`;
-  $("#folders")!.innerHTML = items.map(itemHTML).join("");
   $("#hub")!.querySelectorAll<HTMLButtonElement>(".hbtn").forEach(b => b.onclick = () => (b.dataset.act === "blank" ? h.newBlank() : h.importFile()));
   $("#mPin")?.addEventListener("click", e => { e.stopPropagation(); const m = state.markers.get((e.currentTarget as HTMLElement).dataset.marker!); if (m && note(m.noteId)) { setPendingOpen(m.id); h.openNote(m.noteId); } });
   $("#mPin")?.addEventListener("pointerdown", e => e.stopPropagation()); // a tap on it isn't the start of a spin
@@ -668,7 +748,7 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
   if (keep) {
     // the same thing stays in front, wherever the redraw put it; with the newest in front, that's whatever is newest now
     rot = prevRot; target = prevTarget;
-    if (was) turnTo(items.findIndex(f => was.custom ? f.custom?.id === was.custom.id : was.loose ? f.ns.some(n => n.id === was.ns[0].id) : f.b === was.b && !f.loose));
+    if (was) turnTo(again(was));
     else turnTo(0);
   }
   else {
@@ -781,7 +861,7 @@ function sizeDial() {
   const ring = $("#ringline")!;
   ring.style.width = ring.style.height = 2 * rF + "px";
   // notes away from the pointer sit a little outside the ring, so they don't crowd the hub or the selected note
-  G = { c, rF, hub, push: Math.max(14, Math.min(46, size * 0.06)), els: [...document.querySelectorAll<HTMLElement>("#folders .folder")], turn: [$("#hubring")!, $("#hubticks")!] };
+  G = { c, rF, hub, push: Math.max(14, Math.min(46, size * 0.06)), els: [], turn: [$("#hubring")!, $("#hubticks")!] };
   // the latest-marker pin stands just outside the ring, up and to the left of the newest note (see markerPin)
   const pin = $("#mPin");
   if (pin) {
@@ -792,6 +872,8 @@ function sizeDial() {
   placeItems(maxW);
   measureFlag(); // may move the dial down a little to make room for the flag, so what's beside it is placed again
   placeItems(maxW);
+  drawItems();
+  G.els = [...document.querySelectorAll<HTMLElement>("#folders .folder")];
   // New folder tucks in behind whatever folder is last in time, half hidden, so it follows the dial as it grows
   const ai = items.findIndex(f => f.add), prev = ai > 0 ? items[ai - 1] : null;
   if (prev && !bare()) items[ai].ang = prev.ang + prev.span * 0.5 + items[ai].span * 0.12;
@@ -803,12 +885,35 @@ function sizeDial() {
     el.classList.toggle("small", f.loose ? f.W < 100 : f.W < 140);
     el.classList.toggle("mini", f.W < 78);
   });
+  fitNames();
   dial.classList.toggle("tiny", hub < 210);
   dial.classList.toggle("tight", hub < 300);
   measureFlag();
   placePin();
   lastDrawn = null;
 }
+
+/** A folder's name never breaks off inside a word: on a small folder it's set a little smaller until it fits its two
+ *  lines. Only a name you made up can still be too long: that one ends in "…", on one line if a single word is. */
+function fitNames() {
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return;
+  const names = [...document.querySelectorAll<HTMLElement>("#folders .folder.small .ffront b")];
+  names.forEach(b => { b.style.fontSize = b.style.whiteSpace = b.style.display = ""; });
+  names.map(b => {
+    const st = getComputedStyle(b), full = parseFloat(st.fontSize), room = b.clientWidth - 1, words = (b.textContent || "").trim().split(/\s+/);
+    ctx.font = `${st.fontWeight} ${full}px ${st.fontFamily}`;
+    const wide = (t: string, px: number) => ctx.measureText(t).width * px / full, whole = (px: number) => words.every(w => wide(w, px) <= room);
+    const lines = (px: number) => { let n = 1, line = ""; for (const w of words) { const next = line ? `${line} ${w}` : w; if (line && wide(next, px) > room) { n++; line = w; } else line = next; } return n; };
+    let px = full;
+    while (px > 12 && !(whole(px) && lines(px) <= 2)) px = Math.max(12, px - 0.4);
+    return { b, px, full, whole: whole(px) };
+  }).forEach(({ b, px, full, whole }) => {
+    if (px < full) b.style.fontSize = px.toFixed(1) + "px";
+    if (!whole) { b.style.whiteSpace = "nowrap"; b.style.display = "block"; }
+  });
+}
+document.fonts?.addEventListener?.("loadingdone", () => { if (alive && $("#dial")) fitNames(); }); // measured again in the real letters
 
 /** The ring around the hub is the time scale: each stretch takes the color of the note or folder that sits
  *  in that direction, and it turns with the dial. The quarter past the oldest folder stays plain. */
@@ -864,7 +969,7 @@ function paint() {
     const grow = f.add ? (open ? 1.15 : 1) : f.loose ? (open ? 1.06 : 1) : open ? Math.min(rk >= 0 ? 1.3 : 9, Math.max(1.04, f.W < 150 ? 150 / f.W : 1)) : 1;
     const sc = (0.92 + 0.08 * f.near) * grow;
     el.style.transform = `translate(${f.x}px,${f.y}px) translate(-50%,-50%)${face} rotate(${open ? 0 : f.tilt.toFixed(2)}deg) scale(${sc})`;
-    el.style.zIndex = String(i === hoverF ? 400 : open ? 250 : Math.round(100 + f.near * 50) - (f.add ? 40 : 0)); // New folder stays behind the folder it tucks under
+    el.style.zIndex = String(i === hoverF ? 400 : open ? 250 : f.add ? 60 + Math.round(f.near * 50) : Math.round(100 + f.near * 50 - Math.max(0, Math.abs(wrapDeg(f.ang + rot)) - 90) / 6)); // files stand out of a folder's top, so the higher of two lies over the lower one's; New folder stays behind the folder it tucks under
     el.style.opacity = String(rk >= 0 ? (i === rk ? 1 : 0.28) : 1); // solid at rest: see-through folders let the dial's drifting symbols show through their names
     el.classList.toggle("open", open);
   });
@@ -918,13 +1023,14 @@ function updateInfo() {
     acts = `<button class="alllink" id="hubMake">Make a folder of your own</button>`;
   } else {
     setHc(fc[0], el);
-    said = `In front: ${f.custom ? titleCase(f.label) : f.more ? "More recent" : f.label}, ${f.ns.length ? `${f.ns.length} note${f.ns.length === 1 ? "" : "s"}` : "Empty"}.`;
-    acts = f.custom ? `<button class="alllink" id="hubNewIn">+ New note here</button><button class="alllink" id="hubLook">Customize</button>${all}` : all;
+    said = `In front: ${f.others ? `${f.others.length} more of your folders` : f.custom ? titleCase(f.label) : f.more ? "More recent" : f.label}, ${f.ns.length ? `${f.ns.length} note${f.ns.length === 1 ? "" : "s"}` : "Empty"}.`;
+    acts = f.others ? `<button class="alllink" id="hubOthers">See all your folders</button>` : f.custom ? `<button class="alllink" id="hubNewIn">+ New note here</button><button class="alllink" id="hubLook">Customize</button>${all}` : all;
   }
   el.innerHTML = `<span class="vh">${esc(said)}</span>${acts ? `<div class="minebtns">${acts}</div>` : ""}`;
   const does = (id: string, go: () => void) => { const b = el.querySelector<HTMLButtonElement>(id); if (b) b.onclick = go; };
   does("#hubMake", () => editFolder(null));
   if (f.custom) { const cid = f.custom.id; does("#hubNewIn", () => handlers?.newBlank(cid)); does("#hubLook", () => editFolder(cid)); }
+  does("#hubOthers", () => openFolders());
   does("#hubAll", () => showShelf(fi));
 }
 /* ---------- The peek: hover a marker card under the dial to see inside it before opening ---------- */
@@ -982,11 +1088,11 @@ function showShelf(k: number) {
 
 function bindDial() {
   const d = $("#dial")!;
-  let last = 0, v = 0, moved = 0, downEl: HTMLElement | null = null, pid: number | null = null;
+  let last = 0, v = 0, moved = 0, onFolders = false, downEl: HTMLElement | null = null, pid: number | null = null;
   const ang = (e: PointerEvent) => { const r = d.getBoundingClientRect(); return Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180 / Math.PI; };
   d.addEventListener("pointerdown", e => {
     if (diving || e.button > 0 || (e.target as Element).closest(".hub")) return;
-    dragging = true; moved = 0; v = 0; last = ang(e);
+    dragging = true; moved = 0; v = 0; last = ang(e); onFolders = false;
     downEl = (e.target as Element).closest<HTMLElement>(".seeall,.file,.folder");
     pid = e.pointerId; d.setPointerCapture(pid); d.classList.add("dragging");
   });
@@ -1002,6 +1108,7 @@ function bindDial() {
     if (moved < 3 && downEl) {
       const fi = Number(downEl.closest<HTMLElement>(".folder")!.dataset.f);
       if (!R && items[fi]?.add) editFolder(null); // one tap on the empty folder makes a new one
+      else if (!R && items[fi]?.others) onFolders = true; // and one on the folder of folders opens them, once its click is over: on touch that click would land in the sheet
       else if (!R && downEl.classList.contains("seeall")) showShelf(fi);
       else if (!R && downEl.classList.contains("file") && (fi === sel || fi === hoverF)) handlers?.openNote(downEl.dataset.n!);
       else goTo(fi);
@@ -1009,11 +1116,12 @@ function bindDial() {
   };
   d.addEventListener("pointerup", up);
   d.addEventListener("pointercancel", up);
+  d.addEventListener("click", () => { if (onFolders) { onFolders = false; openFolders(); } });
   const folders = $("#folders")!;
   folders.addEventListener("pointerover", e => {
     if (dragging || diving || e.pointerType === "touch" || R) return;
     const fo = (e.target as Element).closest<HTMLElement>(".folder"), fl = (e.target as Element).closest<HTMLElement>(".file");
-    const fi = fo ? Number(fo.dataset.f) : -1, nn = fl ? fl.dataset.n! : null;
+    const fi = fo ? Number(fo.dataset.f) : -1, nn = fl?.dataset.n ?? null;
     if (fi !== hoverF || nn !== hoverNote) { hoverF = fi; hoverNote = nn; paint(); updateInfo(); }
   });
   // the hub is a dome of glass: it leans a few degrees toward the pointer and the light on it moves the other way
@@ -1052,7 +1160,7 @@ function bindDial() {
     else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); goTo(sel - 1); }
     else if (e.key === "Home") { e.preventDefault(); goTo(0); }
     else if (e.key === "End") { e.preventDefault(); goTo(items.length - 1); }
-    else if (e.key === "Enter" && !R && (items[sel] || bare())) { e.preventDefault(); if (bare()) handlers?.newBlank(); else if (items[sel].add) editFolder(null); else handlers?.openNote(items[sel].ns[0].id); }
+    else if (e.key === "Enter" && !R && (items[sel] || bare())) { e.preventDefault(); if (bare()) handlers?.newBlank(); else if (items[sel].add) editFolder(null); else if (items[sel].others) openFolders(); else handlers?.openNote(items[sel].ns[0].id); }
   });
 }
 
@@ -1429,7 +1537,7 @@ export function installHomeListeners() {
   installed = true;
   // the Review menu's "N due in Recall": the same as tapping the slip
   addEventListener("lb-recall-now", () => { if (alive && $("#dial") && !R) startRecall(); });
-  addEventListener("resize", () => { if (alive && $("#dial")) { const k = nearest(target); sizeDial(); turnTo(k); lastDrawn = null; } });
+  addEventListener("resize", () => { if (alive && $("#dial")) { const was = items[nearest(target)]; sizeDial(); if (was) turnTo(again(was)); lastDrawn = null; } });
   // Dial-first home: the top line and what's under the dial stay tucked away, and come up to full size when you go to
   // them. Hover and keyboard focus are handled in CSS; this covers scrolling toward them and touch.
   const stage = $("#stage")!;
