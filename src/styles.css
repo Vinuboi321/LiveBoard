@@ -141,7 +141,7 @@ header.top[data-fit~="snug"] .discussion-join { padding-inline: 5px; }
 @keyframes up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
 /* Close is one button everywhere: a 36px circle that takes a tap 44px wide. Inside the marker card and the notices, which are
    small already, it has no ring. */
-.mx, .lnx, .rsclose, .sheetx, .npx, .exclose, .proclose, .frclose, #compareClose, #cueX { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0 0 2px; border: 1px solid var(--line); border-radius: 50%; background: var(--paper); color: var(--ink); font: 400 22px/1 var(--display); cursor: pointer; }
+.mx, .lnx, .rsclose, .npx, .exclose, .proclose, .frclose, #compareClose, #cueX { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0 0 2px; border: 1px solid var(--line); border-radius: 50%; background: var(--paper); color: var(--ink); font: 400 22px/1 var(--display); cursor: pointer; }
 .mx, .lnx, .rsclose, .exclose, .proclose, .frclose, #compareClose, #cueX { position: relative; }
 .mws .mx, .lnx, .focuscue #cueX { border-color: transparent; background: none; color: var(--muted); }
 .wsbody { flex: 1; min-height: 0; overflow: auto; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
@@ -212,13 +212,12 @@ body.filedrag::after { content: "Drop to bring it in as a note"; position: fixed
 .btn1:active:not(:disabled), .btn2:active { transform: translateY(1px) scale(.96); }
 @keyframes spark { from { transform: translate(0, 0) rotate(0); opacity: 1; } to { transform: translate(var(--x), var(--y)) rotate(160deg) scale(.2); opacity: 0; } }
 .mws:has(.moremenu:not([hidden])) .wshead > button { z-index: auto; } /* the open menu can reach up over them */
-@media (max-width: 720px) { .ptop .spacer { flex-basis: 0; } }
 
 /* ---------- Printing a note: the page and nothing else ---------- */
 @media print {
   html, body, .app, .desk, .stage { height: auto !important; overflow: visible !important; position: static !important; background: #fff !important; display: block !important; }
   /* everything that is the app rather than the note */
-  .top, .readbar, .floatbtn, .floatmore, #toast, .updatebar, .sessiondone, .mws, #fpeek, .mapview, .shelf, .picbar,
+  .top, .notebar, .floatbtn, .floatmore, #toast, .updatebar, .sessiondone, .mws, #fpeek, .mapview, .shelf, .picbar,
   .paper > :not(.ptitle):not(.editorwrap), .editorwrap > :not(#editor), .ProseMirror .pin, .ProseMirror .mchip, .ProseMirror button { display: none !important; }
   .stage { padding: 0 !important; }
   .paper { box-shadow: none !important; border: 0 !important; margin: 0 !important; padding: 0 !important; max-width: none !important; width: auto !important; background: #fff !important; animation: none !important; }
@@ -323,31 +322,6 @@ body:has(.rsback) .rotunda, body:has(.calsheet) .rotunda, body:has(#shelf) .rotu
 .feedbackbtn.fresh { animation: fbpulse 2.2s ease-in-out infinite; }
 @keyframes fbpulse { 0%, 100% { box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--g7) 70%, transparent), 0 0 0 0 color-mix(in srgb, var(--g7) 45%, transparent); } 50% { box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--g7) 70%, transparent), 0 0 0 8px transparent; } }
 @media (prefers-reduced-motion: reduce) { .feedbackbtn.fresh { animation: none; } }
-.stage.sheeting { z-index: 1; background: color-mix(in srgb, #000 12%, transparent); padding: 10px clamp(14px, 2.6vw, 40px) 12px; }
-/* the page is the point: its controls sit in one thin, faded strip at the top and come up when you reach for them */
-.stage.sheeting > .paper { padding-top: 10px; }
-.stage.sheeting .ptop { margin-bottom: 0; align-items: center; }
-.stage.sheeting .pleft { padding-top: 0; }
-.stage.sheeting .editorwrap, .stage.sheeting #editor .ProseMirror { min-height: calc(100dvh - 230px); }
-.stage.sheeting .ptop, .stage.sheeting .originbar, .stage.sheeting .ptitle { opacity: .42; transition: opacity .2s; }
-.stage.sheeting .ptop:focus-within, .stage.sheeting .originbar:focus-within, .stage.sheeting .ptitle:focus { opacity: 1; }
-@media (hover: hover) { .stage.sheeting .ptop:hover, .stage.sheeting .originbar:hover, .stage.sheeting .ptitle:hover { opacity: 1; } }
-@media (hover: none) { .stage.sheeting .ptop, .stage.sheeting .originbar, .stage.sheeting .ptitle { opacity: .6; } }
-.stage.sheeting .ptop .orb { height: 34px; }
-.stage.sheeting .b3 { height: 32px; font-size: 13px; }
-.stage.sheeting .ptitle { font-size: clamp(18px, 1.9vw, 23px); margin: 2px 0 2px; }
-.stage.sheeting .originbar { margin: 0 0 8px; gap: 6px 10px; }
-.stage.sheeting .originback { flex: 0 1 auto; padding: 3px 10px; font-size: 12px; border-color: transparent; }
-.stage.sheeting #hint, .stage.sheeting .sughint, .stage.sheeting .pulse { display: none; }
-.stage.sheeting .sheetx { top: 6px; right: 6px; opacity: .6; }
-.stage.sheeting .sheetx:focus-visible { opacity: 1; }
-@media (hover: hover) { .stage.sheeting .sheetx:hover { opacity: 1; } }
-.stage.sheeting > .paper .stream { display: none; } /* the sheet closes back to its marker; the dial is one more step out */
-.stage.sheeting > .paper { max-width: none; min-height: calc(100% - 8px); box-shadow: 0 2px 0 rgb(255 255 255 / .04) inset, 0 40px 100px -24px rgb(0 0 0 / .55), 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); animation: sheetup .42s cubic-bezier(.2, .8, .2, 1) both; view-transition-name: none; }
-@keyframes sheetup { from { opacity: 0; transform: translateY(28px) scale(.985); } to { opacity: 1; transform: none; } }
-.stage.sheeting .ptop { padding-right: 46px; }
-@media (max-width: 600px) { .stage.sheeting { padding: 6px 6px 8px; } }
-@media (prefers-reduced-motion: reduce) { .stage.sheeting > .paper { animation: none; } }
 .rchip.map { --rc: var(--g6); font-weight: 600; }
 .rchip.map svg { width: 13px; height: 13px; fill: var(--g6); }
 
@@ -357,19 +331,7 @@ body:has(.rsback) .rotunda, body:has(.calsheet) .rotunda, body:has(#shelf) .rotu
 
 :root[data-role="teacher"] .probtn, :root[data-role="parent"] .probtn { display: none !important; }
 .probtn b { font: inherit; }
-.stage.sheeting .marker1 .b3.drop, .stage.sheeting .marker1 .b3.mtools { height: 36px; font-size: 14px; }
-.stage.sheeting > .paper { border-inline: 1.5px solid color-mix(in srgb, var(--ink) 20%, var(--line)); }
 
-/* ---------- a page expanded from a marker: its smaller Marker / Format buttons keep their labels inside, and the
-   Format bar sits clear of them (and of the × above) instead of running into them ---------- */
-.stage.sheeting .b3.aa b, .stage.sheeting .b3.aa span { line-height: 29px; }
-.stage.sheeting .b3.aa b { font-size: 14.5px; }
-.stage.sheeting .ptop { margin-bottom: 10px; }
-.stage.sheeting .toolbar { margin-top: 0; top: 0; z-index: 6; }
-.stage.sheeting .toolbar:not([hidden]) ~ .ptitle { margin-top: 8px; }
-.stage.sheeting .toolstack { top: 0; z-index: 6; }
-.stage.sheeting .toolstack + .ptitle { margin-top: 8px; }
-.stage.sheeting > .paper.sheeted { border: 1px solid var(--line); }
 
 /* ---------- app themes: a palette for the whole app, each with a light and a dark side (theme.ts PALETTES) ---------- */
 :root[data-palette="paper"] { --desk: #F4EFE6; --paper: #FFFDF8; --ink: #2B2620; --muted: #756A5E; --line: #E6DDCF; --cobalt: #B4532A; --oncobalt: #FFFFFF; --g4: #6E8B5B; --g5: #D9822B; --g6: #B4532A; --g7: #8C3B4A; }
@@ -478,10 +440,6 @@ body:has(.rsback) .rotunda, body:has(.calsheet) .rotunda, body:has(#shelf) .rotu
 }
 .mmsec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 8px 8px 2px; padding-top: 10px; border-top: 1px solid var(--line); font: 700 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .mmsec small { font: 500 11.5px var(--display); letter-spacing: 0; text-transform: none; }
-.fbtools { display: inline-flex; align-items: center; gap: 4px; height: 32px; margin-left: auto; padding: 0 10px 0 12px; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--cobalt) 12%, var(--paper)); color: var(--cobalt); font: 600 13px var(--display); cursor: pointer; }
-.fbtools[hidden] { display: none; }
-.fbtools svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.fbtools[aria-expanded="true"] { background: var(--cobalt); color: var(--oncobalt); }
 .agree a, .legalrow a { color: var(--cobalt); text-underline-offset: 2px; }
 .readingdots::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: readdots 1.2s steps(4) infinite; }
 @keyframes readdots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }

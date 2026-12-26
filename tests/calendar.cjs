@@ -1,7 +1,7 @@
 /* The calendar sheet in a real browser: the week strip, any day's panel, the kinds of entry (an exam that becomes the
    course's exam date, an event that repeats weekly with a time, a study session), planning reviews before a deadline,
    a note written for a day, and that it closes cleanly and keeps the chip current. Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };

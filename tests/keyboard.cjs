@@ -1,6 +1,6 @@
 /* Keyboard only: the main screens can be reached and used with Tab, Enter and Esc, and wherever focus lands it can be
    seen (a ring on the control or on the part of it that's drawn). So can text that scrolls in its own box. Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const day = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
 const errs = [];
@@ -33,7 +33,7 @@ const focusInfo = p => p.evaluate(() => {
     if (!f.ring) unseen.push(f.label);
   }
   const has = re => stops.some(s => re.test(s));
-  ok([/Search/, /Themes/, /Settings/, /Import lecture/, /Blank page/, /Spin toward/, /Your notes/].every(has), `Tab reaches search, themes, settings, the dial, Import, Blank page and spinning (${stops.length} stops)`);
+  ok([/Search/, /Themes/, /Settings/, /Import lecture/, /New note/, /Spin toward/, /Your notes/].every(has), `Tab reaches search, themes, settings, the dial, Import, New note and spinning (${stops.length} stops)`);
   ok(unseen.length === 0, `focus is visible at every stop on home${unseen.length ? ": missing on " + unseen.join(", ") : ""}`);
 
   // the dial spins with the arrow keys once it has focus
@@ -42,7 +42,7 @@ const focusInfo = p => p.evaluate(() => {
   await p.keyboard.press("ArrowRight"); await p.waitForTimeout(500);
   ok(await p.evaluate(() => document.activeElement?.id === "dial"), "the dial keeps focus while spun with the arrow keys");
 
-  // a new note from the keyboard: Enter on Blank page, then type
+  // a new note from the keyboard: Enter on New note, then type
   await p.focus(".hbtn[data-act='blank']"); await p.keyboard.press("Enter");
   await p.waitForSelector(".ProseMirror");
   await p.waitForTimeout(500);

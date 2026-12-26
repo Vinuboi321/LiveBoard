@@ -3,6 +3,7 @@
    the passage. The page links back to its marker, the marker lists its pages, the paper can be changed, and it all
    survives a reload. Part of `npm test`. */
 const { chromium } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
@@ -11,10 +12,10 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); } catch {} });
-  const p = await ctx.newPage();
+  const p = lineTop(await ctx.newPage());
   p.setDefaultTimeout(15000);
   /* the notebook tools live in the note's Marker menu: open it first when a click is aimed at them */
-  { const raw = p.click.bind(p); p.click = async (sel, o) => { if (/\.notetools/.test(sel) && await p.waitForTimeout(80).then(() => p.$("#markMenu[hidden]"))) await raw(await p.isVisible("#fbTools") ? "#fbTools" : "#markTools"); return raw(sel, o); }; }
+  { const raw = p.click.bind(p); p.click = async (sel, o) => { if (/\.notetools/.test(sel) && await p.waitForTimeout(80).then(() => p.$("#markMenu[hidden]"))) await raw("#markTools"); return raw(sel, o); }; }
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   let aiOn = true, asked = null;
@@ -29,7 +30,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   await p.goto(BASE);
   await p.waitForSelector("#dial");
   // the welcome note has a marker to start from
-  await p.click("#info .openlink");
+  await p.click(".folder.open .file.solo");
   await p.waitForSelector("#editor .pin");
   const sourceId = await p.evaluate(() => location.hash.replace("#note-", ""));
   await p.click("#editor .pin");
@@ -50,9 +51,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   ok(await p.evaluate(() => getComputedStyle(document.querySelector('#ewrap .pg[data-paper="ruled"]') || document.body).backgroundImage.includes("gradient")), "the page is drawn on ruled paper");
   ok(/Expanded from/.test(await p.textContent(".originbar")) && /Start here/.test(await p.textContent(".originbar")), "the top of the page says which marker it came from");
   ok(await p.evaluate(() => {
-    const stage = document.querySelector("#stage"), sheet = document.querySelector("#paper").getBoundingClientRect(), back = document.querySelector(".sheetback .ghost");
-    return stage.classList.contains("sheeting") && !!back && /Start here/.test(back.textContent) && sheet.left > 20 && sheet.right < innerWidth - 20 && sheet.width > innerWidth * 0.8;
-  }), "the page opens as a sheet over most of the screen, with the note it came from still behind it at the edges");
+    const sheet = document.querySelector("#paper").getBoundingClientRect(), top = document.querySelector("header.top").getBoundingClientRect();
+    return document.querySelector("#paper").classList.contains("frompage") && sheet.left <= 0 && sheet.right >= document.documentElement.clientWidth && top.bottom <= 1 && !!document.querySelector("#noteBar #sheetClose");
+  }), "the page takes the whole screen like any note, with the way back to its marker in the bar");
   ok(!!(await p.$("#sheetClose")), "a written page has a close button");
   // markers work inside the page, and they lead back to where the page came from
   await p.evaluate(() => { const para = [...document.querySelectorAll("#editor p")].find(x => /turns a passage/.test(x.textContent)); const r = document.createRange(); r.setStart(para.firstChild, 2); r.setEnd(para.firstChild, 8); getSelection().removeAllRanges(); getSelection().addRange(r); });
@@ -78,7 +79,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
   /* ----- back to the marker, which lists its page ----- */
   await p.keyboard.press("Escape");
   await p.waitForSelector(".mws");
-  ok(await p.evaluate(id => location.hash === `#note-${id}` && !document.querySelector("#stage").classList.contains("sheeting"), sourceId), "Esc closes the sheet back onto the marker it came from, with the marker open");
+  ok(await p.evaluate(id => location.hash === `#note-${id}` && !document.querySelector("#paper.frompage"), sourceId), "Esc closes the sheet back onto the marker it came from, with the marker open");
   ok(await p.$eval(`#editor .pin[data-pin="${markerId}"]`, e => e.classList.contains("haspages")), "that marker's dot shows it has a page");
   await p.click("[data-tab='expand']");
   await p.waitForSelector(".mpage");

@@ -10,7 +10,8 @@
      the profiles: Gus's week up close, his marker map once he shares it; a page finished; a Pro note review of it; and a
      study crew: Fran's invite link and QR code, Gus joining from it, and Fran removing him after confirming.
    Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
+const lineTop = require("./helpers/top.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const { FakeClasses } = require("./fake-classes.cjs");
 const { FakeChallenges } = require("./fake-challenges.cjs");
@@ -51,7 +52,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.pu
         if (pro && !localStorage.getItem("lb-pro")) localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: false }));
       } catch {}
     }, [KEY, JSON.stringify(FakeSupabase.session(uid)), pro]);
-    const p = await ctx.newPage();
+    const p = lineTop(await ctx.newPage());
     p.on("pageerror", e => errs.push(uid.slice(-2) + " pageerror: " + e.message));
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));

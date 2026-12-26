@@ -5,6 +5,7 @@
      student stops sharing and the parent loses sight of it; asking by email works and can be turned down.
    Part of `npm test`. */
 const { chromium } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const { FakeParents } = require("./fake-parents.cjs");
 const BASE = process.env.SYNC_URL || "http://localhost:4174";
@@ -23,7 +24,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
     const ctx = await b.newContext({ viewport: { width, height: 900 }, serviceWorkers: "block", colorScheme: "light" });
     await ctx.addInitScript(([role, key, session]) => { try { localStorage.setItem("lb-roles", "1"); /* parents are one of the sides kept for later (src/role.ts) */ if (role && !localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", role); localStorage.setItem("lb-toured", "1"); if (session && !localStorage.getItem(key)) localStorage.setItem(key, session); } catch {} },
       [role, KEY, uid ? JSON.stringify(FakeSupabase.session(uid)) : null]);
-    const p = await ctx.newPage();
+    const p = lineTop(await ctx.newPage());
     p.on("pageerror", e => errs.push(role + " pageerror: " + e.message));
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));

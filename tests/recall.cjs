@@ -3,6 +3,7 @@
    tapped, that never touches a question the student wrote.
    SHOTS=/some/dir saves screenshots. BROWSER=webkit runs it in WebKit. */
 const pw = require("playwright"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path");
+const lineTop = require("./helpers/top.cjs");
 const BASE = process.env.BASE_URL || process.env.BASE || "http://localhost:4173/", SYNC = process.env.SYNC_URL || "http://localhost:4174", SHOTS = process.env.SHOTS || "";
 const all = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "passages.json"), "utf8"));
 const S = "Price elasticity of demand measures how much quantity demanded changes when price changes.";
@@ -20,7 +21,7 @@ const ok = (c, msg) => { assert.ok(c, msg); console.log("ok  ", msg); n++; };
       localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); localStorage.setItem("lb-recall-auto", key);
       if (pro) localStorage.setItem("lb-pro", JSON.stringify({ on: true, plan: "monthly", since: Date.now(), trial: true }));
     }, pro);
-    const p = await ctx.newPage(), posts = [];
+    const p = lineTop(await ctx.newPage()), posts = [];
     p.on("pageerror", e => errs.push(e.message));
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.route("**/api/marker", r => {

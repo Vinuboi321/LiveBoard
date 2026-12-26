@@ -34,7 +34,9 @@ import "./pencil.css";
    bar at the bottom when writing with a pencil. */
 type Tool = "pen" | "hl" | "erase" | "lasso" | "select" | "shape" | "text" | "tape";
 /** `has` is the part of it that's drawn on its canvas now: from `y0`, `h` tall, at `dpr`. */
-interface Surface { el: HTMLElement; canvas?: HTMLCanvasElement; page?: number; has?: { W: number; y0: number; h: number; dpr: number } }
+/** The part of a surface its canvas covers, in its own pixels; `left` and `right` are how far past its sides. */
+interface Reach { W: number; y0: number; h: number; left: number; right: number }
+interface Surface { el: HTMLElement; canvas?: HTMLCanvasElement; page?: number; has?: Reach & { dpr: number } }
 const NONE: Stroke[] = [];
 interface Opts {
   /** A lasso drawn around handwriting: place a marker there (screen box of the strokes it caught). */
@@ -237,6 +239,8 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   let mem: Stroke[] | null = null, memFrom: Stroke[] = NONE, memAt = 0, saveTimer = 0;
   const kept = () => mem || stored(), strokes = () => sweeping || kept();
   function keep(next: Stroke[]) {
+    // drawn on the full-screen page's own column: stamped, so the note keeps that column (pageLayout.ts, oldInk)
+    if (!paper.classList.contains("oldink") && next.some(st => !st.f && st.page === undefined)) next = next.map(st => (st.f || st.page !== undefined ? st : { ...st, f: 1 as const }));
     if (!mem) { memFrom = stored(); memAt = performance.now(); }
     mem = next;
     clearTimeout(saveTimer);
@@ -287,12 +291,15 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   };
   // points on a surface <-> pixels inside it
   const unit = (s: Surface) => { const r = s.el.getBoundingClientRect(); return { r, sx: r.width, sy: s.page === undefined ? r.width : r.height }; };
+  /** The sheet goes on past the writing on both sides (pageLayout.ts sets how far, in px), and ink may use all of it. */
+  const bleed = (s: Surface): [number, number] => { const [l, r] = (s.page === undefined && s.el.dataset.bleed || "0,0").split(",").map(Number); return [l || 0, r || 0]; };
   /** The page's two side edges, as fractions of the surface's width: ink, text boxes, pictures and shapes stay
       between them (the marker rail sits outside the right one). A PDF page's edges are its own. */
   const xb = (s: Surface): [number, number] => {
     if (s.page !== undefined) return [0, 1];
     const W = s.el.getBoundingClientRect().width || 1;
-    return [EDGE / W, Math.max(EDGE * 3, W - EDGE) / W];
+    const [l, r] = bleed(s);
+    return [(EDGE - l) / W, Math.max(EDGE * 3, W - EDGE + r) / W];
   };
   /** The bottom of the last page when pages are added by hand (fractions of the width), else no limit. */
   const yMax = (s: Surface) => {
@@ -311,24 +318,29 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   /** The part of a surface its canvas should cover, in its own pixels; null when it's far off screen. */
   function reach(s: Surface) {
     const r = s.el.getBoundingClientRect(), W = s.el.clientWidth, H = s.el.clientHeight, vh = innerHeight;
-    if (s.page !== undefined) return r.bottom < -vh || r.top > 2 * vh || !W ? null : { W, y0: 0, h: H };
-    if (W * H < 3_000_000) return { W, y0: 0, h: H }; // short enough to draw whole
+    if (s.page !== undefined) return r.bottom < -vh || r.top > 2 * vh || !W ? null : { W, y0: 0, h: H, left: 0, right: 0 };
+    // it covers the sheet beside the writing only once something is drawn there: that's a lot of pixels to hold
+    const [left, right] = s.el.dataset.bleed && strokes().some(st => st.page === undefined && beside(st, W)) ? bleed(s) : [0, 0];
+    if ((W + left + right) * H < 3_000_000) return { W, y0: 0, h: H, left, right }; // short enough to draw whole
     const from = Math.max(0, Math.min(H - 1, -r.top - vh)), to = Math.min(H, -r.top + 2 * vh);
-    return { W, y0: Math.floor(from), h: Math.max(1, Math.ceil(to - from)) };
+    return { W, y0: Math.floor(from), h: Math.max(1, Math.ceil(to - from)), left, right };
   }
+  /** Goes past the sides of the writing. */
+  const beside = (st: Stroke, W: number) => { const b = boxOf(st, W, W), m = 6 / W; return b[0] < m || b[2] > 1 - m; };
   /** Sizes a surface's canvas and gets it ready to draw on. Setting its size also clears it. */
-  function fit(s: Surface, at: { W: number; y0: number; h: number }) {
+  function fit(s: Surface, at: Reach) {
     if (!s.canvas) { s.canvas = canvasFor("pdfink"); s.el.querySelector(".pdfmarks")?.before(s.canvas) ?? s.el.appendChild(s.canvas); }
-    const c = s.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2.5, Math.sqrt(16_000_000 / Math.max(1, at.W * at.h)));
-    const w = Math.round(at.W * dpr), h = Math.round(at.h * dpr);
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; c.style.width = at.W + "px"; c.style.height = at.h + "px"; }
+    const c = s.canvas, all = at.W + at.left + at.right, dpr = Math.min(window.devicePixelRatio || 1, 2.5, Math.sqrt(16_000_000 / Math.max(1, all * at.h)));
+    const w = Math.round(all * dpr), h = Math.round(at.h * dpr);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; c.style.width = all + "px"; c.style.height = at.h + "px"; }
     c.style.top = at.y0 + "px";
+    if (s.page === undefined) c.style.left = -at.left + "px";
     s.has = { ...at, dpr };
     return brush(s);
   }
   function brush(s: Surface) {
-    const ctx = s.canvas!.getContext("2d")!, { dpr, y0 } = s.has!;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, -y0 * dpr);
+    const ctx = s.canvas!.getContext("2d")!, { dpr, y0, left } = s.has!;
+    ctx.setTransform(dpr, 0, 0, dpr, left * dpr, -y0 * dpr);
     return ctx;
   }
   /** A stroke's box in surface units, worked out once (strokes are replaced, never changed; text depends on the font). */
@@ -444,7 +456,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
       const mine = all.filter(st => st.page === s.page), at = mine.length ? reach(s) : null;
       if (!at) { if (s.has && s.canvas) { s.canvas.width = s.canvas.height = 0; s.canvas.style.width = s.canvas.style.height = "0px"; } s.has = undefined; continue; }
       const { sx, sy } = unit(s);
-      if (part && s.has && s.has.W === at.W && s.has.dpr) {
+      if (part && s.has && s.has.W === at.W && s.has.left === at.left && s.has.right === at.right && s.has.dpr) {
         const [x1, y1, x2, y2] = part, ctx = brush(s);
         ctx.save(); ctx.beginPath(); ctx.rect(x1, y1, x2 - x1, y2 - y1); ctx.clip(); ctx.clearRect(x1, y1, x2 - x1, y2 - y1);
         clipTo(ctx, s, sx, s.el.clientHeight);
@@ -453,9 +465,9 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
         continue;
       }
       const ctx = fit(s, at);
-      ctx.clearRect(0, at.y0, at.W, at.h);
+      ctx.clearRect(-at.left, at.y0, at.W + at.left + at.right, at.h);
       ctx.save(); clipTo(ctx, s, sx, at.y0 + at.h);
-      for (const st of mine) if (touches2(st, sx, sy, 0, at.y0, at.W, at.y0 + at.h)) paintStroke(ctx, st, sx, sy);
+      for (const st of mine) if (touches2(st, sx, sy, -at.left, at.y0, at.W + at.right, at.y0 + at.h)) paintStroke(ctx, st, sx, sy);
       ctx.restore();
     }
   }
@@ -466,7 +478,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   /** Adds one finished stroke to what's already drawn; false when the canvas doesn't reach it. */
   function stamp(st: Stroke, s: Surface) {
     const { sx, sy } = unit(s), b = boxOf(st, sx, sy);
-    if (!s.has || !s.canvas || s.has.W !== s.el.clientWidth || b[1] * sy < s.has.y0 || b[3] * sy > s.has.y0 + s.has.h) return false;
+    if (!s.has || !s.canvas || s.has.W !== s.el.clientWidth || (s.el.dataset.bleed && !s.has.left && !s.has.right && s.page === undefined && beside(st, s.has.W)) || b[1] * sy < s.has.y0 || b[3] * sy > s.has.y0 + s.has.h) return false;
     const ctx = brush(s);
     ctx.save(); clipTo(ctx, s, sx, s.has.y0 + s.has.h); paintStroke(ctx, st, sx, sy); ctx.restore();
     return true;
@@ -776,7 +788,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
   /* ----- text boxes: tap with the Text tool to type anywhere on the page; tap a box to edit it ----- */
   let textEl: HTMLTextAreaElement | null = null;
   function startText(s: Surface, x: number, y: number, o: { fresh?: boolean; bg?: string } = {}) {
-    const { sx, sy } = unit(s), [lo, hi] = xb(s);
+    const { sx, sy } = unit(s), [lo, edge] = xb(s), hi = s.page === undefined && x < 1 ? 1 - EDGE / sx : edge; // a box in the writing wraps with it
     const hit = o.fresh ? undefined : [...strokes()].reverse().find(st => st.tool === "text" && st.page === s.page && within(box(st, sx, sy), x, y, 6 / sx));
     const fs0 = textSize * sx / REF, minW = (o.bg ? fs0 * STICKY_W : fs0 * 4) / sx;
     const x0 = Math.max(lo, Math.min(hi - minW, x)); // a new box starts far enough in from the right edge to be typed in
@@ -1357,7 +1369,7 @@ export function mountInk(paper: HTMLElement, wrap: HTMLElement, noteId: string, 
      the typed text ----- */
   /** Where to put something new on the written part: in from the left edge, a third of the way down the screen. */
   function spot(wPx: number) {
-    const s = surfaces()[0], { r, sx, sy } = unit(s), [lo, hi] = xb(s);
+    const s = surfaces()[0], { r, sx, sy } = unit(s), lo = EDGE / sx, hi = 1 - lo;
     const vy = Math.max(12, Math.min(r.height - 60, innerHeight * 0.35 - r.top));
     const x = Math.max(lo, Math.min(hi - wPx / sx, lo + (hi - lo) * 0.08));
     return { s, x, y: vy / sy, sx, sy, lo, hi };

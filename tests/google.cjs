@@ -3,6 +3,7 @@
 // signed out is answered once they're back. Google's own page is faked (tests/fake-supabase.cjs).
 // Usage: npm run build:synctest && npx vite preview --outDir dist-synctest --port 4174 & node tests/google.cjs
 const { chromium, webkit } = require("playwright");
+const lineTop = require("./helpers/top.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const BASE = process.env.SYNC_BASE || "http://localhost:4174";
 const errs = [], only = process.env.ONLY;
@@ -12,7 +13,7 @@ async function open(b, { google = true, user, code, at = "/", view = { width: 13
   const fake = new FakeSupabase(); fake.google = google; fake.googleUser = user; fake.codeUser = code;
   const ctx = await b.newContext({ viewport: view, serviceWorkers: "block", colorScheme: dark ? "dark" : "light", hasTouch: !!touch });
   await ctx.addInitScript(d => { try { localStorage.setItem("liveboard-role", "student"); localStorage.setItem("lb-toured", "1"); if (d) localStorage.setItem("liveboard-theme", "dark"); } catch {} }, dark);
-  const p = await ctx.newPage(), asked = [];
+  const p = lineTop(await ctx.newPage()), asked = [];
   p.setDefaultTimeout(12000);
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   await p.route("**/api/marker", r => {
@@ -107,7 +108,7 @@ const checks = {
   /* a question in the starter note takes that note along, and doesn't leave two starter notes */
   async starter(b, ok) {
     const { p, asked, fake } = await open(b, { user: id(4) });
-    await p.click("#info .openlink"); await p.waitForSelector("#editor .pin"); await p.click("#editor .pin"); await p.waitForSelector(".mws");
+    await p.click(".folder.open .file.solo"); await p.waitForSelector("#editor .pin"); await p.click("#editor .pin"); await p.waitForSelector(".mws");
     await ask(p, "Why does that happen?");
     await p.waitForSelector(".mws #sGoogle"); await p.check(".mws #sAgree"); await p.click(".mws #sGoogle");
     await p.waitForSelector(".claimbar"); await p.click("#clYes");

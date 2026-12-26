@@ -1,7 +1,8 @@
 // Sync and account checks against a fake Supabase: offline edits survive restarts and sign-out, accounts stay separate,
 // two devices editing one note keep both versions, and signed-out notes are only moved into an account when asked.
 // Usage: npm run build:synctest && npx vite preview --outDir dist-synctest --port 4174 & node tests/sync.cjs
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
+const lineTop = require("./helpers/top.cjs");
 const { FakeSupabase } = require("./fake-supabase.cjs");
 const BASE = process.env.SYNC_BASE || "http://localhost:4174";
 const KEY = "sb-sb-auth-token"; // supabase-js storage key for http://sb.test
@@ -16,7 +17,7 @@ const U1 = "11111111-1111-4111-8111-111111111111", U2 = "22222222-2222-4222-8222
   async function device() {
     const ctx = await b.newContext({ viewport: { width: 1300, height: 860 }, serviceWorkers: "block" });
     await ctx.addInitScript(() => { try { if (!localStorage.getItem("liveboard-role")) localStorage.setItem("liveboard-role", "student"); } catch {} }); // the role picker is covered on its own
-    const p = await ctx.newPage();
+    const p = lineTop(await ctx.newPage());
     p.on("pageerror", e => errs.push("pageerror: " + e.message));
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));

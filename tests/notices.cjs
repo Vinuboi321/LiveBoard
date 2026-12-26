@@ -2,7 +2,7 @@
    a phone shows one at a time, the most pressing first, and the next one when it's put away; they wait under a sheet;
    a toast clears them; in Settings a course's name can be read on a small phone; the DEV button stays off a sheet's
    buttons; and what a finger uses in Settings, Classes, Crew, Themes and Feedback is 44px. Part of `npm test`. */
-const { chromium, webkit } = require("playwright");
+const { chromium, webkit } = require("./helpers/all.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };

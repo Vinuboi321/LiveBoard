@@ -1,7 +1,7 @@
 /* Folders by subject in a real browser: the rotunda that peeks from the right edge of the home screen, turning it, the
    sheet it opens with every course or notebook, opening one to its notes, a new note made in it, searching, and that
    Esc goes back a step at a time. Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };

@@ -1,7 +1,8 @@
 /* Focus in a real browser, with a fake clock so hours pass in a moment: setting any length on the dial or by typing,
    one block and cycles with breaks, pausing, +5, skipping a break, the quiet screen and held alerts, a goal that opens a
    note, surviving a reload, and the summary with minutes logged for the week. Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
+const lineTop = require("./helpers/top.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };
@@ -13,7 +14,7 @@ const MIN = 60000;
     const tag = `(${w}px)`;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", reducedMotion: "reduce" }); // a fake clock would freeze the animations mid-way
     await ctx.addInitScript(() => { try { localStorage.setItem("liveboard-role", "student"); } catch {} });
-    const p = await ctx.newPage();
+    const p = lineTop(await ctx.newPage());
     p.on("pageerror", e => errs.push(`${w}px pageerror: ${e.message}`));
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
@@ -43,7 +44,7 @@ const MIN = 60000;
     ok(/^2[45]:\d\d$/.test(await chipText()), `starting shows the countdown in the header ${tag}`);
     if (nid) { await p.waitForSelector("#editor .ProseMirror"); ok(true, `picking a note opens it when the session starts ${tag}`); }
     ok(await p.evaluate(() => document.body.classList.contains("focusquiet") && document.body.classList.contains("focushold")), `the screen goes quiet and alerts are held ${tag}`);
-    ok(await p.$eval(".top #searchBtn", e => getComputedStyle(e).opacity === "0") && await p.isVisible("#focusBtn"), `only the timer stays in the header ${tag}`);
+    ok((nid ? await p.isVisible("#nbFocus") && await p.evaluate(() => document.querySelector("header.top").getBoundingClientRect().bottom <= 1) : await p.$eval(".top #searchBtn", e => getComputedStyle(e).opacity === "0") && await p.isVisible("#focusBtn")), `only the timer stays ${tag}`);
 
     // pause holds the clock
     await p.click("#focusBtn"); await p.waitForSelector("#fPause"); await p.click("#fPause");
@@ -58,7 +59,7 @@ const MIN = 60000;
     await p.waitForSelector(".focuscue.break");
     ok(/^Break \d:\d\d$/.test(await chipText()) && !(await p.evaluate(() => document.body.classList.contains("focusquiet"))), `the block ends in a break, and the screen wakes up (${await chipText()}) ${tag}`);
     // it survives a reload mid-break
-    await p.reload(); await p.waitForSelector("#focusBtn"); await p.clock.runFor(1500);
+    await p.reload(); await p.waitForSelector("#focusBtn", { state: "attached" }); await p.clock.runFor(1500);
     ok(/^Break/.test(await chipText()), `a reload keeps the session ${tag}`);
     await p.click("#focusBtn"); await p.waitForSelector("#fSkip"); await p.click("#fSkip");
     await p.waitForFunction(() => /Round 2 of 2/.test(document.querySelector(".fchead small")?.textContent || ""));

@@ -15,7 +15,7 @@ import { openCram } from "./cram";
 import { onTheme } from "../theme";
 import { closeShelf, openShelf } from "./shelf";
 import { calendarChip, closeCalendar, wireCalendar } from "./calendar";
-import { getRole, groupWord } from "../role";
+import { getRole } from "../role";
 import { cleanFolder } from "./folderLook";
 import { inkOn as folderInk, openFolderEditor } from "./folders";
 import { removeRotunda, renderRotunda } from "./rotunda";
@@ -23,6 +23,7 @@ import { crewPreview, openFriends, waitingChallenges } from "../friends/friends"
 import { brokenStreak, restoresBack, restoresLeft, restoreStreak } from "../pro/streak";
 import { isPro, onPro } from "../pro/plan";
 import { ic } from "../icons";
+import { isFresh, showAll } from "./fresh";
 
 /* The home screen: a morning strip over a spinning dial of notes arranged by when they were last opened.
    Recall plays inside the dial's center while the ring turns to each question's note. */
@@ -178,7 +179,7 @@ function markerRail() {
 const CREW_DAY = "lb-crew-hello";
 function renderCrewTab() {
   const role = getRole();
-  if (role === "teacher" || role === "parent") { document.querySelector("#frBtn")?.remove(); return; }
+  if (role === "teacher" || role === "parent" || (isFresh() && !waitingChallenges())) { document.querySelector("#frBtn")?.remove(); return; }
   let tab = document.querySelector<HTMLButtonElement>("#frBtn");
   if (!tab) {
     tab = document.createElement("button");
@@ -254,16 +255,19 @@ async function renderMorning() {
   const scopeWord = { due: "everything due", night: "last night", week: "this week", unit: courseName(cid) }[state.meta.scope];
   const scopePick = `<span class="lbwrap"><button class="scopebtn" id="scopeBtn" data-popbtn="scope" aria-expanded="${pop === "scope"}" title="Choose what to recall from">${esc(scopeWord)}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="lbpop scopepop" data-pop="scope" ${pop === "scope" ? "" : "hidden"}><h3>Recall from</h3><div class="scope" role="group" aria-label="Recall from">${(["due", "night", "week", "unit"] as const).map(s => `<button data-s="${s}" aria-pressed="${s === state.meta.scope}">${{ due: "Everything due", night: "Last night", week: "This week", unit: "This course" }[s]}</button>`).join("")}</div></div></span>`;
-  const line = q.length ? `<b class="qn">${q.length}</b> marker${q.length > 1 ? "s" : ""} to recall from ${scopePick}${overdue ? `<span class="od">${overdue} overdue</span>` : ""}`
+  const line = isFresh() ? `Write a note or bring in ${role === "individual" ? "a file" : "a lecture"}, then mark what you want to remember.`
+    : q.length ? `<b class="qn">${q.length}</b> marker${q.length > 1 ? "s" : ""} to recall from ${scopePick}${overdue ? `<span class="od">${overdue} overdue</span>` : ""}`
     : doneToday() && state.meta.scope === "due" ? `Today's recall is done · ${scopePick}` : `Nothing due from ${scopePick}`;
   const broke = brokenStreak();
-  el.innerHTML = `<div class="mside left"><div class="lbwrap"><button class="chip streakchip${broke ? " broken" : ""}" data-popbtn="fc" aria-expanded="${pop === "fc"}" title="${broke ? `Your ${broke.was}-day streak broke. Tap to see how to restore it.` : "Study streak: days you finished a recall. Tap for what's coming up."}"><b>${st}</b><small>day streak</small><span class="wk" aria-hidden="true">${wk}</span>${broke ? `<span class="mend" aria-hidden="true">${ic("restore")}</span>` : ""}</button>
+  const fresh = isFresh(); // the greeting, one line and the hub: the rest of this line comes in with the first note
+  document.body.classList.toggle("newhome", fresh);
+  el.innerHTML = `<div class="mside left">${fresh ? "" : `<div class="lbwrap"><button class="chip streakchip${broke ? " broken" : ""}" data-popbtn="fc" aria-expanded="${pop === "fc"}" title="${broke ? `Your ${broke.was}-day streak broke. Tap to see how to restore it.` : "Study streak: days you finished a recall. Tap for what's coming up."}"><b>${st}</b><small>day streak</small><span class="wk" aria-hidden="true">${wk}</span>${broke ? `<span class="mend" aria-hidden="true">${ic("restore")}</span>` : ""}</button>
       <div class="lbpop fcpop" data-pop="fc" ${pop === "fc" ? "" : "hidden"}>${broke ? restoreBox(broke) : ""}<h3>Coming up · next 7 days</h3>
         <div class="fcbars">${fc.map((d, i) => `<div class="fcd ${i === 0 ? "today" : ""}" title="${d.n} marker${d.n === 1 ? "" : "s"} due ${i === 0 ? "today" : d.day.toLocaleDateString(undefined, { weekday: "long" })}"><b>${d.n || ""}</b><i style="height:${d.n ? Math.max(8, Math.round(56 * d.n / fcMax)) : 3}px"></i><small>${i === 0 ? "Today" : d.day.toLocaleDateString(undefined, { weekday: "narrow" })}</small></div>`).join("")}</div>
-        <div class="note">${studiedOn(Date.now()) ? "Today is done. " : ""}Each time you get one right, it comes back later: a day, then a few days, then a week.</div></div></div></div>
+        <div class="note">${studiedOn(Date.now()) ? "Today is done. " : ""}Each time you get one right, it comes back later: a day, then a few days, then a week.</div></div></div>`}</div>
     <div class="mhead"><h1 class="greet">${esc(greet)}</h1>
-      <div class="msub"><span class="mline">${line}</span></div>${markerRail()}</div>
-    <div class="mside right">${calendarChip()}${exams.map((x, xi) => {
+      <div class="msub"><span class="mline">${line}</span></div>${fresh ? "" : markerRail()}</div>
+    <div class="mside right">${fresh ? "" : calendarChip()}${exams.map((x, xi) => {
       const left = x.counts[0] + x.counts[1];
       return `<div class="lbwrap ${xi ? "later" : ""}"><button class="chip examchip" data-popbtn="exam:${x.courseId}" aria-expanded="${pop === "exam:" + x.courseId}" title="${esc(x.name)} exam ${inDays(x.days)} · ${x.pct}% ready">${ring(x.pct, x.color)}<b>${x.days === 0 ? "Today" : x.days + "d"}</b><small>${esc(x.name)}</small></button>
       <div class="lbpop exampop" data-pop="exam:${x.courseId}" ${pop === "exam:" + x.courseId ? "" : "hidden"}><h3>${esc(x.name)} exam · ${inDays(x.days)}</h3>
@@ -272,11 +276,11 @@ async function renderMorning() {
           <button class="recallbtn cram" data-cram="${x.courseId}" data-tip="${left ? "Practice your weak spots, plus new questions from your notes." : "Everything here is mastered."}">Cram for this exam <span class="cnt">${left || x.markers.length}</span></button>`
         : `<button class="recallbtn cram" data-cram="${x.courseId}" data-tip="No markers in ${esc(x.name)} yet. Practice with questions from your notes.">Cram from your notes</button>`}</div></div>`;
     }).join("")}${role === "individual" ? goalChips(goals) : ""}
-    ${!student ? "" : `<div class="lbwrap" id="lbWrap">${c?.classId && currentUser()
+    ${!student || fresh ? "" : `<div class="lbwrap" id="lbWrap">${c?.classId && currentUser()
       ? `<button class="chip lbchip" id="lbBtn" data-popbtn="lb" aria-expanded="${pop === "lb"}" aria-controls="lbPop"><span class="lbico" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.4" fill="currentColor"/><path d="M1.6 13c.3-2.5 2-3.9 4.4-3.9s4.1 1.4 4.4 3.9z" fill="currentColor"/><circle cx="11.6" cy="6.2" r="1.8" fill="currentColor" opacity=".6"/><path d="M11 9.4c2 .1 3.2 1.3 3.5 3.6h-2.6" fill="currentColor" opacity=".6"/></svg></span><b id="lbRank">#–</b><small>in ${esc(c.name)}</small></button><div class="lbpop" id="lbPop" data-pop="lb" ${pop === "lb" ? "" : "hidden"}><h3>${esc(c.name)} · this week</h3><div id="lbRows">Loading…</div></div>`
       : `<button class="chip lbchip" id="lbJoin" title="Your classes and their leaderboards"><span class="lbico" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.4" fill="currentColor"/><path d="M1.6 13c.3-2.5 2-3.9 4.4-3.9s4.1 1.4 4.4 3.9z" fill="currentColor"/><circle cx="11.6" cy="6.2" r="1.8" fill="currentColor" opacity=".6"/><path d="M11 9.4c2 .1 3.2 1.3 3.5 3.6h-2.6" fill="currentColor" opacity=".6"/></svg></span><small>Classes</small><svg class="lbgo" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}</div>`}</div>`;
   el.querySelectorAll<HTMLButtonElement>(".scope button").forEach(b => b.onclick = async e => { e.stopPropagation(); pop = null; await putLocalMeta({ scope: b.dataset.s as "due" }); renderMorning(); });
-  renderSlip(q.length, overdue);
+  if (fresh && !q.length) document.querySelector("#recallSlip")?.remove(); else renderSlip(q.length, overdue);
   renderCrewTab();
   el.querySelectorAll<HTMLButtonElement>("[data-rail]").forEach(b => b.onclick = () => {
     const m = state.markers.get(b.dataset.rail!);
@@ -345,6 +349,7 @@ function renderFollow() {
   if (!el) return;
   const all = liveMarkers().filter(m => !m.closedAt); // closed-out markers live in the map, not on the home page
   const recent = [...all].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6);
+  if (isFresh()) { el.innerHTML = ""; return; }
   if (!recent.length) {
     el.innerHTML = `<div class="followhead"><h2>Recent markers</h2></div><div class="followempty">
       <p>Select any words in a note and place a marker. Its badge fills as you learn the point.</p>
@@ -431,7 +436,7 @@ function layout() {
       if (ns.length > LOOSE) out.push({ b, label: b.l, ns: ns.slice(LOOSE), w: 1.25, more: true });
     } else out.push({ b, label: b.max === Infinity ? pastLabel(ns) : b.l, ns, w: b.w });
   });
-  out.push({ b: ADD, label: ADD.l, ns: [], w: ADD.w, add: true }); // packs after "In the past", the end of time
+  if (!isFresh()) out.push({ b: ADD, label: ADD.l, ns: [], w: ADD.w, add: true }); // packs after "In the past", the end of time
   for (const c of mine) out.push({ b: MINE, label: c.name, ns: notes.filter(n => n.courseId === c.id), w: MINE.w, custom: c });
   // Angles depend on the dial's size, so sizeDial() places them.
   items = out.map(f => ({ ...f, span: 0, ang: 0, W: 0, x: 0, y: 0, near: 0, tilt: 0 }));
@@ -440,7 +445,7 @@ function layout() {
 /** How big each item is next to the newest note: recent work is drawn largest and every step back in time shrinks. */
 const SIZE = [1, 0.8, 0.71, 0.63, 0.56], MORE_SIZE = 0.84;
 /** How far each item reaches over the center circle, as a share of its width: most at the top, fading to none at
- *  the bottom so folders never cover the hub's Import and Blank page buttons. */
+ *  the bottom so folders never cover the hub's two buttons. */
 const OVERLAP = 0.14;
 /** A folder holding a lot grows a little (on a log scale, so 300 notes is not 30 times 10): it reads as fuller without
  *  ever outgrowing the cards for more recent work by much. Loose cards are one note each and never change. */
@@ -519,10 +524,8 @@ function placeItems(maxW: number) {
   time.forEach((f, i) => { if (i && time[i - 1].b !== f.b && !f.add) shift += each; f.ang += shift; });
 }
 
-/** Nothing on the dial yet but New folder: a new student's first screen. A blank first note waits where notes go, and
- *  New folder stands to the side instead of taking the pointer. */
+/** Nothing on the dial yet: a new student's first screen, with the two buttons in the middle and nothing to turn. */
 const bare = () => !items.some(f => !f.add);
-const firstNoteHTML = () => bare() ? `<button class="firstnote" id="firstNote"><span class="fnlines" aria-hidden="true"><i></i><i></i><i></i></span><b>Your first note</b><small>Start writing</small></button>` : "";
 
 function itemHTML(f: Item, i: number) {
   if (f.custom) return mineHTML(f, i);
@@ -583,27 +586,27 @@ export function renderHome(stage: HTMLElement, h: NonNullable<typeof handlers>, 
   alive = true;
   layout();
   const prevRot = rot, prevTarget = target;
-  stage.innerHTML = `<div class="dialwrap${bare() ? " bare" : ""}"><div class="morning" id="morning"></div>
-    <div id="dial" tabindex="0" role="group" aria-roledescription="dial" aria-label="Your notes, arranged by when you last opened them. Use the arrow keys to spin and Enter to open.">
-      <div class="dialgrid" aria-hidden="true"></div><div class="dialglow" aria-hidden="true"></div><div class="ringline" id="ringline"></div><div id="folders"></div>${firstNoteHTML()}${markerPin()}
+  stage.innerHTML = `<div class="dialwrap${bare() ? " bare" : ""}${isFresh() ? " fresh" : ""}"><div class="morning" id="morning"></div>
+    <div id="dial" tabindex="0" role="group" aria-roledescription="dial" aria-label="Your notes, arranged by when you last opened them. Use the arrow keys to spin and Enter to open the one in front.">
+      <div class="dialgrid" aria-hidden="true"></div><div class="dialglow" aria-hidden="true"></div><div class="ringline" id="ringline"></div><div id="folders"></div>${isFresh() ? "" : markerPin()}
       <div class="hub" id="hub"><div class="hubring" id="hubring" aria-hidden="true"></div><div class="hubticks" id="hubticks" aria-hidden="true"></div><svg class="hubprog" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>
-        <div class="info" id="info" aria-live="polite"></div>
         <div class="hubacts">
-          <button class="hbtn" data-act="import" title="${getRole() === "individual" ? "Import a file" : "Import lecture"}" aria-label="${getRole() === "individual" ? "Import a file" : "Import lecture"}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg><span>Import</span></button>
-          <button class="hbtn" data-act="blank" title="Blank page" aria-label="Blank page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M12 12v6M9 15h6"/></svg><span>Blank page</span></button>
-</div></div></div>
-    <div id="infoSlot"></div>
-    <div class="spinrow"><button class="spinbtn" id="spinPrev" aria-label="Spin toward newer notes">←</button><span class="spinhint"><span class="hov">Drag or scroll to move through time · select a folder to peek inside</span><span class="tch">Drag the dial to move through time · tap a folder to bring it up and open it</span></span><button class="spinbtn" id="spinNext" aria-label="Spin toward older notes">→</button></div>
+          <button class="hbtn" data-act="blank"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="pg" d="M12 6h17l9 9v25a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z"/><path class="ln" d="M16 21h9M16 28h6"/><path class="pn" d="M22.500 35.500l1.500-6L37.500 16l4.500 4.500L28.500 34z"/></svg><span>New note</span></button>
+          <button class="hbtn" data-act="import"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="pg" d="M12 6h17l9 9v25a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z"/><path class="ar" d="M23.5 18v17M16.500 28l7 7 7-7"/></svg><span>${getRole() === "individual" ? "Import a file" : "Import lecture"}</span></button>
+        </div></div></div>
+    <div class="spinrow"><button class="spinbtn" id="spinPrev" aria-label="Spin toward newer notes">←</button><div class="spinmid"><div class="info" id="info" aria-live="polite"></div><span class="spinhint"><span class="hov">Drag or scroll to move through time · tap the card in front to open it</span><span class="tch">Drag the dial to move through time · tap the card in front to open it</span></span></div><button class="spinbtn" id="spinNext" aria-label="Spin toward older notes">→</button></div>
+    ${isFresh() ? `<button class="showall" id="showAll" title="Calendar, Crew, Review, Focus and the rest">Show everything</button>` : ""}
     <section class="follow" id="follow"></section></div>`;
   $("#folders")!.innerHTML = items.map(itemHTML).join("");
   $("#hub")!.querySelectorAll<HTMLButtonElement>(".hbtn").forEach(b => b.onclick = () => (b.dataset.act === "blank" ? h.newBlank() : h.importFile()));
   $("#mPin")?.addEventListener("click", e => { e.stopPropagation(); const m = state.markers.get((e.currentTarget as HTMLElement).dataset.marker!); if (m && note(m.noteId)) { setPendingOpen(m.id); h.openNote(m.noteId); } });
-  ["#mPin", "#firstNote"].forEach(q => $(q)?.addEventListener("pointerdown", e => e.stopPropagation())); // a tap on these isn't the start of a spin
-  $("#firstNote")?.addEventListener("click", () => h.newBlank());
+  $("#mPin")?.addEventListener("pointerdown", e => e.stopPropagation()); // a tap on it isn't the start of a spin
   renderMorning();
   renderFollow();
   // every folder by subject, outside time, from the right edge (rotunda.ts)
-  renderRotunda({ openNote: id => handlers?.openNote(id), newBlank: id => handlers?.newBlank(id), editFolder });
+  if (isFresh()) removeRotunda();
+  else renderRotunda({ openNote: id => handlers?.openNote(id), newBlank: id => handlers?.newBlank(id), editFolder });
+  $("#showAll")?.addEventListener("click", () => { showAll(); renderHome(stage, handlers ?? h, true, true); $("#dial")?.focus({ preventScroll: true }); });
   $("#spinPrev")!.onclick = () => goTo(sel - 1);
   $("#spinNext")!.onclick = () => goTo(sel + 1);
   sel = -1; hoverF = -1; hoverNote = null;
@@ -697,6 +700,7 @@ export function destroyHome() {
   pop = null;
   document.querySelector("#recallSlip")?.remove();
   document.querySelector("#frBtn")?.remove();
+  document.body.classList.remove("newhome");
   removeRotunda();
 }
 
@@ -709,14 +713,15 @@ function sizeDial() {
   // the dial is small, so the dial gets nearly all the height.
   const morning = $("#morning")!;
   morning.style.setProperty("--mh", morning.offsetHeight + "px");
-  const w = st.clientWidth - 32, h = st.clientHeight - morning.offsetHeight * TUCK - 54;
+  const w = st.clientWidth - 32, h = st.clientHeight - morning.offsetHeight * TUCK - (isFresh() ? 116 : 54); // the row under the dial, or Show everything
   const mw = (sz: number) => Math.max(120, Math.min(250, sz * 0.33));
   const rise = (W: number) => (W / 13) * (1.6 + (MAXFILES - 1) * 2) - W * 0.74 * 0.16;
   let size = Math.max(300, Math.min(w, 940));
   if (w >= 560) size = Math.max(320, Math.min(size, h - rise(mw(size)) * RISE));
   const maxW = mw(size), c = size / 2;
-  const rF = c - 10 - maxW * 0.42, hub = Math.max(120, 2 * (rF - maxW * 0.3));
-  dial.style.marginTop = Math.max(0, rise(maxW) * RISE) + "px";
+  const rF = c - 10 - maxW * 0.42;
+  const hub = Math.max(w < 560 ? Math.min(size * (isFresh() ? 0.68 : 0.58), 250) : 120, 2 * (rF - maxW * 0.3)); // two buttons with words fit at any size
+  dial.style.marginTop = Math.max(0, rise(maxW) * RISE) + (w < 560 && isFresh() ? 34 : 0) + "px";
   dial.style.setProperty("--size", size + "px");
   dial.style.setProperty("--hub", hub + "px");
   const ring = $("#ringline")!;
@@ -727,11 +732,7 @@ function sizeDial() {
   // New folder tucks in behind whatever folder is last in time, half hidden, so it follows the dial as it grows
   const ai = items.findIndex(f => f.add), prev = ai > 0 ? items[ai - 1] : null;
   if (prev && !prev.custom) items[ai].ang = prev.ang + prev.span * 0.5 + items[ai].span * 0.12;
-  if (bare()) {
-    items[ai].ang = 215; // down to the left, clear of the hub and of both edge tabs
-    const first = $("#firstNote");
-    if (first) { first.style.setProperty("--W", maxW + "px"); first.style.left = c + "px"; first.style.top = c - radiusAt(maxW, 0, false) + "px"; }
-  }
+  if (bare() && ai >= 0) items[ai].ang = 215; // down to the left, clear of the hub and of both edge tabs
   paintRing();
   // the latest-marker pin stands just outside the ring, up and to the left of the newest note (see markerPin)
   const pin = $("#mPin");
@@ -746,22 +747,11 @@ function sizeDial() {
     el.classList.toggle("small", f.loose ? f.W < 100 : f.W < 140);
     el.classList.toggle("mini", f.W < 78);
   });
-  placeInfo();
+  dial.classList.toggle("tiny", hub < 210);
   dial.classList.toggle("tight", hub < 300);
   measureFlag();
   placePin();
   lastDrawn = null;
-}
-
-/** The note details and recall questions sit inside the hub when it's big enough, and in a card under the dial when
- *  it isn't (phones). On mid-size dials the hub grows during recall instead, so the question stays in the center. */
-function placeInfo() {
-  const info = $("#info"), hubEl = $("#hub"), slot = $("#infoSlot");
-  if (!info || !hubEl || !slot) return;
-  const compact = G.hub < 210;
-  $("#dial")?.classList.toggle("tiny", compact);
-  if (compact && info.parentElement !== slot) slot.appendChild(info);
-  else if (!compact && info.parentElement !== hubEl) hubEl.insertBefore(info, hubEl.querySelector(".hubacts"));
 }
 
 /** The ring around the hub is the time scale: each stretch takes the color of the note or folder that sits
@@ -852,58 +842,32 @@ function updateInfo() {
   if (R) return;
   const el = $("#info"), fi = hoverF >= 0 ? hoverF : sel, f = items[fi];
   if (!el || !f) return;
-  if (f.add && hoverF < 0 && bare()) {
-    if (el.dataset.key === "bare") return;
-    el.dataset.key = "bare";
-    setHc("var(--cobalt)", el);
-    el.innerHTML = `<div class="infoin"><div class="htitle">Start with a note</div><div class="note">Write one, or import ${getRole() === "individual" ? "a file" : "a lecture"}. Then mark the words you want to keep.</div></div>`;
-    return;
-  }
   const n = hoverNote ? note(hoverNote) : f.loose ? f.ns[0] : null;
-  const fc = fcOf(f);
-  const key = n ? n.id : "f" + fi;
+  const fc = fcOf(f), key = n ? n.id : "f" + fi;
   if (el.dataset.key === key) return;
   el.dataset.key = key;
-  let html: string;
+  // The hub is for starting something, so what's in front speaks for itself: its card opens it. This line under the dial
+  // says it for a screen reader, and holds the few things only a folder of your own can do.
+  const all = f.ns.length > MAXFILES ? `<button class="alllink" id="hubAll">See all ${compact(f.ns.length)}</button>` : "";
+  let said: string, acts = "";
   if (n) {
-    const ms = liveMarkers().filter(m => m.noteId === n.id), due = ms.filter(m => isDue(m) && recallable(m)).length, mastered = ms.filter(m => m.mastery === 2).length;
-    const ago = agoLong(n.openedAt), num = (ago.match(/^[\d.]+/) || [""])[0], lab = num ? ago.slice(num.length).trim() : "opened";
+    const ms = liveMarkers().filter(m => m.noteId === n.id), due = ms.filter(m => isDue(m) && recallable(m)).length;
     setHc(courseColor(n.courseId), el);
-    html = `<span class="pill" style="background:${courseColor(n.courseId)}" title="${esc(f.more ? "More recent" : f.label)}">${esc(courseName(n.courseId))}</span>
-      <div class="htitle">${esc(n.title)}</div>${fingerprint(n.id, 12)}
-      <div class="stats"><span class="stat"><b>${num || "Now"}</b>${esc(lab)}</span><span class="stat" title="${mastered} mastered"><b>${ms.length}</b>marker${ms.length === 1 ? "" : "s"}</span>${due ? `<span class="stat due"><b>${due}</b>to recall</span>` : ""}</div>
-      <button class="openlink">Open note</button>`;
+    said = `In front: ${n.title}, ${courseName(n.courseId)}, opened ${agoLong(n.openedAt)}, ${ms.length} marker${ms.length === 1 ? "" : "s"}${due ? `, ${due} to recall` : ""}.`;
   } else if (f.add) {
     setHc("var(--muted)", el);
-    html = `<span class="pill addpill">New folder</span><div class="htitle">A folder of your own</div>
-      <div class="note">Pick a name, a colour and a style.</div>
-      <button class="openlink" id="hubMake">Make a folder</button>`;
-  } else if (f.custom) {
-    // one of your folders: what's in it, and the ways to fill it or change how it looks
-    setHc(fc[0], el);
-    const look = cleanFolder(f.custom.folder)!;
-    html = `<span class="pill" style="background:${fc[0]};color:${fc[1]}">${look.icon ? esc(look.icon) + " " : ""}${esc(titleCase(f.label))}</span>
-      <div class="bignum" style="--a:${fc[0]}">${f.ns.length}<small>note${f.ns.length === 1 ? "" : "s"}</small></div>
-      ${f.ns.length ? `<button class="openlink">Open newest</button>` : `<div class="note mineempty">Empty. Start a note here, or move one in from the ${groupWord()} menu at the top of a note.</div>`}
-      <div class="minebtns"><button class="alllink" id="hubNewIn">+ New note here</button><button class="alllink" id="hubLook">Customize</button>${f.ns.length > MAXFILES ? `<button class="alllink" id="hubAll">See all ${compact(f.ns.length)}</button>` : ""}</div>`;
+    said = "In front: New folder.";
+    acts = `<button class="alllink" id="hubMake">Make a folder of your own</button>`;
   } else {
     setHc(fc[0], el);
-    const cs = [...new Set(f.ns.map(x => x.courseId))];
-    html = `<span class="pill" style="background:${fc[0]};color:${fc[1]}">${f.more ? "More recent" : f.label}</span>
-      <div class="bignum" style="--a:${fc[0]}">${f.ns.length}<small>note${f.ns.length > 1 ? "s" : ""}</small></div>
-      <div class="cdots">${cs.slice(0, 8).map(c => `<span title="${esc(courseName(c))}" style="background:${courseColor(c)}"></span>`).join("")}<em>${cs.length} course${cs.length > 1 ? "s" : ""}</em></div>
-      <button class="openlink">Open newest</button>${f.ns.length > MAXFILES ? `<button class="alllink" id="hubAll">See all ${compact(f.ns.length)}</button>` : ""}`;
+    said = `In front: ${f.custom ? titleCase(f.label) : f.more ? "More recent" : f.label}, ${f.ns.length ? `${f.ns.length} note${f.ns.length === 1 ? "" : "s"}` : "Empty"}.`;
+    acts = f.custom ? `<button class="alllink" id="hubNewIn">+ New note here</button><button class="alllink" id="hubLook">Customize</button>${all}` : all;
   }
-  el.innerHTML = `<div class="infoin">${html}</div>`;
-  const openBtn = el.querySelector<HTMLButtonElement>(".openlink");
-  if (openBtn) openBtn.onclick = () => f.add ? editFolder(null) : handlers?.openNote((n || f.ns[0]).id);
-  if (f.custom && !n) {
-    const cid = f.custom.id;
-    el.querySelector<HTMLButtonElement>("#hubNewIn")!.onclick = () => handlers?.newBlank(cid);
-    el.querySelector<HTMLButtonElement>("#hubLook")!.onclick = () => editFolder(cid);
-  }
-  const allBtn = el.querySelector<HTMLButtonElement>("#hubAll");
-  if (allBtn) allBtn.onclick = () => showShelf(fi);
+  el.innerHTML = `<span class="vh">${esc(said)}</span>${acts ? `<div class="minebtns">${acts}</div>` : ""}`;
+  const does = (id: string, go: () => void) => { const b = el.querySelector<HTMLButtonElement>(id); if (b) b.onclick = go; };
+  does("#hubMake", () => editFolder(null));
+  if (f.custom) { const cid = f.custom.id; does("#hubNewIn", () => handlers?.newBlank(cid)); does("#hubLook", () => editFolder(cid)); }
+  does("#hubAll", () => showShelf(fi));
 }
 /* ---------- The peek: hover a marker card under the dial to see inside it before opening ---------- */
 let peekTimer = 0, peekFor: string | null = null;
@@ -1030,7 +994,7 @@ function bindDial() {
     else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); goTo(sel - 1); }
     else if (e.key === "Home") { e.preventDefault(); goTo(0); }
     else if (e.key === "End") { e.preventDefault(); goTo(items.length - 1); }
-    else if (e.key === "Enter" && !R && items[sel]) { e.preventDefault(); if (bare()) handlers?.newBlank(); else if (items[sel].add) editFolder(null); else handlers?.openNote(items[sel].ns[0].id); }
+    else if (e.key === "Enter" && !R && (items[sel] || bare())) { e.preventDefault(); if (bare()) handlers?.newBlank(); else if (items[sel].add) editFolder(null); else handlers?.openNote(items[sel].ns[0].id); }
   });
 }
 

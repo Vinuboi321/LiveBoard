@@ -2,7 +2,7 @@
    has no microphone): the calendar takes a spoken deadline from its Say it bar and from holding the chip, asks for a
    day when none was said, and can undo; recall fills its key-idea beads as you speak and turns the card over on a
    pause; Out loud reads the question, takes the answer and grades on "got it". Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) errs.push(m); };

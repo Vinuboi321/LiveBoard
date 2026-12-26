@@ -213,7 +213,9 @@ function placeCard(anchor: Element | null) {
   if (!a) { left = (vw - W) / 2; top = top0 + 16; }
   else {
     const cx = a.left + a.width / 2;
-    if (a.right + gap + W <= vw - edge) { left = a.right + gap; top = a.top - 56; }
+    // a margin badge that stands for several markers is pressed again for the next one, so the card stays off it
+    const more = current && document.querySelector(`.rail .rdot[data-ids~="${CSS.escape(current.id)}"][data-ids*=" "]`)?.getBoundingClientRect(), clear = !more || a.right + gap + W < more.left || a.right + gap > more.right;
+    if (clear && a.right + gap + W <= vw - edge) { left = a.right + gap; top = a.top - 56; }
     else if (a.left - gap - W >= edge) { left = a.left - gap - W; top = a.top - 56; }
     else {
       left = cx - W / 2;

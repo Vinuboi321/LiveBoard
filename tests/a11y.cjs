@@ -1,6 +1,7 @@
 /* Accessibility (WCAG 2.1 A and AA, by axe-core) on home, Settings, a note, Review, exam dates, cram and review games, in every app theme, light and dark:
    colour contrast, labels, alt text, roles. Then every study sheet, Crew, Classes and the marker card, with the words over their scenery measured too. Part of `npm test`. */
-const { chromium } = require("playwright");
+const { chromium } = require("./helpers/all.cjs");
+const lineTop = require("./helpers/top.cjs");
 const BASE = process.env.BASE_URL || "http://localhost:4173/";
 const errs = [];
 const fs = require("fs");
@@ -75,7 +76,7 @@ const [cramCode, questionCode] = ["src/home/cram.ts", "src/questions.ts"].map(f 
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText);
 const checkCram = async (ctx, scheme, pal) => {
-  const p = await ctx.newPage();
+  const p = lineTop(await ctx.newPage());
   await p.emulateMedia({ reducedMotion: "reduce" });
   await p.goto(BASE);
   await p.waitForSelector("#dial");
@@ -145,7 +146,7 @@ const studentContext = async (b, scheme, pal) => {
 // Keep calendar changes in their own context so the home and note checks stay on fresh data.
 const checkReview = async (b, scheme, pal) => {
   const ctx = await studentContext(b, scheme, pal);
-  const p = await ctx.newPage();
+  const p = lineTop(await ctx.newPage());
   await p.emulateMedia({ reducedMotion: "reduce" });
   await p.goto(BASE);
   await p.waitForSelector("#dial");
@@ -203,7 +204,7 @@ const checkReview = async (b, scheme, pal) => {
 };
 const checkApp = async (b, scheme, pal) => {
   const ctx = await studentContext(b, scheme, pal);
-  const p = await ctx.newPage();
+  const p = lineTop(await ctx.newPage());
   await p.goto(BASE); await p.waitForSelector("#dial");
   // Keep the original page on its normal motion settings while the cram sheet runs in a separate tab.
   await Promise.all([checkCram(ctx, scheme, pal), checkWorkspace(p, scheme, pal)]);

@@ -52,7 +52,7 @@ function hands() {
     p.on("pageerror", e => errs.push("pageerror: " + e.message));
     await p.route("**/api/marker", r => r.fulfill({ json: { ai: false } }));
     await p.goto(BASE + query); await p.waitForSelector("#dial");
-    await p.evaluate(blank => document.querySelector(blank ? ".hbtn[data-act='blank']" : "#info .openlink").click(), blank);
+    if (blank) await p.evaluate(() => document.querySelector(".hbtn[data-act='blank']").click()); else await p.press("#dial", "Enter"); // the note in front
     await p.waitForSelector("#editor .ProseMirror"); await p.waitForTimeout(1000);
     return p;
   };
@@ -96,7 +96,7 @@ function hands() {
       await p.evaluate(({ x, y }) => hand.tap(x, y + 120), at); await p.waitForTimeout(250);
       ok(!(await card(p)), "a clean finger tap outside still closes it");
       await p.waitForTimeout(1500); await openCard(p);
-      const far = await p.evaluate(() => { const c = document.querySelector(".mws").getBoundingClientRect(), r = document.querySelector("#ewrap").getBoundingClientRect(); return { x: c.left > innerWidth / 2 ? r.left + 40 : r.right - 60, y: innerHeight - 60 }; });
+      const far = await p.evaluate(() => { const c = document.querySelector(".mws").getBoundingClientRect(), r = document.querySelector("#ewrap").getBoundingClientRect(); return { x: c.left > innerWidth - c.right ? r.left + 40 : r.right - 60, y: innerHeight - 60 }; });
       const n = (await ink(p)).length;
       await p.evaluate(({ x, y }) => { pen.down(x, y); pen.up(x, y); }, far); await p.waitForTimeout(250);
       ok(!(await card(p)) && (await ink(p)).length === n, "a pencil tap well away from any writing closes it too, and leaves no dot");
@@ -169,10 +169,10 @@ function hands() {
     },
     /* ----- everywhere on the page ----- */
     async page() {
-      const p = await open({ blank: true }); let s = await sheet(p);
-      await p.evaluate(({ s }) => { pen.line(s.x + 3, s.y + 40, s.x + 60, s.y + 40); pen.line(s.r - 60, s.y + 60, s.r + 30, s.y + 60); pen.line(s.x - 8, s.y + 90, s.x + 40, s.y + 90); }, { s });
+      const p = await open({ blank: true }); let s = await sheet(p); const all = await p.$eval("#paper", e => { const r = e.getBoundingClientRect(); return { x: r.left, r: r.right }; }); // the whole sheet, the writing's column being part of it
+      await p.evaluate(({ s, a }) => { pen.line(a.x + 3, s.y + 40, a.x + 60, s.y + 40); pen.line(a.r - 60, s.y + 60, a.r + 30, s.y + 60); pen.line(a.x + 1, s.y + 90, a.x + 40, s.y + 90); }, { s, a: all });
       let k = await ink(p);
-      ok(k.length === 3 && k.every(st => st.pts.every((v, i) => i % 3 !== 0 || (v > 0 && v < 1))), "writing works from edge to edge of the sheet, and stays on it");
+      ok(k.length === 3 && k.every(st => st.pts.every((v, i) => i % 3 !== 0 || (s.x + v * s.w > all.x && s.x + v * s.w < all.r))) && k[0].pts[0] < 0 && k[1].pts.at(-3) > 1, "writing works from edge to edge of the sheet, and stays on it");
       const y0 = Math.min(s.b + 30, 800), h0 = s.h;
       await p.evaluate(({ s, y }) => pen.line(s.x + 100, y, s.x + 200, y), { s, y: y0 });
       k = await ink(p); s = await sheet(p);
